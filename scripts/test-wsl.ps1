@@ -104,6 +104,23 @@ if (-not [string]::IsNullOrWhiteSpace($Filter))
     $bashArgs += $Filter
 }
 
+Write-Host "Ensuring clang and zlib1g-dev for Native AOT"
+$probe = wsl -e bash -lc 'if ! command -v clang >/dev/null || ! dpkg -s zlib1g-dev >/dev/null 2>&1; then echo missing; fi'
+$missing = "$probe".Trim()
+if ($missing -eq 'missing')
+{
+    wsl -u root -- apt-get update
+    if ($LASTEXITCODE -ne 0)
+    {
+        throw 'apt-get update as root failed. Install clang and zlib1g-dev in the WSL distro.'
+    }
+    wsl -u root -- apt-get install -y clang zlib1g-dev
+    if ($LASTEXITCODE -ne 0)
+    {
+        throw 'apt-get install clang zlib1g-dev failed.'
+    }
+}
+
 Write-Host "wsl bash $linuxRepo/scripts/test-wsl.sh $($bashArgs -join ' ')"
 & wsl -e bash "$linuxRepo/scripts/test-wsl.sh" @bashArgs
 exit $LASTEXITCODE

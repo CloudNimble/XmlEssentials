@@ -81,7 +81,7 @@ bash scripts/test-wsl.sh
 bash scripts/test-wsl.sh --coverage
 ```
 
-A `git worktree add` from a repo that already lives on the Linux filesystem is fine. Sharing `bin/` or `obj/` with the Windows tree is not. `XmlAotPublishTests` publishes for `RuntimeInformation.RuntimeIdentifier` of that WSL instance. Linux AOT needs `clang` and `zlib1g-dev` in the distro.
+A `git worktree add` from a repo that already lives on the Linux filesystem is fine. Sharing `bin/` or `obj/` with the Windows tree is not. `XmlAotPublishTests` publishes for `RuntimeInformation.RuntimeIdentifier` of that WSL instance. `linux-x64` Native AOT is in the SDK (`PublishAot`); it is not a `dotnet workload`. Linking needs the host C toolchain (`clang` and `zlib1g-dev`). `scripts/test-wsl.ps1` installs those packages when they are missing.
 
 ### CI: Windows, Linux, and macOS
 

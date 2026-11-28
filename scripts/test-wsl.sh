@@ -36,6 +36,39 @@ do
 	esac
 done
 
+ensure_dotnet() {
+	if [[ -x "${HOME}/.dotnet/dotnet" ]]
+	then
+		export DOTNET_ROOT="${HOME}/.dotnet"
+		export PATH="${HOME}/.dotnet:${PATH}"
+	fi
+	export DOTNET_CLI_TELEMETRY_OPTOUT=1
+
+	if ! command -v dotnet >/dev/null
+	then
+		echo "dotnet is not on PATH. Install the SDK 11.0.100 into ~/.dotnet." >&2
+		exit 1
+	fi
+}
+
+# PublishAot uses the SDK IL compiler plus the host C toolchain. There is no
+# `dotnet workload install` for linux-x64 Native AOT (wasm-tools is Blazor WASM).
+ensure_aot_toolchain() {
+	if ! command -v clang >/dev/null || ! dpkg -s zlib1g-dev >/dev/null 2>&1
+	then
+		echo "Installing clang and zlib1g-dev for Native AOT linking."
+		if sudo -n true 2>/dev/null
+		then
+			sudo apt-get update
+			sudo apt-get install -y clang zlib1g-dev
+		else
+			echo "Native AOT needs clang and zlib1g-dev. From Windows: wsl -u root -- apt-get install -y clang zlib1g-dev" >&2
+			echo "From this distro: sudo apt-get install -y clang zlib1g-dev" >&2
+			exit 1
+		fi
+	fi
+}
+
 root="$(cd "$(dirname "$0")/.." && pwd)"
 src="$root/src"
 cd "$src"
@@ -45,6 +78,9 @@ then
 	echo "This clone is on drvfs ($root). Use a Linux-filesystem path such as ~/src/XmlEssentials." >&2
 	exit 1
 fi
+
+ensure_dotnet
+ensure_aot_toolchain
 
 if [[ "$coverage" -eq 1 && -n "$filter" ]]
 then
