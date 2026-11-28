@@ -6,8 +6,13 @@ Follow `D:\GitHub\ClaudeEssentials`, with the **required** differences below. Do
 
 ```
 D:\GitHub\XmlEssentials\
+  .config\dotnet-tools.json        # pinned DotCov.Tool (coverage fail gate; restore walks up from /src)
   LICENSE
   README.md
+  scripts\collect-coverage.ps1     # SDK --coverage per test project into named Cobertura files
+  scripts\check-coverage.ps1       # dotcov check on each named Cobertura file
+  scripts\test-wsl.ps1             # from Windows: sync to a Linux-FS clone and run tests
+  scripts\test-wsl.sh              # inside WSL: dotnet test / coverage on that clone
   spec\
     README.md
     00-overview.md … 23-optimization.md
@@ -15,12 +20,14 @@ D:\GitHub\XmlEssentials\
     Directory.Build.props
     Directory.Build.targets
     global.json                    # SDK 11.0.x, test.runner: Microsoft.Testing.Platform
-    coverage-gate.cs               # MTP coverage threshold (C# file-based app)
     .editorconfig
     CloudNimble.XmlEssentials.slnx
     CloudNimble.XmlEssentials\
     CloudNimble.XmlEssentials.SourceGeneration\
     CloudNimble.XmlEssentials.Tests\
+      coverage.settings.xml        # instrument runtime + generator
+    CloudNimble.XmlEssentials.Tests.Samples\
+      coverage.settings.xml        # instrument Samples.dll only
     CloudNimble.XmlEssentials.Performance\
     CloudNimble.XmlEssentials.Docs\
     CloudNimble.XmlEssentials.Samples\
@@ -62,8 +69,8 @@ Also:
 - `IncludeSymbols=true`, `snupkg`, `PublishRepositoryUrl`, SHA256 checksums.
 - Primary projects: `GenerateDocumentationFile`, `GeneratePackageOnBuild`.
 - `DocumentationFile` in **Directory.Build.targets**.
-- Tests: `EnableMSTestRunner`, `MSTest` 4.*, `FluentAssertions` 6.*, `Microsoft.Testing.Extensions.CodeCoverage` (MTP coverage). `coverlet.collector` may remain for VS Test Explorer **only** — it is **not** the CI fail gate under MTP. `Parallelize` method-level.
-- **IVT only on the runtime assembly**, exact: `CloudNimble.XmlEssentials` → `CloudNimble.XmlEssentials.Tests`.
+- Tests: `EnableMSTestRunner`, `MSTest` 4.*, `FluentAssertions` 6.*, `Microsoft.Testing.Extensions.CodeCoverage` (MTP coverage). Named files are `$(MSBuildProjectName)-$(TargetFramework).cobertura.xml` under repo-root `artifacts/coverage/`, written by `scripts/collect-coverage.ps1` (SDK `--coverage` per test project). `Parallelize` method-level.
+- **IVT** via `MSBuildProjectName.Replace('CloudNimble.XmlEssentials', 'CloudNimble.XmlEssentials.Tests')` on every project that is not docs, tests, samples, or benchmarks (EasyAF / ClaudeEssentials trick). The runtime assembly friends `CloudNimble.XmlEssentials.Tests`. Assemblies are unsigned, so the friend name has no public key.
 - Runtime: `IsAotCompatible` / `EnableTrimAnalyzer`, `Nullable`/`ImplicitUsings` enable.
 - Generator: `IsPackable=false` (redundant if not primary).
 - Docs: `IsDocumentationProject=true`.
@@ -79,33 +86,17 @@ Also:
 }
 ```
 
-## Coverage fail gate (MTP — not coverlet.runsettings)
+## Coverage fail gate
 
-**Host is Microsoft.Testing.Platform.** VSTest DataCollectors (`coverlet.collector` `friendlyName="XPlat Code Coverage"`, `--settings coverlet.runsettings`) **do not run** under MTP. Do not claim they fail the build.
+**Host is Microsoft.Testing.Platform.** VSTest DataCollectors (`coverlet.collector` `friendlyName="XPlat Code Coverage"`, `--settings coverlet.runsettings`) **do not run** under MTP. The test projects do not reference `coverlet.collector`. Do not claim they fail the build.
 
-**Collection:** `Microsoft.Testing.Extensions.CodeCoverage` on the test project.
+**Collection:** `Microsoft.Testing.Extensions.CodeCoverage` on each test project. Named files via `scripts/collect-coverage.ps1`. See [testing](14-testing.md#coverage-files-and-the-gate).
 
-**Exact CI commands** (GitHub Actions, same process as McpEssentials: `pr-validation.yml`, `build-and-deploy.yml`, `publish-ci-build.yml`):
+**Fail gate:** repo-local **DotCov.Tool**. After tests, `dotnet dotcov check` on **each** named Cobertura file (`--exclude-test-code --exclude-generated`). Tests is `--min-line 100 --min-branch 100`. Samples is `--min-line 97.5 --min-branch 93`. Do **not** `dotcov check` a directory of reports (that merges hosts). `NoData` fails. `coverage-gate.cs` is retired.
 
-```bash
-dotnet test src/CloudNimble.XmlEssentials.slnx -c Release --no-build -f net10.0
-dotnet test src/CloudNimble.XmlEssentials.slnx -c Release --no-build -f net11.0 --coverage --coverage-output-format cobertura --coverage-output artifacts/coverage/coverage.cobertura.xml
-dotnet run src/coverage-gate.cs -- artifacts/coverage/coverage.cobertura.xml
-```
+CI runs that collect-and-check on Windows, Linux, and macOS in parallel; only Windows packs nupkgs. Commands: [testing](14-testing.md#commands-from-src). Version stamps, NuGet Trusted Publishing, and GitHub releases: [`.github/RELEASE.md`](../.github/RELEASE.md).
 
-net11.0 also runs `XmlAotPublishTests` (Native AOT publish + exact Person/Order XML). The workflows then publish the `xmlessentials` CLI sample. Version stamps, NuGet Trusted Publishing, and GitHub releases: [`.github/RELEASE.md`](../.github/RELEASE.md).
-
-(`dotnet run file.cs` is a .NET 10+ C# file-based app. **Not** Python. **Not** `dotnet test --settings`.)
-
-`Microsoft.Testing.Extensions.CodeCoverage` **does not** document a fail-the-build line-100% threshold equivalent to coverlet’s DataCollector `<Threshold>`. The extension **collects** Cobertura; it does **not** fail CI on coverage. The fail gate is **`coverage-gate.cs`**, which:
-
-1. Parses the Cobertura XML.
-2. Filters assembly `CloudNimble.XmlEssentials` (include `[CloudNimble.XmlEssentials]*`; exclude tests, generator, benches).
-3. **Fails** if line-rate &lt; 1.00 (100% line).
-4. **Reports** branch-rate; **fails** if branch-rate &lt; 0.80 unless the file is on the documented tokenizer branch-exclusion list. Never exclude the tokenizer from **line**.
-5. On a library with **zero** instrumented lines (PR 1 empty lib), exit 0 after proving the Cobertura file exists (collector invoked). Line 100% becomes a real fail from **PR 2**.
-
-Do **not** check in `coverlet.runsettings` as the CI gate. Do **not** set coverlet.msbuild `<Threshold>` properties.
+Do **not** check in `coverlet.runsettings` as the CI gate. Do **not** set coverlet.msbuild `<Threshold>` properties. Do **not** pass one `--coverage-output` path to a solution-wide `dotnet test`.
 
 ## Breakdance
 

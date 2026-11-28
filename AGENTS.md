@@ -21,7 +21,7 @@ If you create any temporary new files, scripts, or helper files for iteration, c
 * Always use defense-in-depth and fail-first programming to only execute a task after all the ways it could fail have been checked.
 * Don't generate interfaces for dependency injection unless ABSOLUTELY necessary.
 * Prefer C# 15 / modern syntax where it is clearer: collection expressions (`[]`), pattern matching, switch expressions, range expressions, `params` collections, `field` on properties when it removes a manual backing field.
-* Zero `System.Xml*` references in the runtime library and unit tests. Coverage scripts and the Performance/Migration projects may use BCL XML.
+* Zero `System.Xml*` references in the runtime library and unit tests. The Performance and Migration projects may use BCL XML. Coverage is gated with DotCov.Tool (`spec/14-testing.md`).
 * **Never suppress a trimming or Native AOT warning.** No `UnconditionalSuppressMessage`, no `#pragma` for an `IL` warning, and no `NoWarn` for one, in the runtime library or in generated code. Code that needs reflection says so with `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]`; code a generated context reaches must need neither, and gets what it needs through `[DynamicallyAccessedMembers]` or through facts the generator writes. A warning means the path is wrong: fix the path. `spec/12-aot-and-trimming.md` has the rule and the tests that hold it.
 
 # Formatting
@@ -79,6 +79,7 @@ If you create any temporary new files, scripts, or helper files for iteration, c
 ## What a change must be tested against
 
 * **Specifications first.** See the testing guidelines above. `spec/02-xml-fidelity.md` records every deliberate departure.
+* **Every OS.** CI runs the suite on Windows, Linux, and macOS. Tests must be true on all three (`spec/14-testing.md`, rule 7). When WSL is available, `pwsh scripts/test-wsl.ps1` syncs to a Linux-filesystem clone and runs the suite; do not use `/mnt/d`.
 * **W3C conformance.** `XmlConformanceSuiteTests` runs the W3C XML Conformance Test Suite manifests in `Fixtures/w3c-xmlconf`. A reader change must keep every case passing.
 * **Real documents.** `XmlFixtureDocumentTests` reads documents taken from other parsers' test suites and compares them with counts and digests produced by an independent reader. Add a fixture (and its `Fixtures/README.md` entry) when a new document shape matters.
 * **Properties, not just examples.** Reader changes must hold under `Utf8XmlReaderSplitTests` (every byte offset) and the chunked reads in the fixture tests. Writer and DOM changes must hold under `XmlRoundTripTests` and `XmlWriterStyleTests`: what is written is read back exactly; what is parsed is written back with the same infoset, and byte for byte when it is already in the form the writer's options ask for; and anything else that is rewritten is rewritten by a named setting, the same way everywhere (`spec/02-xml-fidelity.md`, round-trip guarantees).
@@ -91,15 +92,18 @@ If you create any temporary new files, scripts, or helper files for iteration, c
 
 ## Coverage gate
 
-The gate fails below **100% line** or **100% branch** on `CloudNimble.XmlEssentials.dll`. Run both commands from `/src` before calling a change done, and before writing a coverage number anywhere:
+The Tests gate fails below **100% line** or **100% branch** on `CloudNimble.XmlEssentials`. The Samples gate fails below **97.5% line** or **93% branch** on `CloudNimble.XmlEssentials.Samples`. Process: `spec/14-testing.md`. From `/src`:
 
 ```bash
-dotnet test CloudNimble.XmlEssentials.slnx -c Release --coverage --coverage-output-format cobertura --coverage-output <absolute path>/artifacts/coverage/coverage.cobertura.xml
-dotnet run coverage-gate.cs -- artifacts/coverage/coverage.cobertura.xml
+pwsh ../scripts/collect-coverage.ps1
+pwsh ../scripts/check-coverage.ps1
 ```
 
-* Report the numbers the gate prints. Do not infer coverage from the tests passing.
-* A gap is closed by testing the real behavior, testing an internal precondition in `*InternalsTests`, or deleting a member that has no caller outside tests. Never by a coverage-only test, an exclusion, a lower threshold, or by removing a guard because the tool did not reach it.
+Collect runs each test project per TFM with SDK `--coverage` into `../artifacts/coverage/$(MSBuildProjectName)-$(TargetFramework).cobertura.xml`. Check restores the repo-local DotCov.Tool and runs `dotnet dotcov check` on each named file (`--exclude-test-code --exclude-generated`; Tests `--min-line 100 --min-branch 100`; Samples `--min-line 97.5 --min-branch 93`). Collection already excludes the runtime from the Samples reports. Do not `dotcov check` a directory of reports (that merges hosts). `NoData` fails.
+
+* Report the numbers `dotcov` prints. Do not infer coverage from the tests passing.
+* A gap is closed by testing the real behavior, testing an internal precondition in `*InternalsTests`, or deleting a member that has no caller outside tests. Never by a coverage-only test, an exclusion, or by removing a guard because the tool did not reach it. Do not lower the Tests 100/100 floor. Samples is 97.5/93 until the documented sample methods can be covered without rewriting them.
+* Inner-loop `dotnet test` must stay a fast run with no coverage files.
 
 # Performance
 

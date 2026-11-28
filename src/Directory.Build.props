@@ -60,12 +60,20 @@
 		<GenerateProgramFile>false</GenerateProgramFile>
 	</PropertyGroup>
 
+	<!--
+		Named Cobertura paths for scripts/collect-coverage.ps1. Do not add the coverage
+		switch to TestingPlatformCommandLineArguments: the dotnet test IPC handshake fails
+		if the host starts coverage before the CLI connects. Pass coverage on the test command.
+	-->
 	<PropertyGroup Condition=" $(IsTestProject) == 'true' ">
 		<NoWarn>$(NoWarn);CA1001;CA1707;CA2007;CA1801;CS1591</NoWarn>
 		<EnableMSTestRunner>true</EnableMSTestRunner>
 		<TestingPlatformShowTestsFailure>true</TestingPlatformShowTestsFailure>
 		<TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --ignore-exit-code 8</TestingPlatformCommandLineArguments>
 		<IsPackable>false</IsPackable>
+		<CoverageOutputDirectory>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..', 'artifacts', 'coverage'))</CoverageOutputDirectory>
+		<CoverageOutputFile>$([MSBuild]::NormalizePath('$(CoverageOutputDirectory)', '$(MSBuildProjectName)-$(TargetFramework).cobertura.xml'))</CoverageOutputFile>
+		<CoverageSettingsFile Condition="Exists('$(MSBuildProjectDirectory)\coverage.settings.xml')">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', 'coverage.settings.xml'))</CoverageSettingsFile>
 	</PropertyGroup>
 
 	<PropertyGroup Condition=" $(IsSourceGeneratorProject) == 'true' ">
@@ -79,12 +87,11 @@
 		<OutputType>Exe</OutputType>
 	</PropertyGroup>
 
-	<ItemGroup Condition="'$(MSBuildProjectName)' == 'CloudNimble.XmlEssentials'">
-		<InternalsVisibleTo Include="CloudNimble.XmlEssentials.Tests" />
+	<ItemGroup Condition=" $(IsDocumentationProject) != 'true' And $(IsTestProject) != 'true' And $(IsSampleProject) != 'true' And $(IsBenchmarkProject) != 'true' ">
+		<InternalsVisibleTo Include="$(MSBuildProjectName.Replace('CloudNimble.XmlEssentials', 'CloudNimble.XmlEssentials.Tests'))" />
 	</ItemGroup>
 
 	<ItemGroup Condition=" $(IsTestProject) == 'true' ">
-		<PackageReference Include="coverlet.collector" Version="*" />
 		<PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" Version="*" />
 		<PackageReference Include="FluentAssertions" Version="6.*" PrivateAssets="All" />
 		<PackageReference Include="FluentAssertions.Analyzers" Version="0.*" PrivateAssets="All" />

@@ -37,17 +37,11 @@ Reader and writer speed work is tracked in [optimization](23-optimization.md), n
 
 TreatWarningsAsErrors is on from PR 1. **CS1591** is in `NoWarn` until the runtime library's first public type (PR 2), then XML comments are required on every new public member in that same PR ([K40](01-identity-and-decisions.md#key-decisions)).
 
-Coverage **line 100%** fail starts in **PR 2**, not PR 11. Branch coverage was reported against an 80% floor until `26a0d03`; `coverage-gate.cs` now fails below **100% branch** as well. Breakdance baselines update on every public-surface PR.
+Coverage **line 100%** fail starts in **PR 2**, not PR 11. Branch coverage was reported against an 80% floor until `26a0d03`; the gate has failed below **100% branch** as well since PR 4. The fail gate is **DotCov.Tool** (`dotnet dotcov check` on each named Cobertura file). Breakdance baselines update on every public-surface PR.
 
-CI (GitHub Actions, McpEssentials process: `pr-validation.yml` / `build-and-deploy.yml` / `publish-ci-build.yml`), **MTP host**:
+CI (GitHub Actions: `pr-validation.yml` / `build-and-deploy.yml` / `publish-ci-build.yml`), **MTP host**, three OS jobs in parallel (`windows-latest`, `ubuntu-latest`, `macos-latest`). Each job builds, tests, collects named coverage files, and runs `dotcov check` on each file. Only Windows packs nupkgs. Commands: [testing](14-testing.md#commands-from-src).
 
-```bash
-dotnet test src/CloudNimble.XmlEssentials.slnx -c Release --no-build -f net10.0
-dotnet test src/CloudNimble.XmlEssentials.slnx -c Release --no-build -f net11.0 --coverage --coverage-output-format cobertura --coverage-output artifacts/coverage/coverage.cobertura.xml
-dotnet run src/coverage-gate.cs -- artifacts/coverage/coverage.cobertura.xml
-```
-
-Do **not** use `dotnet test --settings coverlet.runsettings` (VSTest DataCollector; ignored by MTP). See [packaging](13-repo-and-packaging.md#coverage-fail-gate-mtp--not-coverletrunsettings).
+Do **not** use `dotnet test --settings coverlet.runsettings` (VSTest DataCollector; ignored by MTP). Do **not** pass one `--coverage-output` path to every host. See [testing](14-testing.md#coverage-files-and-the-gate).
 
 `src/CloudNimble.XmlEssentials.slnx` and `src/CloudNimble.XmlEssentials.Docs/` **already exist**. PR 1 keeps them. Namespace in docs usings stays `CloudNimble.Text.Xml`.
 

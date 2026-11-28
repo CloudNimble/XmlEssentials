@@ -1,0 +1,37 @@
+name: Setup .NET 10 and 11
+description: Install .NET 10 and 11 on Windows, Linux, or macOS and put the SDK on PATH.
+
+runs:
+  using: composite
+  steps:
+    - name: Install .NET versions
+      shell: pwsh
+      run: |
+        $installDir = if ($IsWindows) { 'D:\dotnet' } else { Join-Path $HOME '.dotnet' }
+        New-Item -ItemType Directory -Force -Path $installDir | Out-Null
+
+        if ($IsWindows) {
+          $env:NUGET_PACKAGES = 'D:\nuget\packages'
+          $env:NUGET_HTTP_CACHE_PATH = 'D:\nuget\http-cache'
+          New-Item -ItemType Directory -Force -Path $env:NUGET_PACKAGES, $env:NUGET_HTTP_CACHE_PATH | Out-Null
+          "NUGET_PACKAGES=$($env:NUGET_PACKAGES)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "NUGET_HTTP_CACHE_PATH=$($env:NUGET_HTTP_CACHE_PATH)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+        }
+
+        if ($IsLinux) {
+          sudo apt-get update
+          sudo apt-get install -y clang zlib1g-dev
+        }
+
+        $script = Join-Path $env:RUNNER_TEMP 'dotnet-install.ps1'
+        Invoke-WebRequest -Uri 'https://dot.net/v1/dotnet-install.ps1' -OutFile $script
+
+        Write-Host "Installing .NET 10.0 into $installDir"
+        & $script -Channel 10.0 -InstallDir $installDir
+        Write-Host "Installing .NET 11.0 into $installDir"
+        & $script -Channel 11.0 -InstallDir $installDir
+
+        "DOTNET_INSTALL_DIR=$installDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+        "DOTNET_ROOT=$installDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+        $installDir | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+        & (Join-Path $installDir 'dotnet') --list-sdks

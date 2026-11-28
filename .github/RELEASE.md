@@ -11,7 +11,7 @@ GitHub Actions ships NuGet packages the same way EasyAF, ClaudeEssentials, and M
 
 `main` is the 1.0 line. `dev` is the next preview line. A push to `main` that succeeds is a 1.0.x NuGet publish plus a GitHub release.
 
-PR validation and the deploy build also run `coverage-gate.cs` (100% line and branch on `CloudNimble.XmlEssentials`) and Native AOT (`XmlAotPublishTests` on net11.0 plus the `xmlessentials` CLI sample).
+PR validation and the deploy build run three OS jobs in parallel (`windows-latest`, `ubuntu-latest`, `macos-latest`). Each job builds, tests both TFMs with named Cobertura files, gates Tests at 100% line and 100% branch and Samples at 97.5% line and 93% branch (`dotnet dotcov check` on each named file), and publishes Native AOT (`XmlAotPublishTests` on net11.0 plus the `xmlessentials` CLI sample for that runner's RID). Only Windows packs nupkgs.
 
 ## Repository variables
 

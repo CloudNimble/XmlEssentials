@@ -42,13 +42,17 @@
     <File Path="../spec/28-typed-first.md" />
   </Folder>
   <Folder Name="/Solution Items/">
+    <File Path="../.config/dotnet-tools.json" />
     <File Path="../.gitignore" />
     <File Path="../LICENSE" />
     <File Path="../README.md" />
+    <File Path="../scripts/check-coverage.ps1" />
+    <File Path="../scripts/collect-coverage.ps1" />
+    <File Path="../scripts/test-wsl.ps1" />
+    <File Path="../scripts/test-wsl.sh" />
     <File Path="Directory.Build.props" />
     <File Path="Directory.Build.targets" />
     <File Path="global.json" />
-    <File Path="coverage-gate.cs" />
   </Folder>
   <Folder Name="/Samples/">
     <Project Path="CloudNimble.XmlEssentials.Samples/CloudNimble.XmlEssentials.Samples.csproj" />

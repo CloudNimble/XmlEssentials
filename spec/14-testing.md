@@ -14,6 +14,7 @@ MSTest 4, FluentAssertions 6, method-level parallel, **MTP** host, `Breakdance.A
    - A meaningful input reaches it. Then a real behavior is untested: write the test for that behavior.
    - No meaningful input reaches it. Then it is dead code: delete it. Do not exclude it (`[ExcludeFromCodeCoverage]`, gate exceptions) and do not lower the gate.
 6. No mocks. No `System.Xml` in the test assembly.
+7. **Tests are true on every OS.** Default `NewLine` is `Environment.NewLine`: expected strings for default options are built from that value. A test that cares about a specific ending sets `NewLine` to `"\n"` or `"\r\n"` and asserts that exact form. Expected numbers and dates are formatted with `CultureInfo.InvariantCulture`. Native AOT executable names and CoreCLR library names are chosen by OS (`.exe` / `coreclr.dll` on Windows, no extension / `libcoreclr.so` on Linux, no extension / `libcoreclr.dylib` on macOS); the managed DLL name is written out, never `Path.ChangeExtension`. Any test that starts `dotnet` or a published executable (`XmlAotPublishTests`, `XmlPackageTests`, `XmlTrimSafetyTests`) removes `CORECLR_ENABLE_PROFILING*`, `CORECLR_PROFILER*`, `CODE_COVERAGE_*`, and `MicrosoftInstrumentationEngine_*` from the child environment. Paths go through `Path.Combine`. Fixtures stay `-text` in `.gitattributes`.
 
 ## Suites
 
@@ -43,11 +44,139 @@ MSTest 4, FluentAssertions 6, method-level parallel, **MTP** host, `Breakdance.A
 | AOT smoke | `XmlAotPublishTests` | `dotnet publish` of `CloudNimble.XmlEssentials.Tests.Aot` for the runtime identifier of the machine (Native AOT; the executable has the platform's name, `.exe` on Windows and no extension elsewhere; no managed DLL and no CoreCLR library, `coreclr.dll`, `libcoreclr.so` or `libcoreclr.dylib`, next to it), then run that executable and assert stdout is exactly the Person document, the Order document, and `XmlEssentials AOT smoke passed.`, each followed by a newline; exit 0; empty stderr. |
 | Public API | Breakdance | On each public-surface PR. |
 | No BCL XML | `ForbiddenReferencesTests` | Assembly-ref + `using System.Xml` ban. |
-| Coverage | `coverage-gate.cs` | **MTP:** `dotnet test --coverage --coverage-output-format cobertura --coverage-output artifacts/coverage/coverage.cobertura.xml` then `dotnet run src/coverage-gate.cs -- artifacts/coverage/coverage.cobertura.xml`. Fails below 100% line (from PR 2) or 100% branch (from PR 4). A test that starts a `dotnet` process (`XmlAotPublishTests`, `XmlPackageTests`) removes the profiler and coverage-session variables from its environment, so the child does not report into the test host's session in place of the tests. The gate is a check on the suites above, not a suite: no test is written for it (rule 5). **Not** `coverlet.runsettings`. |
+| Coverage | `dotcov check` on each named report | After the suites run, [DotCov.Tool](https://www.nuget.org/packages/DotCov.Tool/) gates each test library's production source. **Tests** is **100% line and 100% branch**. **Samples** is **97.5% line and 93% branch**. Collection is MTP `Microsoft.Testing.Extensions.CodeCoverage`; the fail gate is `dotcov check` on each named Cobertura file. The gate is a check on the suites above, not a suite: no test is written for it (rule 5). **Not** `coverlet.runsettings`. **Not** `coverage-gate.cs`. **Not** `dotcov check TestResults/` (that merges hosts). |
 
 Fixtures live in `src/CloudNimble.XmlEssentials.Tests/Fixtures` with their sources and licenses in `Fixtures/README.md`. `.gitattributes` marks the folder `-text`: the files are byte-exact inputs.
 
-Do not parse expected XML with `XDocument` in unit tests. Coverage wiring: [packaging](13-repo-and-packaging.md#coverage-fail-gate-mtp--not-coverletrunsettings).
+Do not parse expected XML with `XDocument` in unit tests. Coverage wiring: [packaging](13-repo-and-packaging.md#coverage-fail-gate).
+
+## Where tests run
+
+### Local Windows
+
+From `/src`, with `-c Release` or `-c Debug` on every `dotnet` command:
+
+```bash
+dotnet test CloudNimble.XmlEssentials.slnx -c Release
+```
+
+That is the inner loop. It does **not** collect coverage. Coverage is a second, explicit pass ([Coverage files and the gate](#coverage-files-and-the-gate)).
+
+### Local WSL
+
+When WSL is available, run the same suite on Linux from a **second clone on the Linux filesystem** (for example `~/src/XmlEssentials`). Do not use `/mnt/d/GitHub/XmlEssentials` or any other drvfs path: it is slow, locks files with Windows, and breaks Native AOT and `obj/` / `bin/`.
+
+From Windows, repeatedly:
+
+```bash
+pwsh scripts/test-wsl.ps1
+pwsh scripts/test-wsl.ps1 -Coverage
+pwsh scripts/test-wsl.ps1 -Filter FullyQualifiedName~XmlAotPublishTests
+```
+
+The script clones once to `~/src/XmlEssentials`, rsyncs this working tree (uncommitted files included; `bin/`, `obj/`, `artifacts/`, and `.git` excluded), and runs `scripts/test-wsl.sh` there. From inside that clone:
+
+```bash
+bash scripts/test-wsl.sh
+bash scripts/test-wsl.sh --coverage
+```
+
+A `git worktree add` from a repo that already lives on the Linux filesystem is fine. Sharing `bin/` or `obj/` with the Windows tree is not. `XmlAotPublishTests` publishes for `RuntimeInformation.RuntimeIdentifier` of that WSL instance. Linux AOT needs `clang` and `zlib1g-dev` in the distro.
+
+### CI: Windows, Linux, and macOS
+
+`pr-validation.yml` and the test half of `build-and-deploy.yml` run three jobs in parallel, `fail-fast: false`:
+
+| Job | Runner | What |
+| --- | --- | --- |
+| `test` | `windows-latest`, `ubuntu-latest`, `macos-latest` | Full checkout. Restore, build, `dotnet test` for net10.0 and net11.0 with coverage. Native AOT of `Tests.Aot` (inside `XmlAotPublishTests`) and of the CLI sample, each for that runner's RID (`win-x64`, `linux-x64`, `osx-arm64` on current GitHub-hosted `macos-latest`). `dotcov check` on every named report from that job. |
+| `pack` / `deploy` | `windows-latest` only | Needs `test` on all three OSes. Packs nupkgs and publishes. |
+
+Each OS job builds from source. Managed IL is portable; this solution is not: the coverage profiler is native, macOS is `osx-arm64` while Windows and Ubuntu CI are x64, and `XmlAotPublishTests` / `XmlPackageTests` / `XmlTrimSafetyTests` walk up from the assembly to `src` and run `dotnet publish` / `dotnet pack` / `dotnet build` against that tree. Do not build once on Windows and copy binaries to the other images.
+
+Every OS job uploads its test results and named Cobertura files. Only Windows uploads package artifacts.
+
+`macos-latest` is Apple Silicon. AOT paths and executable names come from `RuntimeInformation.RuntimeIdentifier`, not a hardcoded `linux-x64` or `win-x64`.
+
+## Coverage files and the gate
+
+**Host is Microsoft.Testing.Platform.** VSTest DataCollectors do not run. `Microsoft.Testing.Extensions.CodeCoverage` **collects**; it does not fail the build. The fail gate is **DotCov.Tool**, installed as a **repo-local** `dotnet tool` so CI and developers pin the same version (`dotnet tool restore`, then `dotnet dotcov`).
+
+### Named reports
+
+A single `--coverage-output` path forwarded to every MTP host is last-writer-wins. Each test project is invoked separately with SDK-level `--coverage` (the flag on `dotnet test`, not `TestingPlatformCommandLineArguments`). Putting `--coverage` on the host command line makes the profiler publish a file artifact before the `dotnet test` IPC handshake, and the CLI fail-fasts.
+
+`Directory.Build.props` names the files; `scripts/collect-coverage.ps1` runs the four hosts:
+
+```xml
+<PropertyGroup Condition="$(IsTestProject) == 'true'">
+  <CoverageOutputDirectory>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..', 'artifacts', 'coverage'))</CoverageOutputDirectory>
+  <CoverageOutputFile>$([MSBuild]::NormalizePath('$(CoverageOutputDirectory)', '$(MSBuildProjectName)-$(TargetFramework).cobertura.xml'))</CoverageOutputFile>
+</PropertyGroup>
+```
+
+When a test project has `coverage.settings.xml`, collect passes it as `--coverage-settings`. `Tests` includes `CloudNimble.XmlEssentials.dll` and `CloudNimble.XmlEssentials.SourceGeneration.dll`; `Tests.Samples` includes only `CloudNimble.XmlEssentials.Samples.dll`. Do not set `CollectFromChildProcesses` to false in that file: this profiler crashes. Child `dotnet` processes are stripped of profiler variables in `XmlAotPublishTests` instead. `Tests.Aot` sets `IsTestProject=false` and does not write a report.
+
+The files land in a **fresh** repo-root `artifacts/coverage/` directory for that run. Names:
+
+```text
+CloudNimble.XmlEssentials.Tests-net10.0.cobertura.xml
+CloudNimble.XmlEssentials.Tests-net11.0.cobertura.xml
+CloudNimble.XmlEssentials.Tests.Samples-net10.0.cobertura.xml
+CloudNimble.XmlEssentials.Tests.Samples-net11.0.cobertura.xml
+```
+
+### Every test library gates its source
+
+After the tests finish, `dotcov check` runs **once per named file**. Never `dotcov check TestResults/` and never `dotcov check artifacts/coverage/`: those search for `**/*cobertura*.xml` and **merge** every match, so one host can cover a hole another host left, leftover GUID reports from an earlier run count, and a Samples file that also contains the runtime at ~81% is mixed into the Tests number.
+
+`NoData` (empty file, nothing measured, exit 3) fails the job. A missing file fails the job. Generated files under `obj/` are excluded at collection (`coverage.settings.xml` `Sources`) and again at the gate (`--exclude-generated`). `--exclude-test-code` is on every check.
+
+| File | Production source | Floor |
+| --- | --- | --- |
+| `Tests-net10.0`, `Tests-net11.0` | `CloudNimble.XmlEssentials`. `CloudNimble.XmlEssentials.SourceGeneration` too when that host instruments it. net10.0 is 100% of the net10.0-built surface (`#if NET11_0` members are absent from that assembly, not uncovered). | `--min-line 100 --min-branch 100` |
+| `Tests.Samples-net10.0`, `Tests.Samples-net11.0` | `CloudNimble.XmlEssentials.Samples`. Collection already excludes the runtime (`coverage.settings.xml` `ModulePaths`), so an 81% hit rate on `CloudNimble.XmlEssentials.dll` cannot appear in this file, and Samples hits cannot satisfy the Tests check. See [Why Samples sits at 97.5/93](#why-samples-sits-at-97593). | `--min-line 97.5 --min-branch 93` |
+
+If the generator only runs in a Roslyn process and is absent from the Tests Cobertura file, `dotcov check` cannot score it. Confirm it is in the Tests report before treating the check as covering the generator; the rule is still 100% of every production assembly that file measures.
+
+### Why Samples sits at 97.5/93
+
+The numbered files under `CloudNimble.XmlEssentials.Samples` are the documentation. Each one is copied into the guides. `Tests.Samples` runs those entry points and asserts the exact printed output, so a sample that drifts from the page fails the build. The sample text stays the sample text.
+
+Public converters the samples register (`MoneyConverter`, `CompactDateConverter`, `GeoPointConverter`, `KebabCaseEnumConverter<T>`) are driven from `SampleConverterTests` with empty elements, unknown children, CDATA, and rejected lexical forms. Those types can be called without editing a numbered file.
+
+The remaining uncovered lines sit inside the documented methods, on inputs those methods never take:
+
+- The closing brace of a `try` whose body always throws. The `catch` runs, and the sample test already pins the exception message. Microsoft coverage still records the `}` as a sequence point, and control never falls through to it. The same shape appears on block-lambda braces in `ManageWriterLifetime.ValidateOutput` after a write that always throws, and on `while (reader.Read())` when `Read` throws on the first call (DTD, a mismatched end tag).
+- Interpolations and switches over values the method never produces: `?.` / `??` on `XmlSerializerOptions` members that `Defaults()` always prints as null; `Describe` on a nickname `ReadShapes` never deserializes as present; the success arm of `TryGetInt32` next to a `Quantity` of `"three"`; `copy.InternalNote is null` when that member is ignored on write.
+- Private JSON/XML helpers in `46_ConvertBetweenXmlAndJson` (JSON keys that start with `@`, `#text`, a JSON array as the whole payload, `XmlCDataNode`) that the public methods never feed.
+- A `Comment` arm in `MigrateFromXmlReader.WithOptions` while those options skip comments.
+
+Calling `Run` again from another test executes the same document. Covering those sequence points means changing the sample, which would desync the page it is copied from. The Samples floor stays **97.5% line and 93% branch** until that changes.
+
+### Commands (from `/src`)
+
+Collect (fresh repo-root `artifacts/coverage`):
+
+```bash
+pwsh ../scripts/collect-coverage.ps1
+```
+
+Gate each file. CI and a developer who collected coverage run `pwsh ../scripts/check-coverage.ps1`, which restores DotCov.Tool and checks all four:
+
+```bash
+dotnet tool restore
+dotnet dotcov check ../artifacts/coverage/CloudNimble.XmlEssentials.Tests-net10.0.cobertura.xml --min-line 100 --min-branch 100 --exclude-test-code --exclude-generated
+dotnet dotcov check ../artifacts/coverage/CloudNimble.XmlEssentials.Tests-net11.0.cobertura.xml --min-line 100 --min-branch 100 --exclude-test-code --exclude-generated
+dotnet dotcov check ../artifacts/coverage/CloudNimble.XmlEssentials.Tests.Samples-net10.0.cobertura.xml --min-line 97.5 --min-branch 93 --exclude-test-code --exclude-generated
+dotnet dotcov check ../artifacts/coverage/CloudNimble.XmlEssentials.Tests.Samples-net11.0.cobertura.xml --min-line 97.5 --min-branch 93 --exclude-test-code --exclude-generated
+```
+
+Each named file already contains only that suite's production assemblies. Report the rates `dotcov` prints. Do not infer coverage from the tests passing.
+
+The same four checks run on Windows, Linux, and macOS CI. Each job gates **its** files. Do not merge Cobertura across operating systems.
+
+`coverage-gate.cs` is retired. It averaged class `line-rate` values, took one shared output path, and used `System.Xml` in a script. `dotcov check` counts each source line once, names uncovered ranges, and is the fail gate.
 
 ## Known gaps
 
