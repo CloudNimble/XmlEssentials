@@ -23,13 +23,23 @@ runs:
           sudo apt-get install -y clang zlib1g-dev
         }
 
+        $architecture = switch ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture) {
+          'X64' { 'x64' }
+          'Arm64' { 'arm64' }
+          'X86' { 'x86' }
+          'Arm' { 'arm' }
+          default {
+            throw "Unsupported OS architecture: $([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)"
+          }
+        }
+
         $script = Join-Path $env:RUNNER_TEMP 'dotnet-install.ps1'
         Invoke-WebRequest -Uri 'https://dot.net/v1/dotnet-install.ps1' -OutFile $script
 
-        Write-Host "Installing .NET 10.0 into $installDir"
-        & $script -Channel 10.0 -InstallDir $installDir
-        Write-Host "Installing .NET 11.0 into $installDir"
-        & $script -Channel 11.0 -InstallDir $installDir
+        Write-Host "Installing .NET 10.0 ($architecture) into $installDir"
+        & $script -Channel 10.0 -InstallDir $installDir -Architecture $architecture
+        Write-Host "Installing .NET 11.0 ($architecture) into $installDir"
+        & $script -Channel 11.0 -InstallDir $installDir -Architecture $architecture
 
         "DOTNET_INSTALL_DIR=$installDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
         "DOTNET_ROOT=$installDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
