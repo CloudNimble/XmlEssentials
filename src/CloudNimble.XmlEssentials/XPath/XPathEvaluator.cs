@@ -173,7 +173,7 @@ namespace CloudNimble.Text.Xml.XPath
             if (input.IsOwned)
             {
                 // Nothing else holds the array, so the predicates filter it in place.
-                nodes = new XPathIdBuffer(input.ToArray(), input.Count);
+                nodes = new XPathIdBuffer(input.OwnedArray(), input.Count);
             }
             else
             {
@@ -224,17 +224,6 @@ namespace CloudNimble.Text.Xml.XPath
         }
 
         /// <summary>
-        /// Evaluates an operand and returns <c>number()</c> of it, giving its node-set back to the pool.
-        /// </summary>
-        internal double Number(XPathAst operand, in XPathFocus focus)
-        {
-            var value = Evaluate(operand, focus);
-            var result = ToNumber(value);
-            Release(value);
-            return result;
-        }
-
-        /// <summary>
         /// Evaluates an operand that must be a node-set.
         /// </summary>
         /// <param name="operand">The operand.</param>
@@ -251,6 +240,17 @@ namespace CloudNimble.Text.Xml.XPath
             }
 
             return value;
+        }
+
+        /// <summary>
+        /// Evaluates an operand and returns <c>number()</c> of it, giving its node-set back to the pool.
+        /// </summary>
+        internal double Number(XPathAst operand, in XPathFocus focus)
+        {
+            var value = Evaluate(operand, focus);
+            var result = ToNumber(value);
+            Release(value);
+            return result;
         }
 
         /// <summary>
@@ -276,6 +276,34 @@ namespace CloudNimble.Text.Xml.XPath
             }
 
             return XPathValue.FromNodes(output.Items, output.Count, owned: true);
+        }
+
+        /// <summary>
+        /// Evaluates a path where a boolean is wanted: whether it selects a node. A one-step path is answered from the
+        /// scratch buffer.
+        /// </summary>
+        internal bool PathBoolean(XPathPath node, in XPathFocus focus)
+        {
+            if (TrySelectSimple(node, focus, out var nodes))
+            {
+                return nodes.Length > 0;
+            }
+
+            return ToBooleanAndRelease(Path(node, focus));
+        }
+
+        /// <summary>
+        /// Evaluates a path where a string is wanted: the string-value of its first node. <c>.</c> is the context node,
+        /// and a one-step path is answered from the scratch buffer.
+        /// </summary>
+        internal ReadOnlyMemory<byte> PathText(XPathPath node, in XPathFocus focus)
+        {
+            if (TrySelectSimple(node, focus, out var nodes))
+            {
+                return nodes.Length == 0 ? ReadOnlyMemory<byte>.Empty : StringValue(nodes[0]);
+            }
+
+            return ToTextAndRelease(Path(node, focus));
         }
 
         /// <summary>
@@ -305,7 +333,7 @@ namespace CloudNimble.Text.Xml.XPath
         {
             if (value.IsOwned)
             {
-                Recycle(value.ToArray());
+                Recycle(value.OwnedArray());
             }
         }
 
@@ -325,34 +353,6 @@ namespace CloudNimble.Text.Xml.XPath
                 ArrayPool<long>.Shared.Return(scratch);
                 _scratch = default;
             }
-        }
-
-        /// <summary>
-        /// Evaluates a path where a boolean is wanted: whether it selects a node. A one-step path is answered from the
-        /// scratch buffer.
-        /// </summary>
-        internal bool PathBoolean(XPathPath node, in XPathFocus focus)
-        {
-            if (TrySelectSimple(node, focus, out var nodes))
-            {
-                return nodes.Length > 0;
-            }
-
-            return ToBooleanAndRelease(Path(node, focus));
-        }
-
-        /// <summary>
-        /// Evaluates a path where a string is wanted: the string-value of its first node. <c>.</c> is the context node,
-        /// and a one-step path is answered from the scratch buffer.
-        /// </summary>
-        internal ReadOnlyMemory<byte> PathText(XPathPath node, in XPathFocus focus)
-        {
-            if (TrySelectSimple(node, focus, out var nodes))
-            {
-                return nodes.Length == 0 ? ReadOnlyMemory<byte>.Empty : StringValue(nodes[0]);
-            }
-
-            return ToTextAndRelease(Path(node, focus));
         }
 
         /// <summary>

@@ -981,17 +981,17 @@ Counted over every row where the BCL does the same work: **67 comparisons, faste
 
 | Category | Expression | System.Xml.XPath | XmlEssentials | Ratio | Allocated (BCL / ours) |
 | --- | --- | --- | --- | --- | --- |
-| XPathAncestor | `//qty[. = '7']/ancestor::item/@id` | 29.8 us | 15.5 us | 0.52 | 26160 B / 344 B |
-| XPathCount | `count(//qty)` | 7.9 us | 1.8 us | 0.23 | 416 B / 264 B |
-| XPathFilter | `/catalog/item[@category = 'b']/name` | 85.0 us | 48.5 us | 0.57 | 96905 B / 2264 B |
-| XPathLast | `string(/catalog/item[last()]/name)` | 37.2 us | 22.7 us | 0.61 | 89728 B / 192 B |
-| XPathPredicates | `count(//item[qty > 50][@category = 'a'])` | 147.1 us | 59.8 us | 0.41 | 156113 B / 264 B |
-| XPathStrings | `count(//name[contains(., '5') and starts-with(., 'item')])` | 40.8 us | 28.8 us | 0.71 | 31520 B / 264 B |
-| XPathSum | `sum(//item/@price)` | 71.6 us | 31.3 us | 0.44 | 48481 B / 256 B |
+| XPathAncestor | `//qty[. = '7']/ancestor::item/@id` | 35.1 us | 19.1 us | 0.55 | 26160 B / 296 B |
+| XPathCount | `count(//qty)` | 9.3 us | 2.2 us | 0.23 | 416 B / 264 B |
+| XPathFilter | `/catalog/item[@category = 'b']/name` | 106.2 us | 59.1 us | 0.56 | 96905 B / 2216 B |
+| XPathLast | `string(/catalog/item[last()]/name)` | 42.9 us | 28.0 us | 0.65 | 89728 B / 192 B |
+| XPathPredicates | `count(//item[qty > 50][@category = 'a'])` | 189.8 us | 72.9 us | 0.38 | 156113 B / 265 B |
+| XPathStrings | `count(//name[contains(., '5') and starts-with(., 'item')])` | 51.4 us | 32.1 us | 0.63 | 31520 B / 264 B |
+| XPathSum | `sum(//item/@price)` | 89.7 us | 40.2 us | 0.45 | 48481 B / 256 B |
 
-- **Faster on all seven**, from 0.23 to 0.71 of the BCL's time.
+- **Faster on all seven**, from 0.23 to 0.65 of the BCL's time. Both sides ran slower than in the run before (the BCL's `XPathPredicates` was 147.1 us there), so the ratios are the figures to compare; in that run they were 0.23 to 0.71.
 - **`XPathStrings` was level until `.` was answered from the context node.** Before, it measured 49.5 us against 43.1 us in BenchmarkDotNet, inside the error, and about 41 us for each side as the median of six interleaved pairs of a plain loop. The best of 15 rounds of 2000 evaluations then split its cost per candidate `name`: about 6 ns for the predicate (`[true()]`), about 9 ns more to compare `.` with a literal (`[. = 'x']`), but about 25 ns more for `[contains(., 'x')]`. The difference was matching the shape of `.` and selecting it into a buffer each time a function asked for its text. With `.` known when the path is compiled, `[contains(., 'x')]` went from 28.8 us to 19.2 us and the whole expression from 41 us to 26 to 30 us in the same loop. That loop's best of 15 rounds put the BCL at 36 to 37 us.
-- **Allocation is now what the result needs**: 192 B to 344 B for a number, a string or a few nodes, and 2264 B for `XPathFilter`, whose 250 nodes are copied out of the pool into the result. The first run allocated 16 KB to 319 KB. The 8 B more than the run before is the evaluator's field for the context node.
+- **Allocation is now what the result needs**: 192 B to 296 B for a number, a string or a few nodes, and 2216 B for `XPathFilter`, whose 250 nodes are copied out of the pool into an array of exactly that size, and the pooled array goes back. The first run allocated 16 KB to 319 KB.
 - `count(//qty)` is the name index: from the second evaluation over a document on, it reads the 1000 `qty` rows and nothing else.
 
 ### What was changed, and where it came from

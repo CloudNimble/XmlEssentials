@@ -303,13 +303,19 @@ namespace CloudNimble.Text.Xml.XPath
             var evaluator = new XPathEvaluator(document, variables, MaxOperations);
             try
             {
-                return XPathResult.From(document, evaluator.Evaluate(Ast, new XPathFocus(context, 1, 1)));
+                var value = evaluator.Evaluate(Ast, new XPathFocus(context, 1, 1));
+
+                // The result holds a copy of its nodes, so the array the evaluation rented goes back to the pool.
+                var result = XPathResult.From(document, value);
+                evaluator.Release(value);
+                return result;
             }
             finally
             {
                 evaluator.ReturnBuffers();
             }
         }
+
         #endregion
 
     }

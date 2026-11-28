@@ -126,6 +126,21 @@ namespace CloudNimble.XmlEssentials.Tests
         }
 
         [TestMethod]
+        public void Select_NodeSetResult_IsNotChangedByLaterEvaluations()
+        {
+            using var document = XmlDocument.Parse(Indexed);
+            var first = XPathExpression.Compile("//e/@n").Select(document);
+            var other = XPathExpression.Compile("//*[not(self::r)] | //@*");
+            for (var i = 0; i < 100; i++)
+            {
+                other.Select(document).Count.Should().Be(9);
+            }
+
+            string.Join(" ", first.Select(node => node.GetString())).Should().Be("1 2 3");
+            first.Count.Should().Be(3);
+        }
+
+        [TestMethod]
         public void NameIndex_OneScan_IsNotBuilt_AndDisposeLetsItGo()
         {
             var document = XmlDocument.Parse(Indexed);

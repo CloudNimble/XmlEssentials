@@ -145,12 +145,15 @@ namespace CloudNimble.Text.Xml.XPath
         }
 
         /// <summary>
-        /// Returns the nodes of a node-set as an array that may be kept, for a result.
+        /// Returns the array of an owned node-set, for filtering it in place or giving it back.
         /// </summary>
         /// <returns>The array, which holds the nodes in its first <see cref="Count"/> entries.</returns>
-        internal long[] ToArray()
+        /// <remarks>
+        /// Only <see cref="FromNodes"/> makes an owned node-set, and it always holds one in an array.
+        /// </remarks>
+        internal long[] OwnedArray()
         {
-            return _nodes ?? [_single];
+            return _nodes!;
         }
 
         #endregion
