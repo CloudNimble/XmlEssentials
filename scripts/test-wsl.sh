@@ -37,16 +37,23 @@ do
 done
 
 ensure_dotnet() {
-	if [[ -x "${HOME}/.dotnet/dotnet" ]]
-	then
-		export DOTNET_ROOT="${HOME}/.dotnet"
-		export PATH="${HOME}/.dotnet:${PATH}"
-	fi
 	export DOTNET_CLI_TELEMETRY_OPTOUT=1
+	export PATH="${HOME}/.dotnetup:${PATH}"
+
+	if ! command -v dotnetup >/dev/null
+	then
+		echo "Installing dotnetup."
+		curl -fsSL https://aka.ms/dotnetup/get-dotnetup.sh | bash
+		export PATH="${HOME}/.dotnetup:${PATH}"
+	fi
+
+	# Same channels as .github/actions/setup-dotnet. global.json alone would install only 11.
+	dotnetup sdk install 10.0 11.0 --no-progress --interactive false
+	eval "$(dotnetup env script --shell bash --dotnet --dotnetup)"
 
 	if ! command -v dotnet >/dev/null
 	then
-		echo "dotnet is not on PATH. Install the SDK 11.0.100 into ~/.dotnet." >&2
+		echo "dotnet is not on PATH after dotnetup sdk install." >&2
 		exit 1
 	fi
 }

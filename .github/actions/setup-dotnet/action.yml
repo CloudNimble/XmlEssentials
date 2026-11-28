@@ -1,47 +1,60 @@
 name: Setup .NET 10 and 11
-description: Install .NET 10 and 11 on Windows, Linux, or macOS and put the SDK on PATH.
+description: Install .NET 10 and 11 with dotnetup and put the SDK on PATH.
 
 runs:
   using: composite
   steps:
-    - name: Install .NET versions
+    - name: Native AOT toolchain (Linux)
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y clang zlib1g-dev
+
+    - name: Install dotnetup (Windows)
+      if: runner.os == 'Windows'
       shell: pwsh
       run: |
-        $installDir = if ($IsWindows) { 'D:\dotnet' } else { Join-Path $HOME '.dotnet' }
-        New-Item -ItemType Directory -Force -Path $installDir | Out-Null
+        $env:NUGET_PACKAGES = 'D:\nuget\packages'
+        $env:NUGET_HTTP_CACHE_PATH = 'D:\nuget\http-cache'
+        New-Item -ItemType Directory -Force -Path $env:NUGET_PACKAGES, $env:NUGET_HTTP_CACHE_PATH | Out-Null
+        "NUGET_PACKAGES=$($env:NUGET_PACKAGES)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+        "NUGET_HTTP_CACHE_PATH=$($env:NUGET_HTTP_CACHE_PATH)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
-        if ($IsWindows) {
-          $env:NUGET_PACKAGES = 'D:\nuget\packages'
-          $env:NUGET_HTTP_CACHE_PATH = 'D:\nuget\http-cache'
-          New-Item -ItemType Directory -Force -Path $env:NUGET_PACKAGES, $env:NUGET_HTTP_CACHE_PATH | Out-Null
-          "NUGET_PACKAGES=$($env:NUGET_PACKAGES)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          "NUGET_HTTP_CACHE_PATH=$($env:NUGET_HTTP_CACHE_PATH)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+        Invoke-RestMethod https://aka.ms/dotnetup/get-dotnetup.ps1 | Invoke-Expression
+        $dotnetupHome = Join-Path $HOME '.dotnetup'
+        $dotnetupHome | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+        $env:PATH = "$dotnetupHome;$env:PATH"
+
+        New-Item -ItemType Directory -Force -Path 'D:\dotnet' | Out-Null
+        dotnetup sdk install 10.0 11.0 --install-path 'D:\dotnet' --no-progress --interactive false
+        if ($LASTEXITCODE -ne 0)
+        {
+          throw "dotnetup sdk install failed with exit code $LASTEXITCODE."
         }
 
-        if ($IsLinux) {
-          sudo apt-get update
-          sudo apt-get install -y clang zlib1g-dev
+        dotnetup env script --shell pwsh --dotnet --dotnet-install-path 'D:\dotnet' | Invoke-Expression
+        if ([string]::IsNullOrWhiteSpace($env:DOTNET_ROOT))
+        {
+          $env:DOTNET_ROOT = 'D:\dotnet'
         }
+        "DOTNET_ROOT=$($env:DOTNET_ROOT)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+        "DOTNET_INSTALL_DIR=$($env:DOTNET_ROOT)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+        $env:DOTNET_ROOT | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+        & (Join-Path $env:DOTNET_ROOT 'dotnet.exe') --list-sdks
 
-        $architecture = switch ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture) {
-          'X64' { 'x64' }
-          'Arm64' { 'arm64' }
-          'X86' { 'x86' }
-          'Arm' { 'arm' }
-          default {
-            throw "Unsupported OS architecture: $([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)"
-          }
-        }
-
-        $script = Join-Path $env:RUNNER_TEMP 'dotnet-install.ps1'
-        Invoke-WebRequest -Uri 'https://dot.net/v1/dotnet-install.ps1' -OutFile $script
-
-        Write-Host "Installing .NET 10.0 ($architecture) into $installDir"
-        & $script -Channel 10.0 -InstallDir $installDir -Architecture $architecture
-        Write-Host "Installing .NET 11.0 ($architecture) into $installDir"
-        & $script -Channel 11.0 -InstallDir $installDir -Architecture $architecture
-
-        "DOTNET_INSTALL_DIR=$installDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-        "DOTNET_ROOT=$installDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-        $installDir | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-        & (Join-Path $installDir 'dotnet') --list-sdks
+    - name: Install dotnetup (Linux and macOS)
+      if: runner.os != 'Windows'
+      shell: bash
+      run: |
+        set -euo pipefail
+        curl -fsSL https://aka.ms/dotnetup/get-dotnetup.sh | bash
+        echo "$HOME/.dotnetup" >> "$GITHUB_PATH"
+        export PATH="$HOME/.dotnetup:$PATH"
+        dotnetup sdk install 10.0 11.0 --no-progress --interactive false
+        eval "$(dotnetup env script --shell bash --dotnet --dotnetup)"
+        echo "DOTNET_ROOT=$DOTNET_ROOT" >> "$GITHUB_ENV"
+        echo "DOTNET_INSTALL_DIR=$DOTNET_ROOT" >> "$GITHUB_ENV"
+        echo "$DOTNET_ROOT" >> "$GITHUB_PATH"
+        echo "$HOME/.dotnetup" >> "$GITHUB_PATH"
+        dotnet --list-sdks
