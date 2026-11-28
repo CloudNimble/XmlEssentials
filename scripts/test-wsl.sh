@@ -49,11 +49,18 @@ ensure_dotnet() {
 
 	# Same channels as .github/actions/setup-dotnet. global.json alone would install only 11.
 	dotnetup sdk install 10.0 11.0 --no-progress --interactive false
-	eval "$(dotnetup env script --shell bash --dotnet --dotnetup)"
+	if [[ "$(uname)" == Darwin ]]
+	then
+		install_dir="$HOME/Library/Application Support/dotnetup/dotnet"
+	else
+		install_dir="${XDG_DATA_HOME:-$HOME/.local/share}/dotnetup/dotnet"
+	fi
+	export DOTNET_ROOT="$install_dir"
+	export PATH="$install_dir:$HOME/.dotnetup:$PATH"
 
 	if ! command -v dotnet >/dev/null
 	then
-		echo "dotnet is not on PATH after dotnetup sdk install." >&2
+		echo "dotnet is not on PATH after dotnetup sdk install ($install_dir)." >&2
 		exit 1
 	fi
 }

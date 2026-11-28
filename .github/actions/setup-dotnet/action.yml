@@ -26,22 +26,19 @@ runs:
         $dotnetupHome | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
         $env:PATH = "$dotnetupHome;$env:PATH"
 
-        New-Item -ItemType Directory -Force -Path 'D:\dotnet' | Out-Null
-        dotnetup sdk install 10.0 11.0 --install-path 'D:\dotnet' --no-progress --interactive false
+        $installDir = 'D:\dotnet'
+        New-Item -ItemType Directory -Force -Path $installDir | Out-Null
+        dotnetup sdk install 10.0 11.0 --install-path $installDir --no-progress --interactive false
         if ($LASTEXITCODE -ne 0)
         {
           throw "dotnetup sdk install failed with exit code $LASTEXITCODE."
         }
 
-        dotnetup env script --shell pwsh --dotnet --dotnet-install-path 'D:\dotnet' | Invoke-Expression
-        if ([string]::IsNullOrWhiteSpace($env:DOTNET_ROOT))
-        {
-          $env:DOTNET_ROOT = 'D:\dotnet'
-        }
-        "DOTNET_ROOT=$($env:DOTNET_ROOT)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-        "DOTNET_INSTALL_DIR=$($env:DOTNET_ROOT)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-        $env:DOTNET_ROOT | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-        & (Join-Path $env:DOTNET_ROOT 'dotnet.exe') --list-sdks
+        $env:DOTNET_ROOT = $installDir
+        "DOTNET_ROOT=$installDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+        "DOTNET_INSTALL_DIR=$installDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+        $installDir | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+        & (Join-Path $installDir 'dotnet.exe') --list-sdks
 
     - name: Install dotnetup (Linux and macOS)
       if: runner.os != 'Windows'
@@ -52,9 +49,19 @@ runs:
         echo "$HOME/.dotnetup" >> "$GITHUB_PATH"
         export PATH="$HOME/.dotnetup:$PATH"
         dotnetup sdk install 10.0 11.0 --no-progress --interactive false
-        eval "$(dotnetup env script --shell bash --dotnet --dotnetup)"
-        echo "DOTNET_ROOT=$DOTNET_ROOT" >> "$GITHUB_ENV"
-        echo "DOTNET_INSTALL_DIR=$DOTNET_ROOT" >> "$GITHUB_ENV"
-        echo "$DOTNET_ROOT" >> "$GITHUB_PATH"
+        if [[ "$(uname)" == Darwin ]]
+        then
+          install_dir="$HOME/Library/Application Support/dotnetup/dotnet"
+        else
+          install_dir="${XDG_DATA_HOME:-$HOME/.local/share}/dotnetup/dotnet"
+        fi
+        if [[ ! -x "$install_dir/dotnet" ]]
+        then
+          echo "dotnet not found at $install_dir" >&2
+          exit 1
+        fi
+        echo "DOTNET_ROOT=$install_dir" >> "$GITHUB_ENV"
+        echo "DOTNET_INSTALL_DIR=$install_dir" >> "$GITHUB_ENV"
+        echo "$install_dir" >> "$GITHUB_PATH"
         echo "$HOME/.dotnetup" >> "$GITHUB_PATH"
-        dotnet --list-sdks
+        "$install_dir/dotnet" --list-sdks
