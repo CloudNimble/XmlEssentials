@@ -1102,6 +1102,60 @@ Time / allocated bytes. The last column is this run over the earlier one for Xml
 | WriteVertices (WriteVertices) |  | 191.9 µs / 56,314 B | 195.5 µs / 56,002 B | new |  |
 | WriteVertices (WriteVertices_SourceGen) |  | 191.9 µs / 56,314 B | 184.3 µs / 56,002 B | new |  |
 
+## XPath against System.Xml.XPath
+
+`XPathBenchmarks` (Performance project) evaluates seven expressions, each compiled once, over a catalog of 1000 items parsed once: `XmlDocument` here, `XPathDocument` (the read-only store of `System.Xml.XPath`) on the other side. `GlobalSetup` evaluates every expression on both sides and throws when the results differ; they did not. BenchmarkDotNet 0.15.8, `Job.ShortRun` in process, Linux Ubuntu 24.04, Intel Xeon 2.30 GHz, 4 cores, .NET 11.0.0. ShortRun has three iterations, so the error column is wide; on this machine two runs of the same row differ by up to a third.
+
+### After the optimization pass (2026-11-26)
+
+| Category | Expression | System.Xml.XPath | XmlEssentials | Ratio | Allocated (BCL / ours) |
+| --- | --- | --- | --- | --- | --- |
+| XPathAncestor | `//qty[. = '7']/ancestor::item/@id` | 35.1 us | 19.1 us | 0.55 | 26160 B / 296 B |
+| XPathCount | `count(//qty)` | 9.3 us | 2.2 us | 0.23 | 416 B / 264 B |
+| XPathFilter | `/catalog/item[@category = 'b']/name` | 106.2 us | 59.1 us | 0.56 | 96905 B / 2216 B |
+| XPathLast | `string(/catalog/item[last()]/name)` | 42.9 us | 28.0 us | 0.65 | 89728 B / 192 B |
+| XPathPredicates | `count(//item[qty > 50][@category = 'a'])` | 189.8 us | 72.9 us | 0.38 | 156113 B / 265 B |
+| XPathStrings | `count(//name[contains(., '5') and starts-with(., 'item')])` | 51.4 us | 32.1 us | 0.63 | 31520 B / 264 B |
+| XPathSum | `sum(//item/@price)` | 89.7 us | 40.2 us | 0.45 | 48481 B / 256 B |
+
+- **Faster on all seven**, from 0.23 to 0.65 of the BCL's time. Both sides ran slower than in the run before (the BCL's `XPathPredicates` was 147.1 us there), so the ratios are the figures to compare; in that run they were 0.23 to 0.71.
+- **`XPathStrings` was level until `.` was answered from the context node.** Before, it measured 49.5 us against 43.1 us in BenchmarkDotNet, inside the error, and about 41 us for each side as the median of six interleaved pairs of a plain loop. The best of 15 rounds of 2000 evaluations then split its cost per candidate `name`: about 6 ns for the predicate (`[true()]`), about 9 ns more to compare `.` with a literal (`[. = 'x']`), but about 25 ns more for `[contains(., 'x')]`. The difference was matching the shape of `.` and selecting it into a buffer each time a function asked for its text. With `.` known when the path is compiled, `[contains(., 'x')]` went from 28.8 us to 19.2 us and the whole expression from 41 us to 26 to 30 us in the same loop. That loop's best of 15 rounds put the BCL at 36 to 37 us.
+- **Allocation is now what the result needs**: 192 B to 296 B for a number, a string or a few nodes, and 2216 B for `XPathFilter`, whose 250 nodes are copied out of the pool into an array of exactly that size, and the pooled array goes back. The first run allocated 16 KB to 319 KB.
+- `count(//qty)` is the name index: from the second evaluation over a document on, it reads the 1000 `qty` rows and nothing else.
+
+### What was changed, and where it came from
+
+A profile was taken (`dotnet-trace`, `dotnet-sampled-thread-time`, of a loop over the seven expressions), but on this machine its attribution to individual frames (`Memmove`, `ArrayPool.Return`) moved from run to run, so no cause is stated from it. Each change was judged on a before-and-after timing of that loop, then of the benchmarks. The tests pass with all of them; the only expected values that changed are the printed trees of the paths that are now rewritten.
+
+| Change | Source of the idea | Rows it is for |
+| --- | --- | --- |
+| `//x[p]` is `descendant::x[p]` when `p` cannot be positional; `//@a` is `descendant-or-self::*/@a`; `.` steps are dropped ([rewrites](29-xpath.md#rewrites)) | `System.Xml.XPath`, `QueryBuilder` (the same three rewrites, with the same rule for positional predicates) | every `//` row |
+| Node-set arrays rented from `ArrayPool<long>.Shared`, owned by one consumer, recycled through a free list for one evaluation and returned once | `System.Text.Json` (`JsonDocument` rents its row store); the free list keeps rent and return off the per-step path | all |
+| A single node held in the value itself, not in an array | | `XPathLast`, `XPathAncestor` |
+| Typed evaluation: predicates, `and`, `or`, `not()`, `boolean()` ask for `bool`; string functions ask for UTF-8 | | `XPathStrings`, `XPathPredicates`, `XPathFilter` |
+| A one-step path from the context with no predicate is selected into one kept buffer when it is compared with a constant or used as a boolean or a string | | `XPathPredicates`, `XPathAncestor`, `XPathFilter` |
+| A node-set compared with a literal or a number stops at the first string-value that decides | Recommendation §3.4 ("if there is a node") | `XPathAncestor`, `XPathPredicates` |
+| The name index, built the second time a document is scanned for a name ([name index](29-xpath.md#the-name-index)) | Jint's selector matcher fills its sibling-position cache on the second question about a parent, not the first | `XPathCount`, `XPathStrings`, `XPathPredicates`, `XPathSum` |
+| A name test compares the lengths of the local name and namespace before their bytes | | the scans |
+| `number()` of 15 significant digits or fewer is one exact division | Clinger's fast path, used by .NET's own `double.Parse` | `XPathSum`, `XPathPredicates` |
+| The evaluator checks the stack only once it is more than 128 levels deep | | all |
+| `.` is known when it is compiled, and asked for a boolean or a string it answers from the context node; compared with a constant it is a span over that node, not a buffer | `System.Xml.XPath` compiles `.` to `ContextQuery` | `XPathStrings`, `XPathAncestor` |
+| The string-value of an element whose content is one text node is that node's value, without a pass over the element's rows | `XPathDocument` keeps such an element's text with the element | `XPathStrings`, `XPathAncestor`, `XPathPredicates` |
+
+### First run (2026-11-26, not profiled)
+
+The evaluator as first written, for correctness.
+
+| Category | Expression | System.Xml.XPath | XmlEssentials | Ratio | Allocated (BCL / ours) |
+| --- | --- | --- | --- | --- | --- |
+| XPathAncestor | `//qty[. = '7']/ancestor::item/@id` | 31.7 us | 160.3 us | 5.10 | 26160 B / 259897 B |
+| XPathCount | `count(//qty)` | 8.4 us | 84.8 us | 10.17 | 416 B / 171649 B |
+| XPathFilter | `/catalog/item[@category = 'b']/name` | 97.0 us | 108.5 us | 1.12 | 96904 B / 111009 B |
+| XPathLast | `string(/catalog/item[last()]/name)` | 38.5 us | 24.8 us | 0.65 | 89728 B / 16784 B |
+| XPathPredicates | `count(//item[qty > 50][@category = 'a'])` | 225.7 us | 253.0 us | 1.12 | 156112 B / 319257 B |
+| XPathStrings | `count(//name[contains(., '5') and starts-with(., 'item')])` | 42.6 us | 218.3 us | 5.13 | 31520 B / 283561 B |
+| XPathSum | `sum(//item/@price)` | 79.0 us | 146.5 us | 1.88 | 48481 B / 179689 B |
+
 ---
 
 [Index](README.md) · [Previous: PR plan](22-pr-plan.md) · [Next: Doc findings resolution](24-doc-findings-resolution.md)

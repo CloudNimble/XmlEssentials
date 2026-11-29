@@ -40,6 +40,7 @@
     <File Path="../spec/26-expanded-encoding-support.md" />
     <File Path="../spec/27-modifiers.md" />
     <File Path="../spec/28-typed-first.md" />
+    <File Path="../spec/29-xpath.md" />
   </Folder>
   <Folder Name="/Solution Items/">
     <File Path="../.gitignore" />

@@ -800,11 +800,8 @@ namespace CloudNimble.XmlEssentials.Tests
         [TestMethod]
         public void ClosedTypes_AreInferredByAGeneratedContext()
         {
-            // The compiler this test compiles with is older than the closed modifier, so the source carries the
-            // attribute the modifier makes the compiler write.
             XmlSerializerGeneratorTests.RunGenerated("#nullable enable\n" + Usings + """
-                [System.Runtime.CompilerServices.IsClosedType(DerivedTypes = new[] { typeof(Circle), typeof(Polygon), typeof(Full<>) })]
-                public abstract class Shape
+                public closed class Shape
                 {
                 }
 
@@ -813,18 +810,12 @@ namespace CloudNimble.XmlEssentials.Tests
                     public int Radius { get; set; }
                 }
 
-                [System.Runtime.CompilerServices.IsClosedType(DerivedTypes = new[] { typeof(Square) })]
-                public abstract class Polygon : Shape
+                public closed class Polygon : Shape
                 {
                     public int Sides { get; set; }
                 }
 
                 public sealed class Square : Polygon
-                {
-                }
-
-                // Listed without arguments, and not a derived type of Shape, which takes none.
-                public sealed class Full<T> : Shape
                 {
                 }
 

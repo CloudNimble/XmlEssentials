@@ -56,6 +56,7 @@ using CloudNimble.Text.Xml.Serialization;
 | [26-expanded-encoding-support.md](26-expanded-encoding-support.md) | Reading UTF-16, UTF-32, US-ASCII and ISO-8859-1, and converting to UTF-8: design and task list |
 | [27-modifiers.md](27-modifiers.md) | Contract modifiers (`DefaultXmlTypeInfoResolver.Modifiers`, `WithAddedModifier`): design, public API, task list |
 | [28-typed-first.md](28-typed-first.md) | Typed first: the rule that code is generic wherever it can be, what is still untyped, and the plan to move it |
+| [29-xpath.md](29-xpath.md) | XPath 1.0 over the read-only `XmlDocument`: the navigator, the public API and the task list |
 
 ## How to read the spec
 
