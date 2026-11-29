@@ -154,28 +154,40 @@ Gets the serialization order of the member among the members of its containing t
 #### Syntax
 
 ```csharp
-public int Order { get; }
+public int? Order { get; }
 ```
 
 #### Property Value
 
-Type: `int`
-The order of the member, or `-1` if no order is set.
+Type: `int?`
+The order of the member, or [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null) if the member sets no order.
+
+#### Remarks
+
+Members are written from the lowest order to the highest. A member that sets no order is placed as one
+that sets `0`, so a member with a negative order is written before it and one with a positive order
+after. Members with the same order keep the order they are declared in.
 
 ### <Icon icon="tag" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> PropertyType
 
-Gets the metadata for the type of the member.
+Gets the type of the member.
 
 #### Syntax
 
 ```csharp
-public CloudNimble.Text.Xml.Serialization.XmlTypeInfo PropertyType { get; }
+public System.Type PropertyType { get; }
 ```
 
 #### Property Value
 
-Type: `CloudNimble.Text.Xml.Serialization.XmlTypeInfo`
-The serialization metadata for the type of the member.
+Type: `System.Type`
+The type the property or field is declared with.
+
+#### Remarks
+
+The type is the declared one: a member declared as `int?` has the type [Nullable`1](https://learn.microsoft.com/dotnet/api/system.nullable-1) of
+[Int32](https://learn.microsoft.com/dotnet/api/system.int32), and a collection member has the type of the collection, not of its items. To get the
+serialization metadata for the type, pass it to [XmlSerializerOptions.GetTypeInfo](/api-reference/CloudNimble/Text/Xml/XmlSerializerOptions#gettypeinfo).
 
 ## Methods
 
