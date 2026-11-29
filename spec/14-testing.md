@@ -189,7 +189,7 @@ The same six checks run on Windows, Linux, and macOS CI. Each job gates **its** 
 
 ## Known gaps
 
-- Of the 2,238 cases in the W3C suite, 283 run. Almost all the rest need a DTD, which this library rejects by design; the suite cannot say whether the content after the DTD would have been handled correctly.
+- Of the 2,586 cases in the W3C suite (`xmlts20130923`, 21 manifests), the nine manifests read here list 1,846, and 283 run. Almost all the rest need a DTD, which this library rejects by design; the suite cannot say whether the content after the DTD would have been handled correctly.
 - `RealDocumentBenchmarks` covers four real documents; every row is under BCL. A drain allocates nothing when the reader is given a scratch buffer, and 80 B to 7 KB per reader when it is not ([optimization](23-optimization.md)). The writer is only driven through `WriteTo` there: no public UTF-8 overload writes a prefixed attribute, so a reader-to-writer copy bench cannot be written against the public surface.
 
 ---
