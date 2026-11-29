@@ -21,7 +21,7 @@ If you create any temporary new files, scripts, or helper files for iteration, c
 * Always use defense-in-depth and fail-first programming to only execute a task after all the ways it could fail have been checked.
 * Don't generate interfaces for dependency injection unless ABSOLUTELY necessary.
 * Prefer C# 15 / modern syntax where it is clearer: collection expressions (`[]`), pattern matching, switch expressions, range expressions, `params` collections, `field` on properties when it removes a manual backing field.
-* Zero `System.Xml*` references in the runtime library and unit tests. The Performance and Migration projects may use BCL XML. Coverage is gated with DotCov.Tool (`spec/14-testing.md`).
+* Zero `System.Xml*` references in the runtime library and in unit tests. The one exception is the source generator and its analyzers, which may use BCL XML (`System.Xml`, `System.Xml.Linq`) to read schemas at compile time, because Roslyn requires a generator to target `netstandard2.0` and the library's own reader cannot target it. The exception does not extend to anything else that ships. Otherwise BCL XML is used only in tests and tools that produce baselines and points of reference (the Performance and Migration projects); a generator test may build an `XElement` only to hand it to a generator internal. Coverage is gated with DotCov.Tool (`spec/14-testing.md`).
 * **Never suppress a trimming or Native AOT warning.** No `UnconditionalSuppressMessage`, no `#pragma` for an `IL` warning, and no `NoWarn` for one, in the runtime library or in generated code. Code that needs reflection says so with `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]`; code a generated context reaches must need neither, and gets what it needs through `[DynamicallyAccessedMembers]` or through facts the generator writes. A warning means the path is wrong: fix the path. `spec/12-aot-and-trimming.md` has the rule and the tests that hold it.
 
 # Formatting
@@ -36,6 +36,7 @@ If you create any temporary new files, scripts, or helper files for iteration, c
 * Fields, properties, and methods should be ordered alphabetically within their visibility group.
 * Use pattern matching, switch expressions, range expressions, and collection initializers wherever possible.
 * Use `nameof` instead of string literals when referring to member names.
+* A class of extension methods is named `[LastNamespace]_[ClassExtending]Extensions` and is declared in the namespace of the type it extends, in a file named `Extensions/[ClassExtending]Extensions.cs`. Extensions on `XElement` in the `CloudNimble.XmlEssentials.SourceGeneration` project are `SourceGeneration_XElementExtensions` in `namespace System.Xml.Linq`. The class name is often all a reader of decompiled code has, so it says where the methods came from.
 * Ensure that extensive XML doc comments are created for any APIs.
   * When applicable, include `<example>` and `<code>` documentation in the comments.
   * Only `<param>` tags should be on the same line as content.
@@ -51,7 +52,7 @@ If you create any temporary new files, scripts, or helper files for iteration, c
 
 ## Guidelines
 
-* The test project for this library is `CloudNimble.XmlEssentials.Tests` (see `spec/`).
+* The test projects for this library are `CloudNimble.XmlEssentials.Tests` (runtime), `CloudNimble.XmlEssentials.Tests.SourceGeneration` (generator), and `CloudNimble.XmlEssentials.Tests.Samples` (see `spec/`).
 * Run tests from the `/src` folder so `global.json` selects Microsoft.Testing.Platform.
 * We use Microsoft.Testing.Platform for test execution, MSTest 4 for test code, Breakdance, and FluentAssertions.
 * Always specify `-c Release` or `-c Debug` on `dotnet` commands.
@@ -92,17 +93,17 @@ If you create any temporary new files, scripts, or helper files for iteration, c
 
 ## Coverage gate
 
-The Tests gate fails below **100% line** or **100% branch** on `CloudNimble.XmlEssentials`. The Samples gate fails below **97.5% line** or **93% branch** on `CloudNimble.XmlEssentials.Samples`. Process: `spec/14-testing.md`. From `/src`:
+The Tests gate fails below **100% line** or **100% branch** on `CloudNimble.XmlEssentials`. The Tests.SourceGeneration gate fails below **100% line** or **100% branch** on `CloudNimble.XmlEssentials.SourceGeneration`. The Samples gate fails below **97.5% line** or **93% branch** on `CloudNimble.XmlEssentials.Samples`. Process: `spec/14-testing.md`. From `/src`:
 
 ```bash
 pwsh ../scripts/collect-coverage.ps1
 pwsh ../scripts/check-coverage.ps1
 ```
 
-Collect runs each test project per TFM with SDK `--coverage` into `../artifacts/coverage/$(MSBuildProjectName)-$(TargetFramework).cobertura.xml`. Check restores the repo-local DotCov.Tool and runs `dotnet dotcov check` on each named file (`--exclude-test-code --exclude-generated`; Tests `--min-line 100 --min-branch 100`; Samples `--min-line 97.5 --min-branch 93`). Collection already excludes the runtime from the Samples reports. Do not `dotcov check` a directory of reports (that merges hosts). `NoData` fails.
+Collect runs each test project per TFM with SDK `--coverage` into `../artifacts/coverage/$(MSBuildProjectName)-$(TargetFramework).cobertura.xml`. Check restores the repo-local DotCov.Tool and runs `dotnet dotcov check` on each named file (`--exclude-test-code --exclude-generated`; Tests and Tests.SourceGeneration `--min-line 100 --min-branch 100`; Samples `--min-line 97.5 --min-branch 93`). Collection already excludes the runtime from the Samples reports and the generator from the Tests reports. Do not `dotcov check` a directory of reports (that merges hosts). `NoData` fails.
 
 * Report the numbers `dotcov` prints. Do not infer coverage from the tests passing.
-* A gap is closed by testing the real behavior, testing an internal precondition in `*InternalsTests`, or deleting a member that has no caller outside tests. Never by a coverage-only test, an exclusion, or by removing a guard because the tool did not reach it. Do not lower the Tests 100/100 floor. Samples is 97.5/93 until the documented sample methods can be covered without rewriting them.
+* A gap is closed by testing the real behavior, testing an internal precondition in `*InternalsTests`, or deleting a member that has no caller outside tests. Never by a coverage-only test, an exclusion, or by removing a guard because the tool did not reach it. Do not lower the Tests or Tests.SourceGeneration 100/100 floors. Samples is 97.5/93 until the documented sample methods can be covered without rewriting them.
 * Inner-loop `dotnet test` must stay a fast run with no coverage files.
 
 # Performance

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Xml.Linq;
 using Microsoft.CodeAnalysis;
 
 namespace CloudNimble.XmlEssentials.SourceGeneration
@@ -22,7 +23,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <summary>
         /// Gets the named attribute groups of the schema, by name.
         /// </summary>
-        internal Dictionary<string, MiniElement> AttributeGroups { get; } = new Dictionary<string, MiniElement>(StringComparer.Ordinal);
+        internal Dictionary<string, XElement> AttributeGroups { get; } = new Dictionary<string, XElement>(StringComparer.Ordinal);
 
         /// <summary>
         /// Gets the named complex type each named complex type extends or restricts, by the name of the derived type.
@@ -42,7 +43,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <summary>
         /// Gets named complex types.
         /// </summary>
-        internal Dictionary<string, MiniElement> ComplexTypes { get; } = new Dictionary<string, MiniElement>(StringComparer.Ordinal);
+        internal Dictionary<string, XElement> ComplexTypes { get; } = new Dictionary<string, XElement>(StringComparer.Ordinal);
 
         /// <summary>
         /// Gets the named complex types that derive from each named complex type, directly or through another, by
@@ -96,17 +97,17 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <summary>
         /// Gets the global attribute declarations, by name.
         /// </summary>
-        internal Dictionary<string, MiniElement> GlobalAttributes { get; } = new Dictionary<string, MiniElement>(StringComparer.Ordinal);
+        internal Dictionary<string, XElement> GlobalAttributes { get; } = new Dictionary<string, XElement>(StringComparer.Ordinal);
 
         /// <summary>
         /// Gets the global element declarations, by name.
         /// </summary>
-        internal Dictionary<string, MiniElement> GlobalElements { get; } = new Dictionary<string, MiniElement>(StringComparer.Ordinal);
+        internal Dictionary<string, XElement> GlobalElements { get; } = new Dictionary<string, XElement>(StringComparer.Ordinal);
 
         /// <summary>
         /// Gets the named model groups of the schema, by name.
         /// </summary>
-        internal Dictionary<string, MiniElement> Groups { get; } = new Dictionary<string, MiniElement>(StringComparer.Ordinal);
+        internal Dictionary<string, XElement> Groups { get; } = new Dictionary<string, XElement>(StringComparer.Ordinal);
 
 
         /// <summary>
@@ -122,10 +123,11 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         internal Dictionary<string, List<MemberSpec>> Members { get; } = new Dictionary<string, List<MemberSpec>>(StringComparer.Ordinal);
 
         /// <summary>
-        /// Gets the names of the classes written for anonymous complex types of elements inside a type. One is
-        /// written once, however often its element is looked at.
+        /// Gets the classes written for anonymous complex types of elements inside a type, by name, each with the
+        /// anonymous type it was written for. One is written once, however often its element is looked at, and
+        /// another anonymous type whose class would have the same name is a collision.
         /// </summary>
-        internal HashSet<string> NestedClasses { get; } = new HashSet<string>(StringComparer.Ordinal);
+        internal Dictionary<string, XElement> NestedClasses { get; } = new Dictionary<string, XElement>(StringComparer.Ordinal);
 
         /// <summary>
         /// Gets the C# namespace.
@@ -146,7 +148,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <summary>
         /// Gets the named simple types of the schema, by name.
         /// </summary>
-        internal Dictionary<string, MiniElement> SimpleTypes { get; } = new Dictionary<string, MiniElement>(StringComparer.Ordinal);
+        internal Dictionary<string, XElement> SimpleTypes { get; } = new Dictionary<string, XElement>(StringComparer.Ordinal);
 
         /// <summary>
         /// Gets the names of the global elements that name each global element as their substitution group, by
@@ -169,6 +171,16 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// </summary>
         internal List<TypeSpec> TypeSpecs { get; }
 
+        /// <summary>
+        /// Gets the classes written for named complex types in this C# namespace, by this schema file or an
+        /// earlier one, each with the complex type it was written for and its root name.
+        /// </summary>
+        /// <remarks>
+        /// A file that includes another holds the very elements of that file, so the complex type of a class that
+        /// two files share is one element. Another element of the same name is another definition.
+        /// </remarks>
+        internal Dictionary<string, (XElement Declaration, string RootName)> WrittenClasses { get; }
+
         #endregion
 
         #region Constructors
@@ -180,6 +192,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <param name="fileName">The schema file name.</param>
         /// <param name="targetNamespace">The XML target namespace.</param>
         /// <param name="classNames">Used C# type names.</param>
+        /// <param name="writtenClasses">The classes written for named complex types in the namespace.</param>
         /// <param name="pocos">Emitted POCO sources.</param>
         /// <param name="typeSpecs">Emitted type specs.</param>
         /// <param name="diagnostics">The diagnostic sink.</param>
@@ -188,6 +201,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             string fileName,
             string targetNamespace,
             HashSet<string> classNames,
+            Dictionary<string, (XElement Declaration, string RootName)> writtenClasses,
             List<(string Hint, string Source)> pocos,
             List<TypeSpec> typeSpecs,
             List<Diagnostic> diagnostics)
@@ -196,6 +210,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             FileName = fileName;
             TargetNamespace = targetNamespace;
             ClassNames = classNames;
+            WrittenClasses = writtenClasses;
             Pocos = pocos;
             TypeSpecs = typeSpecs;
             Diagnostics = diagnostics;
@@ -212,7 +227,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             ElementsQualified = source.ElementsQualified;
             EnumValues = source.EnumValues;
             ExplicitNamespaces = source.ExplicitNamespaces;
-            NestedClasses = new HashSet<string>(StringComparer.Ordinal);
+            NestedClasses = new Dictionary<string, XElement>(StringComparer.Ordinal);
             Substitutes = source.Substitutes;
             BaseOf = source.BaseOf;
             ClassNames = new HashSet<string>(StringComparer.Ordinal);
@@ -236,6 +251,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             TargetNamespace = source.TargetNamespace;
             TypeMap = source.TypeMap;
             TypeSpecs = new List<TypeSpec>(source.TypeSpecs);
+            WrittenClasses = source.WrittenClasses;
         }
 
         #endregion
@@ -260,19 +276,32 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <summary>
         /// Reports something the schema says that the generated code does not act on and that changes no document.
         /// </summary>
+        /// <param name="node">The element or attribute of the schema that says it.</param>
         /// <param name="message">What is not acted on.</param>
-        internal void Note(string message)
+        internal void Note(XObject node, string message)
         {
-            Diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.UnsupportedSchemaConstruct, Location.None, message));
+            Report(XmlDiagnosticDescriptors.UnsupportedSchemaConstruct, node, message);
+        }
+
+        /// <summary>
+        /// Reports a problem with a schema node.
+        /// </summary>
+        /// <param name="descriptor">The diagnostic.</param>
+        /// <param name="node">The element or attribute of the schema the problem is in.</param>
+        /// <param name="argument">The argument of the message.</param>
+        internal void Report(DiagnosticDescriptor descriptor, XObject node, string argument)
+        {
+            Diagnostics.Add(Diagnostic.Create(descriptor, node.GetLocation(), argument));
         }
 
         /// <summary>
         /// Reports something the schema allows that the generated types cannot read or write.
         /// </summary>
+        /// <param name="node">The element or attribute of the schema that allows it.</param>
         /// <param name="message">What is not mapped.</param>
-        internal void Warn(string message)
+        internal void Warn(XObject node, string message)
         {
-            Diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.UnmappedSchemaConstruct, Location.None, message));
+            Report(XmlDiagnosticDescriptors.UnmappedSchemaConstruct, node, message);
         }
 
         #endregion

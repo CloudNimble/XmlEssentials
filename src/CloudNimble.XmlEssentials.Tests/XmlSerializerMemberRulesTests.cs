@@ -197,11 +197,27 @@ namespace CloudNimble.XmlEssentials.Tests
         }
 
         [TestMethod]
+        public void IgnoredVirtualAndHiddenMembers_AreNotSerialized()
+        {
+            XmlSerializer.Serialize(new OverrideLabel { Label = "x", Count = 1 }, Bare)
+                .Should().Be("<OverrideLabel><Count>1</Count><Label>x</Label></OverrideLabel>");
+            XmlSerializer.Serialize(new IgnoredVirtualLabel { Label = "x", Count = 2 }, Bare)
+                .Should().Be("<IgnoredVirtualLabel><Count>2</Count></IgnoredVirtualLabel>");
+            XmlSerializer.Deserialize<IgnoredVirtualLabel>("<IgnoredVirtualLabel><Count>2</Count><Label>x</Label></IgnoredVirtualLabel>", Bare)!.Count.Should().Be(2);
+
+            var hidden = new HiddenIgnoredTitle { Count = 3 };
+            ((TitledBase)hidden).Title = "t";
+            XmlSerializer.Serialize(hidden, Bare)
+                .Should().Be("<HiddenIgnoredTitle><Title>t</Title><Count>3</Count></HiddenIgnoredTitle>");
+            XmlSerializer.Deserialize<HiddenIgnoredTitle>("<HiddenIgnoredTitle><Count>3</Count><Title>t</Title></HiddenIgnoredTitle>", Bare)!.Count.Should().Be(3);
+        }
+
+        [TestMethod]
         public void TypedElementAttribute_SetsOrderAndNillability()
         {
             var info = Bare.GetTypeInfo<TypedElementFacets>();
             info.Properties.Select(property => property.Name.LocalName + ":" + property.Order + ":" + property.IsNillable)
-                .Should().Equal("First:0:False", "Count:1:True", "Last:2:True");
+                .Should().Equal("First:0:False", "Count:1:False", "Last:2:True");
             var xml = XmlSerializer.Serialize(new TypedElementFacets { First = 1, Count = 2, Last = new Person { Name = "Ada", Age = 3 } }, Bare);
             xml.Should().Be("<TypedElementFacets><First>1</First><Count>2</Count><Last><Name>Ada</Name><Age>3</Age></Last></TypedElementFacets>");
         }

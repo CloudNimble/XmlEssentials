@@ -53,7 +53,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             foreach (var member in type.Members)
             {
                 // A member that is never written is left out here.
-                if (!member.IsExtensionData && member.IgnoreCondition != 4)
+                if (!member.IsExtensionData && member.IgnoreCondition is not MemberIgnoreCondition.WhenWriting)
                 {
                     EmitMemberWrite(builder, indent, member);
                 }
@@ -68,13 +68,13 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <param name="member">The member.</param>
         internal static void EmitMemberWrite(StringBuilder builder, string indent, MemberSpec member)
         {
-            var access = "value." + member.ClrName;
-            if (member.NullGetOwner is not null && member.IgnoreCondition is not (2 or 3))
+            var access = "value." + Naming.Identifier(member.ClrName);
+            if (member.NullGetOwner is not null && member.IgnoreCondition is not (MemberIgnoreCondition.WhenWritingDefault or MemberIgnoreCondition.WhenWritingNull) && !member.NeverNil)
             {
-                // A null the ignore condition leaves out is not written, so it is not refused either. A member
-                // with no condition of its own follows the options.
+                // A null the ignore condition leaves out is not written, so it is not refused either, and neither is
+                // the null of an element that is never nil. A member with no condition of its own follows the options.
                 builder.Append(indent).Append("if (options.RespectNullableAnnotations && ").Append(access).Append(" is null")
-                    .Append(member.IgnoreCondition == -1 ? " && options.DefaultIgnoreCondition is not (XmlIgnoreCondition.WhenWritingNull or XmlIgnoreCondition.WhenWritingDefault)" : "")
+                    .Append(member.IgnoreCondition is MemberIgnoreCondition.FromOptions ? " && options.DefaultIgnoreCondition is not (XmlIgnoreCondition.WhenWritingNull or XmlIgnoreCondition.WhenWritingDefault)" : "")
                     .Append(") throw XmlMetadataServices.CreateException(\"The property or field '").Append(Escape(member.ClrName)).Append("' on type '\" + typeof(").Append(member.NullGetOwner)
                     .AppendLine(") + \"' doesn't allow getting null values. Consider updating its nullability annotation.\");");
             }
@@ -83,10 +83,10 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             {
                 // An attribute has no way to say null, so a null one is left out.
                 var inner = EmitPresenceCheck(builder, indent, member, access);
-                if (IsLeafScalar(member.ClrTypeName))
+                if (IsLeafScalar(member.Kind))
                 {
                     EmitStartAttribute(builder, inner, member.LocalName, member.NamespaceUri);
-                    builder.Append(inner).Append(WriteScalar(access, member.ClrTypeName)).AppendLine(";");
+                    builder.Append(inner).Append(WriteScalar(access, member.Type)).AppendLine(";");
                     builder.Append(inner).AppendLine("writer.WriteEndAttribute();");
                 }
                 else
@@ -111,11 +111,11 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 var inner = EmitPresenceCheck(builder, indent, member, access);
                 if (member.IsCData)
                 {
-                    builder.Append(inner).Append("XmlMetadataServices.WriteCData(writer, ").Append(IsString(member.ClrTypeName) ? access : access + ".ToString()").AppendLine(");");
+                    builder.Append(inner).Append("XmlMetadataServices.WriteCData(writer, ").Append(member.Kind is ScalarKind.String ? access : access + ".ToString()").AppendLine(");");
                 }
                 else
                 {
-                    builder.Append(inner).Append(WriteScalar(access, member.ClrTypeName)).AppendLine(";");
+                    builder.Append(inner).Append(WriteScalar(access, member.Type)).AppendLine(";");
                 }
 
                 EmitCloseCheck(builder, indent, inner);
@@ -137,14 +137,14 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 // named, as the reflection resolver writes it.
                 var itemName = member.IsWrapped ? member.ItemLocalName : member.LocalName;
                 var itemNamespace = member.IsWrapped ? "" : member.NamespaceUri;
-                var itemLeaf = IsLeafScalar(member.ItemTypeName) && CanLeafTag(itemName, itemNamespace);
+                var itemLeaf = IsLeafScalar(member.ItemKind) && CanLeafTag(itemName, itemNamespace);
                 builder.Append(indent).Append("    foreach (var item in ").Append(access).AppendLine(")");
                 builder.Append(indent).AppendLine("    {");
                 // The property pattern is true for every value of a value type, where "is not null" would not compile.
                 builder.Append(indent).AppendLine("        if (item is { })");
                 builder.Append(indent).AppendLine("        {");
                 EmitStartElement(builder, indent + "            ", itemName, itemNamespace, itemLeaf);
-                builder.Append(indent).Append("            ").Append(WriteContent("item", member.ItemTypeName)).AppendLine(";");
+                builder.Append(indent).Append("            ").Append(WriteScalar("item", member.ItemType)).AppendLine(";");
                 EmitEndElement(builder, indent + "            ", itemName, itemNamespace, itemLeaf);
                 builder.Append(indent).AppendLine("        }");
                 builder.Append(indent).AppendLine("        else");
@@ -172,10 +172,10 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 return;
             }
 
-            var leaf = IsLeafScalar(member.ClrTypeName) && CanLeafTag(member.LocalName, member.NamespaceUri);
+            var leaf = IsLeafScalar(member.Kind) && CanLeafTag(member.LocalName, member.NamespaceUri);
             var body = EmitPresenceCheck(builder, indent, member, access);
             EmitStartElement(builder, body, member.LocalName, member.NamespaceUri, leaf);
-            builder.Append(body).Append(WriteContent(access, member.ClrTypeName)).AppendLine(";");
+            builder.Append(body).Append(WriteScalar(access, member.Type)).AppendLine(";");
             EmitEndElement(builder, body, member.LocalName, member.NamespaceUri, leaf);
             EmitCloseCheck(builder, indent, body);
             if (member.IsNillable)
@@ -207,8 +207,8 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
 
             var skipsDefault = member.IgnoreCondition switch
             {
-                2 => "true",
-                -1 => "options.DefaultIgnoreCondition is XmlIgnoreCondition.WhenWritingDefault",
+                MemberIgnoreCondition.WhenWritingDefault => "true",
+                MemberIgnoreCondition.FromOptions => "options.DefaultIgnoreCondition is XmlIgnoreCondition.WhenWritingDefault",
                 _ => null,
             };
             if (skipsDefault is null)
@@ -247,13 +247,14 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// </remarks>
         internal static void EmitNull(StringBuilder builder, string indent, MemberSpec member)
         {
-            if (member.IgnoreCondition is 2 or 3)
+            if (member.IgnoreCondition is MemberIgnoreCondition.WhenWritingDefault or MemberIgnoreCondition.WhenWritingNull || member.NeverNil)
             {
+                // A null is left out: by the ignore condition, or because the element is never nil.
                 return;
             }
 
             // A member with no condition of its own follows the options, which are read when the fast path runs.
-            builder.Append(indent).AppendLine(member.IgnoreCondition == -1 ? "else if (options.DefaultIgnoreCondition is not (XmlIgnoreCondition.WhenWritingNull or XmlIgnoreCondition.WhenWritingDefault))" : "else");
+            builder.Append(indent).AppendLine(member.IgnoreCondition is MemberIgnoreCondition.FromOptions ? "else if (options.DefaultIgnoreCondition is not (XmlIgnoreCondition.WhenWritingNull or XmlIgnoreCondition.WhenWritingDefault))" : "else");
             builder.Append(indent).AppendLine("{");
             EmitStartElement(builder, indent + "    ", member.LocalName, member.NamespaceUri, leaf: false);
             builder.Append(indent).AppendLine("    writer.WriteNilValue();");
@@ -273,32 +274,13 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         }
 
         /// <summary>
-        /// Returns whether <paramref name="clrTypeName"/> is written as a single text value.
+        /// Returns whether a value of <paramref name="kind"/> is written as a single text value.
         /// </summary>
-        /// <param name="clrTypeName">The CLR type name.</param>
-        /// <returns><see langword="true"/> for strings and primitives.</returns>
-        internal static bool IsLeafScalar(string clrTypeName)
+        /// <param name="kind">The scalar kind of the type.</param>
+        /// <returns><see langword="true"/> for every kind the writer has a call for.</returns>
+        internal static bool IsLeafScalar(ScalarKind kind)
         {
-            var core = clrTypeName.EndsWith("?", System.StringComparison.Ordinal) ? clrTypeName.Substring(0, clrTypeName.Length - 1) : clrTypeName;
-            return IsString(core)
-                || core is "bool" or "global::System.Boolean"
-                or "int" or "global::System.Int32"
-                or "long" or "global::System.Int64"
-                or "uint" or "global::System.UInt32"
-                or "ulong" or "global::System.UInt64"
-                or "float" or "global::System.Single"
-                or "double" or "global::System.Double"
-                or "decimal" or "global::System.Decimal"
-                or "short" or "global::System.Int16"
-                or "ushort" or "global::System.UInt16"
-                or "byte" or "global::System.Byte"
-                or "sbyte" or "global::System.SByte"
-                or "global::System.DateTime"
-                or "global::System.DateTimeOffset"
-                or "global::System.DateOnly"
-                or "global::System.TimeOnly"
-                or "global::System.TimeSpan"
-                or "global::System.Guid";
+            return kind is not ScalarKind.None;
         }
 
         /// <summary>
@@ -382,57 +364,25 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// Returns generated code that writes a scalar.
         /// </summary>
         /// <param name="expression">The value expression.</param>
-        /// <param name="clrTypeName">The type name.</param>
+        /// <param name="type">The type of the value.</param>
         /// <returns>The statement.</returns>
-        internal static string WriteScalar(string expression, string clrTypeName)
+        internal static string WriteScalar(string expression, TypeRef type)
         {
-            var nullable = clrTypeName.EndsWith("?", System.StringComparison.Ordinal);
-            var core = nullable ? clrTypeName.Substring(0, clrTypeName.Length - 1) : clrTypeName;
-            var value = nullable && !IsString(core) ? expression + ".Value" : expression;
-            return core switch
+            // A nullable value type is written from its value; the member was tested for null before.
+            var value = type.IsNullableValueType ? expression + ".Value" : expression;
+            var clrTypeName = type.ClrTypeName;
+            return type.Kind switch
             {
-                "string" or "global::System.String" => "writer.WriteStringValue(" + expression + ")",
-                "bool" or "global::System.Boolean" => "writer.WriteBooleanValue(" + value + ")",
-                "int" or "global::System.Int32" => "writer.WriteNumberValue(" + value + ")",
-                "long" or "global::System.Int64" => "writer.WriteNumberValue(" + value + ")",
-                "uint" or "global::System.UInt32" => "writer.WriteNumberValue(" + value + ")",
-                "ulong" or "global::System.UInt64" => "writer.WriteNumberValue(" + value + ")",
-                "float" or "global::System.Single" => "writer.WriteNumberValue(__Finite(" + value + ", options))",
-                "double" or "global::System.Double" => "writer.WriteNumberValue(__Finite(" + value + ", options))",
-                "decimal" or "global::System.Decimal" => "writer.WriteNumberValue(" + value + ")",
-                "short" or "global::System.Int16" => "writer.WriteNumberValue((int)" + value + ")",
-                "ushort" or "global::System.UInt16" => "writer.WriteNumberValue((uint)" + value + ")",
-                "byte" or "global::System.Byte" => "writer.WriteNumberValue((uint)" + value + ")",
-                "sbyte" or "global::System.SByte" => "writer.WriteNumberValue((int)" + value + ")",
-                "global::System.DateTime" => "writer.WriteStringValue(" + value + ")",
-                "global::System.DateTimeOffset" => "writer.WriteStringValue(" + value + ")",
-                "global::System.DateOnly" => "writer.WriteStringValue(" + value + ")",
-                "global::System.TimeOnly" => "writer.WriteStringValue(" + value + ")",
-                "global::System.TimeSpan" => "writer.WriteStringValue(" + value + ")",
-                "global::System.Guid" => "writer.WriteStringValue(" + value + ")",
+                ScalarKind.String => "writer.WriteStringValue(" + expression + ")",
+                ScalarKind.Boolean => "writer.WriteBooleanValue(" + value + ")",
+                ScalarKind.Int32 or ScalarKind.Int64 or ScalarKind.UInt32 or ScalarKind.UInt64 or ScalarKind.Decimal => "writer.WriteNumberValue(" + value + ")",
+                ScalarKind.Single or ScalarKind.Double => "writer.WriteNumberValue(__Finite(" + value + ", options))",
+                ScalarKind.Int16 or ScalarKind.SByte => "writer.WriteNumberValue((int)" + value + ")",
+                ScalarKind.UInt16 or ScalarKind.Byte => "writer.WriteNumberValue((uint)" + value + ")",
+                ScalarKind.DateTime or ScalarKind.DateTimeOffset or ScalarKind.DateOnly or ScalarKind.TimeOnly or ScalarKind.TimeSpan or ScalarKind.Guid
+                    => "writer.WriteStringValue(" + value + ")",
                 _ => "XmlMetadataServices.Write<" + clrTypeName + ">(writer, " + expression + ", __GetInfo<" + clrTypeName + ">(options))",
             };
-        }
-
-        /// <summary>
-        /// Returns generated code that writes element content.
-        /// </summary>
-        /// <param name="expression">The value expression.</param>
-        /// <param name="clrTypeName">The type name.</param>
-        /// <returns>The statement.</returns>
-        internal static string WriteContent(string expression, string clrTypeName)
-        {
-            return WriteScalar(expression, clrTypeName);
-        }
-
-        /// <summary>
-        /// Returns whether <paramref name="clrTypeName"/> is string.
-        /// </summary>
-        /// <param name="clrTypeName">The type name.</param>
-        /// <returns><see langword="true"/> for string.</returns>
-        internal static bool IsString(string clrTypeName)
-        {
-            return clrTypeName is "global::System.String" or "string" or "global::System.String?";
         }
 
         /// <summary>

@@ -10,7 +10,7 @@ This directory is the implementation contract for **XmlEssentials**.
 | Assembly | `CloudNimble.XmlEssentials` |
 | Namespace | `CloudNimble.Text.Xml` |
 | High-level type | `XmlSerializer` (static, STJ-shaped) |
-| BCL XML | **Zero** dependency, including internally |
+| BCL XML | **Zero** dependency in the runtime library, including internally. The source generator reads `.xsd` files with `System.Xml.Linq` at compile time ([K3](01-identity-and-decisions.md#key-decisions)) |
 | Home | This repo. Not EasyAF. Not ModernXmlSerializer. |
 | Scaffold | `src/CloudNimble.XmlEssentials.slnx` and `src/CloudNimble.XmlEssentials.Docs/` already exist. |
 

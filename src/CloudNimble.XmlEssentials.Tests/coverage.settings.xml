@@ -4,7 +4,6 @@
 		<ModulePaths>
 			<Include>
 				<ModulePath>.*CloudNimble\.XmlEssentials\.dll$</ModulePath>
-				<ModulePath>.*CloudNimble\.XmlEssentials\.SourceGeneration\.dll$</ModulePath>
 			</Include>
 		</ModulePaths>
 		<Sources>

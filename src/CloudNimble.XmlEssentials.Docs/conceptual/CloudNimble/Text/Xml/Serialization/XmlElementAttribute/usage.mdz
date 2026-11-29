@@ -9,7 +9,7 @@ Apply `[XmlElement]` to a property or field to say that it is a child element an
 public decimal UnitPrice { get; set; }
 ```
 
-On a collection that has no `[XmlArray]`, the name applies to each repeated item:
+On a collection, the name applies to each repeated item, with no wrapper element:
 
 ```csharp
 public sealed class NewsFeed

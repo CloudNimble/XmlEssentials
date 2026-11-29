@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFrameworks>$(StandardTestTfms)</TargetFrameworks>
+        <RootNamespace>CloudNimble.XmlEssentials.Tests</RootNamespace>
+        <IsTestProject>false</IsTestProject>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="CloudNimble.XmlEssentials.Tests" />
+        <InternalsVisibleTo Include="CloudNimble.XmlEssentials.Tests.Samples" />
+        <InternalsVisibleTo Include="CloudNimble.XmlEssentials.Tests.SourceGeneration" />
+    </ItemGroup>
+
+</Project>

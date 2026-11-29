@@ -25,6 +25,8 @@ $solution = Join-Path $src 'CloudNimble.XmlEssentials.slnx'
 $runs = @(
     @{ Project = 'CloudNimble.XmlEssentials.Tests'; Framework = 'net10.0' }
     @{ Project = 'CloudNimble.XmlEssentials.Tests'; Framework = 'net11.0' }
+    @{ Project = 'CloudNimble.XmlEssentials.Tests.SourceGeneration'; Framework = 'net10.0' }
+    @{ Project = 'CloudNimble.XmlEssentials.Tests.SourceGeneration'; Framework = 'net11.0' }
     @{ Project = 'CloudNimble.XmlEssentials.Tests.Samples'; Framework = 'net10.0' }
     @{ Project = 'CloudNimble.XmlEssentials.Tests.Samples'; Framework = 'net11.0' }
 )

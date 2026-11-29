@@ -1,8 +1,11 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using CloudNimble.Text.Xml;
 using CloudNimble.Text.Xml.Serialization;
+using CloudNimble.XmlEssentials.Tests.Converters;
 using CloudNimble.XmlEssentials.Tests.POCOs;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -37,6 +40,39 @@ namespace CloudNimble.XmlEssentials.Tests
         }
 
         [TestMethod]
+        public void ArrayInfo_ReadsAndWritesAnArray()
+        {
+            var options = new XmlSerializerOptions { OmitXmlDeclaration = true, TypeInfoResolver = DefaultXmlTypeInfoResolver.Instance };
+            FluentActions.Invoking(() => XmlMetadataServices.CreateArrayInfo<int>(null!)).Should().ThrowExactly<ArgumentNullException>();
+            FluentActions.Invoking(() => XmlMetadataServices.CreateArrayPropertyInfo<ArrayHolder, int>(null!)).Should().ThrowExactly<ArgumentNullException>();
+
+            var info = XmlMetadataServices.CreateArrayInfo<int>(options);
+            XmlSerializer.Serialize(new[] { 1, 2 }, info).Should().Be("<ArrayOfInt><int>1</int><int>2</int></ArrayOfInt>");
+            XmlSerializer.Deserialize("<ArrayOfInt><int>1</int><int>2</int></ArrayOfInt>", info).Should().Equal(1, 2);
+
+            var holder = XmlMetadataServices.CreateObjectInfo(options, new XmlObjectInfoValues<ArrayHolder>
+            {
+                ObjectCreator = static () => new ArrayHolder(),
+                PropertyMetadataInitializer = static _ =>
+                [
+                    XmlMetadataServices.CreateArrayPropertyInfo(
+                        new XmlPropertyInfoValues<ArrayHolder, int[]>
+                        {
+                            PropertyName = nameof(ArrayHolder.Values),
+                            Getter = static h => h.Values!,
+                            Setter = static (ref ArrayHolder h, int[] v) => h.Values = v,
+                        }),
+                ],
+            });
+            XmlSerializer.Serialize(new ArrayHolder { Values = [3, 4] }, holder).Should().Be("<ArrayHolder><Values>3</Values><Values>4</Values></ArrayHolder>");
+            XmlSerializer.Deserialize("<ArrayHolder><Values>3</Values><Values>4</Values></ArrayHolder>", holder)!.Values.Should().Equal(3, 4);
+
+            var people = XmlMetadataServices.CreateArrayInfo<Person>(options);
+            XmlSerializer.Serialize(new[] { new Person { Name = "Ada", Age = 1 } }, people)
+                .Should().Be("<ArrayOfPerson><Person><Name>Ada</Name><Age>1</Age></Person></ArrayOfPerson>");
+        }
+
+        [TestMethod]
         public void ConstructorParameters_AreFilledAndChecked()
         {
             Both(o => XmlSerializer.Serialize(new MetadataLine(2, "s") { Price = 1.5m }, o))
@@ -59,10 +95,98 @@ namespace CloudNimble.XmlEssentials.Tests
         }
 
         [TestMethod]
+        public void EnumAndNullableInfo_ReadAndWriteAnEnumeration()
+        {
+            var options = new XmlSerializerOptions { OmitXmlDeclaration = true, TypeInfoResolver = DefaultXmlTypeInfoResolver.Instance };
+            FluentActions.Invoking(() => XmlMetadataServices.CreateEnumInfo<ParcelStatus>(null!)).Should().ThrowExactly<ArgumentNullException>();
+            FluentActions.Invoking(() => XmlMetadataServices.CreateNullableInfo<ParcelStatus>(null!)).Should().ThrowExactly<ArgumentNullException>();
+            FluentActions.Invoking(() => XmlMetadataServices.CreateValuePropertyInfo<PopulatePoint, int>(null!)).Should().ThrowExactly<ArgumentNullException>();
+
+            var info = XmlMetadataServices.CreateEnumInfo<ParcelStatus>(options);
+            XmlSerializer.Serialize(ParcelStatus.Created, info).Should().Be("<ParcelStatus>Created</ParcelStatus>");
+            XmlSerializer.Deserialize("<ParcelStatus>Created</ParcelStatus>", info).Should().Be(ParcelStatus.Created);
+
+            var nullable = XmlMetadataServices.CreateNullableInfo<ParcelStatus>(options);
+            XmlSerializer.Serialize((ParcelStatus?)null, nullable)
+                .Should().Be("<ParcelStatus xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:nil=\"true\"/>");
+            XmlSerializer.Deserialize("<ParcelStatus>Created</ParcelStatus>", nullable).Should().Be(ParcelStatus.Created);
+
+            var custom = new XmlSerializerOptions { OmitXmlDeclaration = true, TypeInfoResolver = DefaultXmlTypeInfoResolver.Instance };
+            custom.Converters.Add(new NegatingIntConverter());
+            XmlSerializer.Serialize((int?)5, XmlMetadataServices.CreateNullableInfo<int>(custom)).Should().Be("<int>-5</int>");
+
+            var nullableCustom = new XmlSerializerOptions { OmitXmlDeclaration = true, TypeInfoResolver = DefaultXmlTypeInfoResolver.Instance };
+            nullableCustom.Converters.Add(new NegatingNullableIntConverter());
+            XmlSerializer.Serialize((int?)5, XmlMetadataServices.CreateNullableInfo<int>(nullableCustom)).Should().Be("<int>-5</int>");
+
+            var marked = XmlMetadataServices.CreateValuePropertyInfo(
+                new XmlPropertyInfoValues<PopulatePoint, int>
+                {
+                    PropertyName = nameof(PopulatePoint.X),
+                    Getter = static p => p.X,
+                    Setter = static (ref PopulatePoint p, int v) => p.X = v,
+                });
+            marked.CreateHeldBox.Should().NotBeNull();
+            marked.CreateHeldBox!().Should().BeOfType<XmlStructHeldBox<int>>();
+        }
+
+        [TestMethod]
         public void ExtensionData_IsKept()
         {
             const string xml = "<ExtraBag other=\"1\"><Name>n</Name><More>m</More></ExtraBag>";
             Both(o => XmlSerializer.Serialize(XmlSerializer.Deserialize<ExtraBag>(xml, o)!, o)).Should().Be(xml);
+        }
+
+        [TestMethod]
+        public void GeneratedWriteHelpers_WriteContentAttributesCDataAndLeafTags()
+        {
+            var converter = (XmlConverter<int>)XmlSerializerOptions.Default.GetConverter(typeof(int));
+            var info = XmlMetadataServices.CreateValueInfo(new XmlSerializerOptions { OmitXmlDeclaration = true }, converter);
+            var buffer = new ArrayBufferWriter<byte>();
+            var writer = new Utf8XmlWriter(buffer, new XmlWriterOptions { OmitXmlDeclaration = true });
+            writer.WriteStartElement("n");
+            XmlMetadataServices.Write(writer, 9, info);
+            writer.WriteEndElement();
+            writer.Dispose();
+            Encoding.UTF8.GetString(buffer.WrittenSpan).Should().Be("<n>9</n>");
+
+            var attrBuffer = new ArrayBufferWriter<byte>();
+            var attrWriter = new Utf8XmlWriter(attrBuffer, new XmlWriterOptions { OmitXmlDeclaration = true });
+            attrWriter.WriteStartElement("e");
+            XmlMetadataServices.WriteAttribute(attrWriter, new XmlName("n"), 3, info);
+            attrWriter.WriteEndElement();
+            attrWriter.Dispose();
+            Encoding.UTF8.GetString(attrBuffer.WrittenSpan).Should().Be("<e n=\"3\"/>");
+
+            var cdata = new ArrayBufferWriter<byte>();
+            var cdataWriter = new Utf8XmlWriter(cdata, new XmlWriterOptions { OmitXmlDeclaration = true });
+            cdataWriter.WriteStartElement("n");
+            XmlMetadataServices.WriteCData(cdataWriter, "a]]>b");
+            cdataWriter.WriteEndElement();
+            cdataWriter.Dispose();
+            Encoding.UTF8.GetString(cdata.WrittenSpan).Should().Be("<n><![CDATA[a]]]]><![CDATA[>b]]></n>");
+
+            var leaf = new ArrayBufferWriter<byte>();
+            var leafWriter = new Utf8XmlWriter(leaf, new XmlWriterOptions { OmitXmlDeclaration = true });
+            leafWriter.WriteStartElement("root");
+            XmlMetadataServices.WriteLeafStart(leafWriter, "<n>"u8);
+            leafWriter.WriteStringValue("x");
+            XmlMetadataServices.WriteLeafEnd(leafWriter, "</n>"u8);
+            leafWriter.WriteEndElement();
+            leafWriter.Dispose();
+            Encoding.UTF8.GetString(leaf.WrittenSpan).Should().Be("<root><n>x</n></root>");
+
+            var live = new Utf8XmlWriter(new ArrayBufferWriter<byte>(), new XmlWriterOptions { OmitXmlDeclaration = true });
+            live.WriteStartElement("e");
+            FluentActions.Invoking(() => XmlMetadataServices.Write(null!, 1, info)).Should().ThrowExactly<ArgumentNullException>();
+            FluentActions.Invoking(() => XmlMetadataServices.Write(live, 1, null!)).Should().ThrowExactly<ArgumentNullException>();
+            FluentActions.Invoking(() => XmlMetadataServices.WriteAttribute(null!, new XmlName("n"), 1, info)).Should().ThrowExactly<ArgumentNullException>();
+            FluentActions.Invoking(() => XmlMetadataServices.WriteAttribute(live, new XmlName("n"), 1, null!)).Should().ThrowExactly<ArgumentNullException>();
+            FluentActions.Invoking(() => XmlMetadataServices.WriteCData(null!, "x")).Should().ThrowExactly<ArgumentNullException>();
+            FluentActions.Invoking(() => XmlMetadataServices.WriteLeafStart(null!, "<n>"u8)).Should().ThrowExactly<ArgumentNullException>();
+            FluentActions.Invoking(() => XmlMetadataServices.WriteLeafEnd(null!, "</n>"u8)).Should().ThrowExactly<ArgumentNullException>();
+            live.WriteEndElement();
+            live.Dispose();
         }
 
         [TestMethod]
@@ -159,6 +283,15 @@ namespace CloudNimble.XmlEssentials.Tests
             wrongType.Converters.Add(new UIntClaimingConverter());
             FluentActions.Invoking(() => XmlMetadataServices.GetBuiltInTypeInfo(typeof(uint), wrongType)).Should().ThrowExactly<InvalidOperationException>().Which.Message
                 .Should().Be($"The converter '{typeof(UIntClaimingConverter).FullName}' is not compatible with the type 'System.UInt32'.");
+        }
+
+        [TestMethod]
+        public void XmlSerializableAttribute_ExposesTheTypeArgument()
+        {
+            var attribute = new XmlSerializableAttribute<int> { TypeInfoPropertyName = "N", GenerationMode = XmlSourceGenerationMode.Metadata };
+            attribute.Type.Should().Be(typeof(int));
+            attribute.TypeInfoPropertyName.Should().Be("N");
+            attribute.GenerationMode.Should().Be(XmlSourceGenerationMode.Metadata);
         }
 
         [TestMethod]
@@ -271,7 +404,7 @@ namespace CloudNimble.XmlEssentials.Tests
 
             var typed = Types(options.GetTypeInfo(typeof(TypedElementFacets)));
             typed["Last"].Should().Be(typeof(object), "the element names Person, and the member is declared as object");
-            typed["Count"].Should().Be(typeof(int));
+            typed["Count"].Should().Be(typeof(int?), "the element names int, and the member is declared as int?");
 
             Types(options.GetTypeInfo(typeof(Paragraph)))["Content"].Should().Be(typeof(List<XmlMixedContentItem>));
         }

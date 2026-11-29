@@ -16,20 +16,33 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// Applies <paramref name="policy"/> to <paramref name="name"/>.
         /// </summary>
         /// <param name="name">The CLR name.</param>
-        /// <param name="policy">The known policy value (matches <c>XmlKnownNamingPolicy</c>).</param>
+        /// <param name="policy">The policy.</param>
         /// <returns>The XML local name.</returns>
-        internal static string Convert(string name, int policy)
+        internal static string Convert(string name, KnownNamingPolicy policy)
         {
             return policy switch
             {
-                1 => ToCamel(name),
-                2 => ToSeparated(name, '_', upper: false),
-                3 => ToSeparated(name, '_', upper: true),
-                4 => ToSeparated(name, '-', upper: false),
-                5 => ToSeparated(name, '-', upper: true),
-                6 => ToPascal(name),
+                KnownNamingPolicy.CamelCase => ToCamel(name),
+                KnownNamingPolicy.SnakeCaseLower => ToSeparated(name, '_', upper: false),
+                KnownNamingPolicy.SnakeCaseUpper => ToSeparated(name, '_', upper: true),
+                KnownNamingPolicy.KebabCaseLower => ToSeparated(name, '-', upper: false),
+                KnownNamingPolicy.KebabCaseUpper => ToSeparated(name, '-', upper: true),
+                KnownNamingPolicy.PascalCase => ToPascal(name),
                 _ => name,
             };
+        }
+
+        /// <summary>
+        /// Returns <paramref name="name"/> as it is written where C# expects an identifier.
+        /// </summary>
+        /// <param name="name">The name of a member, as its symbol or the schema gives it.</param>
+        /// <returns>
+        /// The name, with <c>@</c> before it when it is a reserved C# keyword. An XML name such as <c>class</c>,
+        /// <c>default</c> or <c>public</c> is a member name like any other, and <c>@</c> makes it one in C#.
+        /// </returns>
+        internal static string Identifier(string name)
+        {
+            return Microsoft.CodeAnalysis.CSharp.SyntaxFacts.GetKeywordKind(name) is Microsoft.CodeAnalysis.CSharp.SyntaxKind.None ? name : "@" + name;
         }
 
         /// <summary>

@@ -37,7 +37,7 @@ Apply `[XmlElement]` to a property or field to say that it is a child element an
 public decimal UnitPrice { get; set; }
 ```
 
-On a collection that has no `[XmlArray]`, the name applies to each repeated item:
+On a collection, the name applies to each repeated item, with no wrapper element:
 
 ```csharp
 public sealed class NewsFeed
@@ -78,7 +78,7 @@ The code produces the following output:
 - `[XmlPropertyName]` on the same member takes precedence over `ElementName`, and `[XmlPropertyOrder]` takes precedence over `Order`.
 - A name set here isn't converted by a naming policy.
 - `Order` follows the rules of `[XmlPropertyOrder]`: members are written from the lowest order to the highest, and a member that sets no order is placed as if it set `0`. A negative order is written before the members that set none.
-- A member can't be both an element and something else. `[XmlElement]` together with `[XmlAttribute]`, `[XmlText]`, or `[XmlCData]` throws a `NotSupportedException` the first time the type is used.
+- A member can't be both an element and something else. `[XmlElement]` or `[XmlElement<T>]` together with `[XmlAttribute]`, `[XmlText]`, `[XmlCData]`, `[XmlMixed]`, `[XmlArray]`, or `[XmlExtensionData]` throws a `NotSupportedException` the first time the type is used. `[XmlArrayItem]` goes with it.
 - Several `[XmlElement<T>]` on one member make a choice of elements: each element name stands for a type, a value is written under the element of its type, and an element is read as the type of its name. On a collection, each item is written under the element of its own type. A value of the member's own type is written under the member's name. When two elements hold the same type, declare the member as `XmlNamedValue`, or a collection of it, so each value carries the name of its element. See [Polymorphism](/guides/polymorphism).
 - A member can have one `[XmlElement]` without a type argument. A second one, or one next to `[XmlElement<T>]`, throws a `NotSupportedException` the first time the type is used.
 
@@ -253,7 +253,8 @@ An [XmlPropertyNameAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/
 
 <Note>Inherited from `CloudNimble.Text.Xml.Serialization.XmlElementAttribute`</Note>
 
-Gets or sets a value that indicates whether the member is nillable.
+Gets or sets a value that indicates whether the element may be marked `xsi:nil="true"`, as
+`nillable` says on an element declaration of XML Schema.
 
 #### Syntax
 
@@ -264,11 +265,53 @@ public bool IsNullable { get; set; }
 #### Property Value
 
 Type: `bool`
-[`true`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool) if the member is nillable; otherwise, [`false`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool). The default is [`false`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool).
+[`true`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool) if the element may be nil; otherwise, [`false`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool). The default is [`false`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool).
+
+#### Examples
+
+```csharp
+public sealed class Order
+{
+    // Must be present, and may be nil: <Shipped xsi:nil="true"/> is null.
+    [XmlElement(IsNullable = true)]
+    public required DateTime? Shipped { get; set; }
+
+    // May be absent, and is never nil: a null is left out, and <Discount xsi:nil="true"/> is refused.
+    [XmlElement(IsNullable = false)]
+    public decimal? Discount { get; set; }
+}
+```
 
 #### Remarks
 
-A member whose type is a reference type, a [Nullable`1](https://learn.microsoft.com/dotnet/api/system.nullable-1), or a collection is nillable whatever this value is.
+The value counts only when it is set. A member that does not set it follows the rules for every member:
+a member whose type can hold null reads `xsi:nil` as null and writes null as `xsi:nil`, and a
+`required` member, or one marked [XmlRequiredAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlRequiredAttribute), refuses `xsi:nil`.
+
+Set to [`true`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool), a required member accepts `xsi:nil` and is null, and a null is written as
+`xsi:nil`: the element must be present and may be nil. The member's type must be able to hold null.
+
+Set to [`false`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool), the member refuses `xsi:nil` with an [XmlException](/api-reference/CloudNimble/Text/Xml/XmlException), and a
+null is left out, whatever the ignore condition: the element has a value whenever it is present.
+
+A member with more than one `XmlElementAttribute`1` takes the value from every one that sets it,
+and they must agree.
+
+### <Icon icon="tag" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> IsNullableIfSet <Badge color="gray">Inherited</Badge>
+
+<Note>Inherited from `CloudNimble.Text.Xml.Serialization.XmlElementAttribute`</Note>
+
+Gets the value that [XmlElementAttribute.IsNullable](/api-reference/CloudNimble/Text/Xml/Serialization/XmlElementAttribute#isnullable) was set to, or [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null) when it was not set.
+
+#### Syntax
+
+```csharp
+internal bool? IsNullableIfSet { get; private set; }
+```
+
+#### Property Value
+
+Type: `bool?`
 
 ### <Icon icon="tag" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> Namespace <Badge color="gray">Inherited</Badge>
 

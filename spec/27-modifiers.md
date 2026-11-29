@@ -19,7 +19,7 @@ The [public API](#public-api) block is written to these decisions. How the rest 
 Every mapping rule is set today with an attribute on a type or a member, or with an option that applies to every type. Neither reaches a type the caller does not own:
 
 - A model assembly that must not reference XmlEssentials cannot carry `[XmlAttribute]`, `[XmlPropertyName]` or `[XmlRoot]`. The caller's only route is a derived class per type that redeclares the members, or a converter per type.
-- One member cannot be read from two names (a legacy element name, or an attribute and an element of one name). `[XmlAttribute]` with `[XmlElement]` on one member is refused (`XmlObjectBinder.TryCreateModel`).
+- One member cannot be read from two names (a legacy element name, or an attribute and an element of one name). Two attributes that put one member in two places, such as `[XmlAttribute]` with `[XmlElement]`, are refused (`XmlObjectBinder.TryCreateModel`, [decision 89](24-doc-findings-resolution.md)).
 - `DefaultPropertyMapping` is one value for the whole options instance. A graph in which some types are written as attributes and the rest as elements needs an attribute on every member of the first kind.
 
 A modifier does all three from outside the type. The case that prompted this is DotNetDocs, whose template models live in `Mintlify.Core`, which stays free of XML attributes.

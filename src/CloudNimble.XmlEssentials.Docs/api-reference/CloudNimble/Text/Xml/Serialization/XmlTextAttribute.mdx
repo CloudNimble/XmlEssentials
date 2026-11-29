@@ -64,13 +64,17 @@ The code produces the following output:
 
 The member must have a simple type: a type with a built-in value converter, an enumeration, or the nullable form of
 either. A type can map one member with this attribute or [XmlCDataAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlCDataAttribute), and that type cannot also
-map members to child elements.
+map members to child elements. A member with this attribute and an [XmlAttributeAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlAttributeAttribute),
+[XmlElementAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlElementAttribute), [XmlArrayAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlArrayAttribute), [XmlArrayItemAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlArrayItemAttribute) or
+[XmlMixedAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlMixedAttribute) makes the serializer throw a [NotSupportedException](https://learn.microsoft.com/dotnet/api/system.notsupportedexception) when the type is
+first used.
 
 ## Considerations
 
 - A type can have one text member. A second `[XmlText]` or `[XmlCData]` member throws a `NotSupportedException` the first time the type is used.
 - A type with a text member can have XML attributes but no child elements. For text interleaved with elements, see [Mixed content](/guides/mixed-content).
 - The member must be a simple value, such as a string, a number, or a date.
+- The text member can't also have `[XmlAttribute]`, `[XmlElement]`, `[XmlElement<T>]`, `[XmlArray]`, `[XmlArrayItem]`, `[XmlMixed]`, or `[XmlExtensionData]`. The serializer throws a `NotSupportedException` the first time the type is used.
 - A `null` value writes no text, so the element is empty. When reading, an element with no text leaves the member at its default value.
 - The member has no XML name of its own, so naming policies and `[XmlPropertyName]` have nothing to rename.
 - To write the text as a CDATA section, use `[XmlCData]` instead.

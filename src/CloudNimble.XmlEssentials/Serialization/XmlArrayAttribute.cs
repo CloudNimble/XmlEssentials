@@ -8,6 +8,10 @@ namespace CloudNimble.Text.Xml.Serialization
     /// </summary>
     /// <remarks>
     /// Without this attribute, the items are written as repeated elements that use the member's element name, with no wrapper.
+    /// A member with this attribute and an <see cref="XmlElementAttribute"/>, <see cref="XmlAttributeAttribute"/>,
+    /// <see cref="XmlTextAttribute"/>, <see cref="XmlCDataAttribute"/> or <see cref="XmlMixedAttribute"/> makes the
+    /// serializer throw a <see cref="NotSupportedException"/> when the type is first used.
+    /// <see cref="XmlArrayItemAttribute"/> goes with it.
     /// </remarks>
     [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field, AllowMultiple = false)]
     public sealed class XmlArrayAttribute : Attribute
@@ -31,9 +35,9 @@ namespace CloudNimble.Text.Xml.Serialization
         /// Gets or sets the namespace URI of the wrapper element.
         /// </summary>
         /// <value>
-        /// The namespace URI of the wrapper element. If the value is <see langword="null"/>, the namespace set by an
-        /// <see cref="XmlElementAttribute"/> on the same member is used, and without one the wrapper element is written with an
-        /// unqualified name. An empty string puts the wrapper element in no namespace. The default is <see langword="null"/>.
+        /// The namespace URI of the wrapper element. If the value is <see langword="null"/>, the wrapper element is written
+        /// with an unqualified name. An empty string puts the wrapper element in no namespace. The default is
+        /// <see langword="null"/>.
         /// </value>
         public string? Namespace { get; set; }
 
@@ -46,8 +50,8 @@ namespace CloudNimble.Text.Xml.Serialization
         /// </value>
         /// <remarks>
         /// A member that sets no order is ordered as if it set <c>0</c>, and members with the same order keep the
-        /// order they are declared in. The value is used only when neither an <see cref="XmlPropertyOrderAttribute"/>
-        /// nor an <see cref="XmlElementAttribute.Order"/> on the same member sets an order.
+        /// order they are declared in. An <see cref="XmlPropertyOrderAttribute"/> on the same member takes precedence
+        /// over this property.
         /// </remarks>
         public int Order
         {

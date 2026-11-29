@@ -26,9 +26,11 @@ namespace CloudNimble.Text.Xml.Serialization
         /// <see langword="true"/> if the member is nillable; otherwise, <see langword="false"/>.
         /// </value>
         /// <remarks>
-        /// A member is nillable when its type is a reference type, a <see cref="Nullable{T}"/>, or a collection, or when
-        /// <see cref="XmlElementAttribute.IsNullable"/> is <see langword="true"/>. Whether a <see langword="null"/> value is written
-        /// depends on the ignore condition of the member. When it is written, it is an element marked <c>xsi:nil="true"</c>.
+        /// The value <see cref="XmlElementAttribute.IsNullable"/> is set to, when the member sets it. Otherwise a member is
+        /// nillable when its type is a reference type, a <see cref="Nullable{T}"/>, or a collection. Whether a
+        /// <see langword="null"/> value is written depends on the ignore condition of the member, and a member whose
+        /// <see cref="XmlElementAttribute.IsNullable"/> is set to <see langword="false"/> never writes one. When it is
+        /// written, it is an element marked <c>xsi:nil="true"</c>.
         /// </remarks>
         public bool IsNillable { get; }
 

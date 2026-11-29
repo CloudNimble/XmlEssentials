@@ -102,6 +102,39 @@ Email is empty: True
 
 "Required" means the member must be in the XML with a value. It doesn't validate the value. To reject an empty string, check it in your own code after deserializing. For how `null` is written and read in general, see [Handle null values](/guides/null-and-nil).
 
+When the element must be present but may be nil, as an element that XML Schema declares with `minOccurs="1"` and `nillable="true"`, mark the member `[XmlElement(IsNullable = true)]` and give it a type that can be `null`. A document must still have the element, and `<Email xsi:nil="true"/>` reads as `null`:
+
+```csharp
+public sealed class Registration
+{
+    [XmlElement(IsNullable = true)]
+    public required string? Email { get; set; }
+}
+```
+
+## A required member must be read
+
+A required member can't be ignored when the XML is read, because its requirement could never be met. Each of these is refused:
+
+- `[XmlIgnore]`, with no condition or with `Condition = XmlIgnoreCondition.Always`. A constructor parameter of the member's name is given the default of its type, so it doesn't help.
+- `[XmlIgnore(Condition = XmlIgnoreCondition.WhenReading)]`, unless a parameter of the constructor the object is created through fills the member. `[SetsRequiredMembers]` on a constructor doesn't count.
+
+```csharp
+public sealed class Account
+{
+    [XmlIgnore]
+    public required string Password { get; set; }
+}
+```
+
+The serializer throws an `InvalidOperationException` when the type is first used, to write as well as to read, through reflection and through a [source-generated context](/guides/source-generation) alike:
+
+```text
+The member 'Password' on type 'Account' is required, and its ignore condition is XmlIgnoreCondition.Always, so it would never be read.
+```
+
+The compiler reports the same mistake as `XMLESS017` when the type is built, whether or not a context lists it. The other conditions, `Never`, `WhenWriting`, `WhenWritingNull`, `WhenWritingNullReference` and `WhenWritingDefault`, still read the member, and are allowed on a required one.
+
 ## Constructor parameters
 
 When a type is created through a constructor with parameters, as a positional record is, every parameter that has no default value is required.

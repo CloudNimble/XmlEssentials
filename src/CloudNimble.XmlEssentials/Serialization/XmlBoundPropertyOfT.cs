@@ -209,13 +209,13 @@ namespace CloudNimble.Text.Xml.Serialization
         /// <param name="instance">The instance to set the member on, or null when values are held.</param>
         /// <param name="values">The held values, or null when the instance exists.</param>
         /// <param name="value">The value, which is null for an element marked nil.</param>
-        /// <exception cref="XmlException">The member is required, or does not accept null, and the value is null.</exception>
+        /// <exception cref="XmlException">The member may not be nil, or does not accept null, and the value is null.</exception>
         /// <exception cref="InvalidOperationException">The member is populated, has no setter, and the value is null.</exception>
         internal void StoreChecked(object? instance, object?[]? values, TValue? value)
         {
-            if (IsRequired && XmlConverterHelpers.IsNull(value))
+            if (NilReadError is not null && XmlConverterHelpers.IsNull(value))
             {
-                throw XmlException.Create($"The required member '{Info.Name.LocalName}' cannot be nil.");
+                throw XmlException.Create(NilReadError);
             }
 
             if (NullReadError is not null && XmlConverterHelpers.IsNull(value))
@@ -417,6 +417,12 @@ namespace CloudNimble.Text.Xml.Serialization
             }
 
             var value = _get((TDeclaring)instance);
+            if (NeverNil && XmlConverterHelpers.IsNull(value))
+            {
+                // An element that is never nil has no form for null, so a null is left out, and is not refused.
+                return;
+            }
+
             if (NullWriteError is not null && XmlConverterHelpers.IsNull(value) && _ignore is not (XmlIgnoreCondition.WhenWritingNull or XmlIgnoreCondition.WhenWritingDefault))
             {
                 // A null the ignore condition leaves out is not written, so it is not refused either.

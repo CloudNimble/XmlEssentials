@@ -62,5 +62,7 @@
     <Project Path="CloudNimble.XmlEssentials.Tests/CloudNimble.XmlEssentials.Tests.csproj" />
     <Project Path="CloudNimble.XmlEssentials.Tests.Aot/CloudNimble.XmlEssentials.Tests.Aot.csproj" />
     <Project Path="CloudNimble.XmlEssentials.Tests.Samples/CloudNimble.XmlEssentials.Tests.Samples.csproj" />
+    <Project Path="CloudNimble.XmlEssentials.Tests.Shared/CloudNimble.XmlEssentials.Tests.Shared.csproj" />
+    <Project Path="CloudNimble.XmlEssentials.Tests.SourceGeneration/CloudNimble.XmlEssentials.Tests.SourceGeneration.csproj" />
   </Folder>
 </Solution>

@@ -25,9 +25,12 @@ D:\GitHub\XmlEssentials\
     CloudNimble.XmlEssentials\
     CloudNimble.XmlEssentials.SourceGeneration\
     CloudNimble.XmlEssentials.Tests\
-      coverage.settings.xml        # instrument runtime + generator
+      coverage.settings.xml        # instrument runtime
+    CloudNimble.XmlEssentials.Tests.SourceGeneration\
+      coverage.settings.xml        # instrument SourceGeneration.dll
     CloudNimble.XmlEssentials.Tests.Samples\
       coverage.settings.xml        # instrument Samples.dll only
+    CloudNimble.XmlEssentials.Tests.Shared\  # helpers used by more than one test library; IsTestProject=false
     CloudNimble.XmlEssentials.Performance\
     CloudNimble.XmlEssentials.Docs\
     CloudNimble.XmlEssentials.Samples\
@@ -56,12 +59,13 @@ Do **not** set `PackageIcon` / `PackageIconUrl`. Do **not** invent a docs hostna
 Project-kind flags (set before `IsPrimaryProject`):
 
 ```xml
-<IsSourceGeneratorProject Condition="$(MSBuildProjectName.EndsWith('.SourceGeneration'))">true</IsSourceGeneratorProject>
 <IsDocumentationProject Condition="$(MSBuildProjectName.EndsWith('.Docs'))">true</IsDocumentationProject>
 <IsBenchmarkProject Condition="$(MSBuildProjectName.EndsWith('.Performance'))">true</IsBenchmarkProject>
-<IsTestProject Condition="$(MSBuildProjectName.Contains('.Tests'))">true</IsTestProject>
+<IsTestSupportProject Condition="$(MSBuildProjectName.EndsWith('.Tests.Shared'))">true</IsTestSupportProject>
+<IsTestProject Condition="$(MSBuildProjectName.Contains('.Tests')) And '$(IsTestSupportProject)' != 'true'">true</IsTestProject>
+<IsSourceGeneratorProject Condition="$(MSBuildProjectName.EndsWith('.SourceGeneration')) And '$(IsTestProject)' != 'true'">true</IsSourceGeneratorProject>
 <IsSampleProject Condition="$(MSBuildProjectName.Contains('.Samples'))">true</IsSampleProject>
-<IsPrimaryProject Condition="'$(IsSourceGeneratorProject)' != 'true' And '$(IsDocumentationProject)' != 'true' And '$(IsBenchmarkProject)' != 'true' And '$(IsTestProject)' != 'true' And '$(IsSampleProject)' != 'true'">true</IsPrimaryProject>
+<IsPrimaryProject Condition="'$(IsSourceGeneratorProject)' != 'true' And '$(IsDocumentationProject)' != 'true' And '$(IsBenchmarkProject)' != 'true' And '$(IsTestProject)' != 'true' And '$(IsSampleProject)' != 'true' And '$(IsTestSupportProject)' != 'true'">true</IsPrimaryProject>
 ```
 
 Also:
@@ -69,8 +73,8 @@ Also:
 - `IncludeSymbols=true`, `snupkg`, `PublishRepositoryUrl`, SHA256 checksums.
 - Primary projects: `GenerateDocumentationFile`, `GeneratePackageOnBuild`.
 - `DocumentationFile` in **Directory.Build.targets**.
-- Tests: `EnableMSTestRunner`, `MSTest` 4.*, `FluentAssertions` 6.*, `Microsoft.Testing.Extensions.CodeCoverage` (MTP coverage). Named files are `$(MSBuildProjectName)-$(TargetFramework).cobertura.xml` under repo-root `artifacts/coverage/`, written by `scripts/collect-coverage.ps1` (SDK `--coverage` per test project). `Parallelize` method-level.
-- **IVT** via `MSBuildProjectName.Replace('CloudNimble.XmlEssentials', 'CloudNimble.XmlEssentials.Tests')` on every project that is not docs, tests, samples, or benchmarks (EasyAF / ClaudeEssentials trick). The runtime assembly friends `CloudNimble.XmlEssentials.Tests`. Assemblies are unsigned, so the friend name has no public key.
+- Tests: `EnableMSTestRunner`, `MSTest` 4.*, `FluentAssertions` 6.*, `Microsoft.Testing.Extensions.CodeCoverage` (MTP coverage). Named files are `$(MSBuildProjectName)-$(TargetFramework).cobertura.xml` under repo-root `artifacts/coverage/`, written by `scripts/collect-coverage.ps1` (SDK `--coverage` per test project). `Parallelize` method-level. `CloudNimble.XmlEssentials.Tests.Shared` is `IsTestProject=false` and is not a host: `TestSrc.Find` and `CoverageChildProcess.Run` are the helpers more than one test library needs. Models stay where they are compiled: generator tests feed types as source snippets; `Tests.Aot` and Samples each own `Person`; the Tests POCOs are the runtime suite's types.
+- **IVT** via `MSBuildProjectName.Replace('CloudNimble.XmlEssentials', 'CloudNimble.XmlEssentials.Tests')` on every project that is not docs, tests, samples, or benchmarks (EasyAF / ClaudeEssentials trick). The runtime assembly friends `CloudNimble.XmlEssentials.Tests`. The generator assembly friends `CloudNimble.XmlEssentials.Tests.SourceGeneration`. Assemblies are unsigned, so the friend name has no public key. `IsSourceGeneratorProject` is `EndsWith('.SourceGeneration')` and not a test project, so `Tests.SourceGeneration` is not treated as the generator.
 - Runtime: `IsAotCompatible` / `EnableTrimAnalyzer`, `Nullable`/`ImplicitUsings` enable.
 - Generator: `IsPackable=false` (redundant if not primary).
 - Docs: `IsDocumentationProject=true`.
@@ -132,7 +136,7 @@ Generator pack `ItemGroup`: [source generation](10-source-generation.md#nupkg-la
 
 ## Forbidden references (CI test)
 
-**Source of truth:** `Assembly.GetReferencedAssemblies()` on `CloudNimble.XmlEssentials.dll` — no name starts with `System.Xml` and no `System.Private.Xml`. On net10/net11, `System.Xml.Serialization` is **framework**, not a PackageReference. Ban `using System.Xml` in the runtime library and unit tests. BCL XML is allowed **only** in `CloudNimble.XmlEssentials.Performance` and an optional `CloudNimble.XmlEssentials.Tests.Migration` project.
+**Source of truth:** `Assembly.GetReferencedAssemblies()` on `CloudNimble.XmlEssentials.dll` — no name starts with `System.Xml` and no `System.Private.Xml`. On net10/net11, `System.Xml.Serialization` is **framework**, not a PackageReference. Ban `using System.Xml` in the runtime library and unit tests. BCL XML is allowed **only** in `CloudNimble.XmlEssentials.Performance`, an optional `CloudNimble.XmlEssentials.Tests.Migration` project, and the source generator, which reads `.xsd` files with `System.Xml.Linq` at compile time because Roslyn requires `netstandard2.0` and the library's reader cannot target it ([XSD generation](11-xsd-source-generation.md#aot)). The generator runs in the compiler and is not referenced by a consuming app, so the shipped runtime still references no BCL XML.
 
 ---
 

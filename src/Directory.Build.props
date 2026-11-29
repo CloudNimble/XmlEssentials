@@ -1,12 +1,13 @@
 <Project>
 
 	<PropertyGroup>
-		<IsSourceGeneratorProject Condition="$(MSBuildProjectName.EndsWith('.SourceGeneration'))">true</IsSourceGeneratorProject>
 		<IsDocumentationProject Condition="$(MSBuildProjectName.EndsWith('.Docs'))">true</IsDocumentationProject>
 		<IsBenchmarkProject Condition="$(MSBuildProjectName.EndsWith('.Performance'))">true</IsBenchmarkProject>
-		<IsTestProject Condition="$(MSBuildProjectName.Contains('.Tests'))">true</IsTestProject>
+		<IsTestSupportProject Condition="$(MSBuildProjectName.EndsWith('.Tests.Shared'))">true</IsTestSupportProject>
+		<IsTestProject Condition="$(MSBuildProjectName.Contains('.Tests')) And '$(IsTestSupportProject)' != 'true'">true</IsTestProject>
+		<IsSourceGeneratorProject Condition="$(MSBuildProjectName.EndsWith('.SourceGeneration')) And '$(IsTestProject)' != 'true'">true</IsSourceGeneratorProject>
 		<IsSampleProject Condition="$(MSBuildProjectName.Contains('.Samples'))">true</IsSampleProject>
-		<IsPrimaryProject Condition="'$(IsSourceGeneratorProject)' != 'true' And '$(IsDocumentationProject)' != 'true' And '$(IsBenchmarkProject)' != 'true' And '$(IsTestProject)' != 'true' And '$(IsSampleProject)' != 'true'">true</IsPrimaryProject>
+		<IsPrimaryProject Condition="'$(IsSourceGeneratorProject)' != 'true' And '$(IsDocumentationProject)' != 'true' And '$(IsBenchmarkProject)' != 'true' And '$(IsTestProject)' != 'true' And '$(IsSampleProject)' != 'true' And '$(IsTestSupportProject)' != 'true'">true</IsPrimaryProject>
 		<IncludeReadmeFile Condition="$(IsPrimaryProject) == 'true' And Exists('$(MSBuildThisFileDirectory)..\README.md')">true</IncludeReadmeFile>
 
 		<IncludeSource>false</IncludeSource>
@@ -87,7 +88,12 @@
 		<OutputType>Exe</OutputType>
 	</PropertyGroup>
 
-	<ItemGroup Condition=" $(IsDocumentationProject) != 'true' And $(IsTestProject) != 'true' And $(IsSampleProject) != 'true' And $(IsBenchmarkProject) != 'true' ">
+	<PropertyGroup Condition=" $(IsTestSupportProject) == 'true' ">
+		<IsPackable>false</IsPackable>
+		<IsTestProject>false</IsTestProject>
+	</PropertyGroup>
+
+	<ItemGroup Condition=" $(IsDocumentationProject) != 'true' And $(IsTestProject) != 'true' And $(IsSampleProject) != 'true' And $(IsBenchmarkProject) != 'true' And $(IsTestSupportProject) != 'true' ">
 		<InternalsVisibleTo Include="$(MSBuildProjectName.Replace('CloudNimble.XmlEssentials', 'CloudNimble.XmlEssentials.Tests'))" />
 	</ItemGroup>
 

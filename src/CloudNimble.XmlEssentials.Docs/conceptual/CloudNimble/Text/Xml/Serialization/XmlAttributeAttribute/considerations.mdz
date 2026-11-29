@@ -2,5 +2,5 @@
 - A `null` value is left out. An attribute can't be marked nil.
 - Attributes are written before element text and child elements. Among themselves they follow declaration order, or `[XmlPropertyOrder]` when it is set.
 - `[XmlPropertyName]` on the same member takes precedence over `AttributeName`. When neither is set, the member name is converted by `AttributeNamingPolicy`, or by `PropertyNamingPolicy` when that is `null`.
-- `[XmlAttribute]` can't be combined with `[XmlElement]`, `[XmlText]`, or `[XmlCData]` on one member.
+- `[XmlAttribute]` can't be combined with `[XmlElement]`, `[XmlElement<T>]`, `[XmlText]`, `[XmlCData]`, `[XmlArray]`, `[XmlArrayItem]`, `[XmlMixed]`, or `[XmlExtensionData]` on one member. The serializer throws a `NotSupportedException` the first time the type is used.
 - Characters that aren't allowed in an attribute value, such as `"`, `<`, and `&`, are escaped when written and restored when read.

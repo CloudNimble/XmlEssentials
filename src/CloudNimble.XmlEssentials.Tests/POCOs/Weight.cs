@@ -1,3 +1,5 @@
+using CloudNimble.XmlEssentials.Tests.Converters;
+
 namespace CloudNimble.XmlEssentials.Tests.POCOs
 {
 

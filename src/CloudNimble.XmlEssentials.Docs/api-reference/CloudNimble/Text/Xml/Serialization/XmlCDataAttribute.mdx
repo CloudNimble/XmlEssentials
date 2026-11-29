@@ -65,7 +65,10 @@ The member doesn't get an element of its own: `Code` is the content of `<Script>
 
 The member must have a simple type: a type with a built-in value converter, an enumeration, or the nullable form of
 either. A type can map one member with this attribute or [XmlTextAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlTextAttribute), and that type cannot also
-map members to child elements.
+map members to child elements. A member with this attribute and an [XmlAttributeAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlAttributeAttribute),
+[XmlElementAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlElementAttribute), [XmlArrayAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlArrayAttribute), [XmlArrayItemAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlArrayItemAttribute) or
+[XmlMixedAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlMixedAttribute) makes the serializer throw a [NotSupportedException](https://learn.microsoft.com/dotnet/api/system.notsupportedexception) when the type is
+first used.
 
 ## Considerations
 

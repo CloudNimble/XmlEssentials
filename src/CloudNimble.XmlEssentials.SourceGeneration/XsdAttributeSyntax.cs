@@ -82,6 +82,21 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         }
 
         /// <summary>
+        /// Sets the <c>IsNullable</c> property, when the schema decides it.
+        /// </summary>
+        /// <param name="isNullable">Whether the element may be nil, or <see langword="null"/> to leave it unset.</param>
+        /// <returns>This attribute.</returns>
+        internal XsdAttributeSyntax Nillable(bool? isNullable)
+        {
+            if (isNullable is { } value)
+            {
+                Properties.Add(new KeyValuePair<string, string>(AttributeArgumentNames.IsNullable, value ? "true" : "false"));
+            }
+
+            return this;
+        }
+
+        /// <summary>
         /// Returns the attribute as it is written on a member, without the brackets.
         /// </summary>
         /// <returns>Such as <c>XmlElement("a", Namespace = "urn:a")</c>.</returns>

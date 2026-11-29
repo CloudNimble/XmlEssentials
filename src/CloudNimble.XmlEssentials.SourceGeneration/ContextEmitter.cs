@@ -42,7 +42,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 foreach (var type in context.Types)
                 {
                     // A type the runtime library reads and writes is found through GetTypeInfo. It is not a root.
-                    if (type.Kind == 5)
+                    if (type.Kind is TypeSpecKind.RuntimeListed)
                     {
                         continue;
                     }
@@ -123,7 +123,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 builder.Append(indent).Append("    /// <summary>").AppendLine();
                 builder.Append(indent).Append("    /// Gets type info for <see cref=\"").Append(type.ClrTypeName).Append("\"/>.").AppendLine();
                 builder.Append(indent).Append("    /// </summary>").AppendLine();
-                builder.Append(indent).Append(type.Kind == 5 ? "    private XmlTypeInfo<" : "    public XmlTypeInfo<").Append(type.ClrTypeName).Append("> ").Append(type.PropertyName).AppendLine();
+                builder.Append(indent).Append(type.Kind is TypeSpecKind.RuntimeListed ? "    private XmlTypeInfo<" : "    public XmlTypeInfo<").Append(type.ClrTypeName).Append("> ").Append(type.PropertyName).AppendLine();
                 builder.Append(indent).AppendLine("    {");
                 builder.Append(indent).AppendLine("        get");
                 builder.Append(indent).AppendLine("        {");
@@ -200,25 +200,14 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                     builder.Append(indent).AppendLine("        seeded.RespectNullableAnnotations = true;");
                 }
 
-                if (context.Options.PreferredObjectCreationHandling != 0)
-                {
-                    builder.Append(indent).Append("        seeded.PreferredObjectCreationHandling = (XmlObjectCreationHandling)").Append(context.Options.PreferredObjectCreationHandling).AppendLine(";");
-                }
-
-                if (context.Options.UnknownTypeHandling != 0)
-                {
-                    builder.Append(indent).Append("        seeded.UnknownTypeHandling = (XmlUnknownTypeHandling)").Append(context.Options.UnknownTypeHandling).AppendLine(";");
-                }
-
+                EmitSeed(builder, indent, "PreferredObjectCreationHandling", "XmlObjectCreationHandling", context.Options.PreferredObjectCreationHandling);
+                EmitSeed(builder, indent, "UnknownTypeHandling", "XmlUnknownTypeHandling", context.Options.UnknownTypeHandling);
                 if (context.Options.EmitByteOrderMark)
                 {
                     builder.Append(indent).AppendLine("        seeded.EmitByteOrderMark = true;");
                 }
 
-                if (context.Options.EnumHandling != 0)
-                {
-                    builder.Append(indent).Append("        seeded.EnumHandling = (XmlEnumHandling)").Append(context.Options.EnumHandling).AppendLine(";");
-                }
+                EmitSeed(builder, indent, "EnumHandling", "XmlEnumHandling", context.Options.EnumHandling);
 
                 // The write fast path writes every member it was compiled with, so it is not used with options that
                 // leave read-only members out: the serializer writes from the metadata then.
@@ -232,52 +221,22 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                     builder.Append(indent).AppendLine("        seeded.IgnoreReadOnlyProperties = true;");
                 }
 
-                if (context.Options.MaxDepth != 0)
-                {
-                    builder.Append(indent).Append("        seeded.MaxDepth = ").Append(context.Options.MaxDepth).AppendLine(";");
-                }
-
+                EmitSeed(builder, indent, "MaxDepth", null, context.Options.MaxDepth);
                 if (context.Options.PropertyNameCaseInsensitive)
                 {
                     builder.Append(indent).AppendLine("        seeded.PropertyNameCaseInsensitive = true;");
                 }
 
-                if (context.Options.MemberOrder != 0)
-                {
-                    builder.Append(indent).Append("        seeded.MemberOrder = (XmlMemberOrder)").Append(context.Options.MemberOrder).AppendLine(";");
-                }
-
-                if (context.Options.CharHandling != 0)
-                {
-                    builder.Append(indent).Append("        seeded.CharHandling = (XmlCharHandling)").Append(context.Options.CharHandling).AppendLine(";");
-                }
-
-                if (context.Options.UtcOffsetHandling != 0)
-                {
-                    builder.Append(indent).Append("        seeded.UtcOffsetHandling = (XmlUtcOffsetHandling)").Append(context.Options.UtcOffsetHandling).AppendLine(";");
-                }
-
-                if (context.Options.DefaultCollectionMapping != 0)
-                {
-                    builder.Append(indent).Append("        seeded.DefaultCollectionMapping = (XmlCollectionMapping)").Append(context.Options.DefaultCollectionMapping).AppendLine(";");
-                }
-
-                if (context.Options.XmlVersion != 0)
-                {
-                    builder.Append(indent).Append("        seeded.XmlVersion = (XmlVersion)").Append(context.Options.XmlVersion).AppendLine(";");
-                }
+                EmitSeed(builder, indent, "MemberOrder", "XmlMemberOrder", context.Options.MemberOrder);
+                EmitSeed(builder, indent, "CharHandling", "XmlCharHandling", context.Options.CharHandling);
+                EmitSeed(builder, indent, "UtcOffsetHandling", "XmlUtcOffsetHandling", context.Options.UtcOffsetHandling);
+                EmitSeed(builder, indent, "DefaultCollectionMapping", "XmlCollectionMapping", (int)context.Options.DefaultCollectionMapping);
+                EmitSeed(builder, indent, "XmlVersion", "XmlVersion", context.Options.XmlVersion);
 
                 // The write fast path reads the ignore condition from the options when it runs, and it is used only
                 // when the mapping of the options is the one it was compiled for, so the seed sets both.
-                if (context.Options.DefaultIgnoreCondition != 0)
-                {
-                    builder.Append(indent).Append("        seeded.DefaultIgnoreCondition = (XmlIgnoreCondition)").Append(context.Options.DefaultIgnoreCondition).AppendLine(";");
-                }
-
-                if (context.Options.DefaultPropertyMapping != 0)
-                {
-                    builder.Append(indent).Append("        seeded.DefaultPropertyMapping = (XmlPropertyMapping)").Append(context.Options.DefaultPropertyMapping).AppendLine(";");
-                }
+                EmitSeed(builder, indent, "DefaultIgnoreCondition", "XmlIgnoreCondition", (int)context.Options.DefaultIgnoreCondition);
+                EmitSeed(builder, indent, "DefaultPropertyMapping", "XmlPropertyMapping", (int)context.Options.DefaultPropertyMapping);
             }
 
             builder.Append(indent).AppendLine("        return seeded;");
@@ -318,7 +277,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             var usesPropertyHelper = false;
             foreach (var type in context.Types)
             {
-                usesPropertyHelper |= type.Metadata.Contains("__Property(");
+                usesPropertyHelper |= type.Metadata is { UsesPropertyHelper: true };
             }
 
             if (usesPropertyHelper)
@@ -361,9 +320,9 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
 
             foreach (var type in context.Types)
             {
-                if (type.Metadata.Length > 0)
+                if (type.Metadata is { } metadata)
                 {
-                    EmitMetadata(builder, indent, type);
+                    EmitMetadata(builder, indent, type, metadata);
                 }
             }
 
@@ -382,21 +341,32 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         #region Private Methods
 
         /// <summary>
-        /// Emits an assignment of a known naming policy when <paramref name="policy"/> is not unspecified.
+        /// Returns the expression that creates type info for <paramref name="type"/>, bound to the given options.
         /// </summary>
-        /// <param name="builder">The source.</param>
-        /// <param name="indent">The indent.</param>
-        /// <param name="property">The options property name.</param>
-        /// <param name="policy">The policy value.</param>
-        internal static void EmitNaming(StringBuilder builder, string indent, string property, int policy)
+        /// <param name="type">The type spec.</param>
+        /// <param name="options">The expression for the options: the context's own, or the ones that ask.</param>
+        /// <returns>The expression, typed as the type info of the type.</returns>
+        internal static string CreateExpression(TypeSpec type, string options)
         {
-            var value = NamingPolicy(policy);
-            if (value is null)
+            if (type.Metadata is not null)
             {
-                return;
+                // The runtime library reads and writes the type from the metadata, with no reflection over its members.
+                return "__Create_" + type.PropertyName + "(" + options + ")";
             }
 
-            builder.Append(indent).Append("        seeded.").Append(property).Append(" = ").Append(value).AppendLine(";");
+            // Every type argument is named here, so nothing is closed over a type at run time, which Native AOT
+            // cannot do. A built-in value, such as an integer or a string, has its converter ready in the runtime
+            // library, and a converter of the caller's for the type comes before it.
+            var (method, arguments) = type.Factory switch
+            {
+                TypeInfoFactory.Enumeration => ("CreateEnumInfo", type.ClrTypeName),
+                TypeInfoFactory.Collection => ("CreateCollectionInfo", type.ClrTypeName + ", " + Join(type.FactoryArguments)),
+                TypeInfoFactory.Array => ("CreateArrayInfo", Join(type.FactoryArguments)),
+                TypeInfoFactory.Dictionary => ("CreateDictionaryInfo", type.ClrTypeName + ", " + Join(type.FactoryArguments)),
+                TypeInfoFactory.Nullable => ("CreateNullableInfo", Join(type.FactoryArguments)),
+                _ => ("CreateBuiltInInfo", type.ClrTypeName),
+            };
+            return "XmlMetadataServices." + method + "<" + arguments + ">(" + options + ")";
         }
 
         /// <summary>
@@ -412,7 +382,9 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// </remarks>
         internal static void EmitFastPathTest(StringBuilder builder, string indent, ContextSpec context)
         {
-            var direct = new System.Collections.Generic.List<string>();
+            // Each type once, in the order it is first written: the set says whether it was seen, the list keeps the order.
+            var direct = new List<string>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var type in context.Types)
             {
                 if (!type.EmitSerialization)
@@ -422,11 +394,10 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
 
                 foreach (var member in type.Members)
                 {
-                    var name = member.IsCollection ? member.ItemTypeName : member.ClrTypeName;
-                    var core = name.EndsWith("?", System.StringComparison.Ordinal) ? name.Substring(0, name.Length - 1) : name;
-                    if (ConverterEmitter.IsLeafScalar(core) && !direct.Contains(core))
+                    var written = member.IsCollection ? member.ItemType : member.Type;
+                    if (ConverterEmitter.IsLeafScalar(written.Kind) && seen.Add(written.Name))
                     {
-                        direct.Add(core);
+                        direct.Add(written.Name);
                     }
                 }
             }
@@ -438,8 +409,8 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             builder.Append(indent).Append("        return XmlMetadataServices.CanUseSerializeHandler(options, ")
                 .Append(NamingPolicy(TypeGraphWalker.ElementPolicy(context.Options)) ?? "null").Append(", ")
                 .Append(NamingPolicy(TypeGraphWalker.AttributePolicy(context.Options)) ?? "null").Append(", ")
-                .Append("(XmlPropertyMapping)").Append(context.Options.DefaultPropertyMapping).Append(", ")
-                .Append("(XmlCollectionMapping)").Append(context.Options.DefaultCollectionMapping).Append(", ")
+                .Append("(XmlPropertyMapping)").Append((int)context.Options.DefaultPropertyMapping).Append(", ")
+                .Append("(XmlCollectionMapping)").Append((int)context.Options.DefaultCollectionMapping).Append(", ")
                 .Append(context.Options.IncludeFields ? "true" : "false")
                 .Append(", typeof(T)");
             foreach (var name in direct)
@@ -458,16 +429,13 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <param name="builder">The source.</param>
         /// <param name="indent">The indent of the context class.</param>
         /// <param name="type">An object type with metadata.</param>
-        internal static void EmitMetadata(StringBuilder builder, string indent, TypeSpec type)
+        /// <param name="metadata">Its metadata.</param>
+        internal static void EmitMetadata(StringBuilder builder, string indent, TypeSpec type, ObjectMetadata metadata)
         {
             builder.AppendLine();
-            foreach (var line in type.Accessors.Split('\n'))
+            foreach (var line in metadata.Accessors)
             {
-                var text = line.TrimEnd('\r');
-                if (text.Length > 0)
-                {
-                    builder.Append(indent).Append("    ").AppendLine(text);
-                }
+                builder.Append(indent).Append("    ").AppendLine(line);
             }
 
             builder.Append(indent).Append("    private static XmlTypeInfo<").Append(type.ClrTypeName).Append("> __Create_").Append(type.PropertyName).AppendLine("(XmlSerializerOptions options)");
@@ -486,104 +454,60 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 return;
             }
 
-            foreach (var line in type.Metadata.Split('\n'))
+            for (var i = 0; i < metadata.Body.Length; i++)
             {
-                var text = line.TrimEnd('\r');
-                if (text == MetadataBuilder.HandlerLine)
+                // The handler is a member of the initializer the line before the slot opens.
+                if (i == metadata.HandlerSlot && handler is not null)
                 {
-                    if (handler is not null)
-                    {
-                        builder.Append(indent).Append("            ").AppendLine(handler);
-                    }
-
-                    continue;
+                    builder.Append(indent).Append("            ").AppendLine(handler);
                 }
 
-                if (text.Length > 0)
-                {
-                    builder.Append(indent).Append("        ").AppendLine(text);
-                }
+                builder.Append(indent).Append("        ").AppendLine(metadata.Body[i]);
             }
 
             builder.Append(indent).AppendLine("    }");
         }
 
         /// <summary>
-        /// Returns the expression that creates type info for <paramref name="type"/>, bound to the given options.
+        /// Emits an assignment of a known naming policy when <paramref name="policy"/> is not unspecified.
         /// </summary>
-        /// <param name="type">The type spec.</param>
-        /// <param name="options">The expression for the options: the context's own, or the ones that ask.</param>
-        /// <returns>The expression, typed as the type info of the type.</returns>
-        internal static string CreateExpression(TypeSpec type, string options)
-        {
-            if (type.Metadata.Length > 0)
-            {
-                // The runtime library reads and writes the type from the metadata, with no reflection over its members.
-                return "__Create_" + type.PropertyName + "(" + options + ")";
-            }
-
-            if (type.Factory.Length > 0)
-            {
-                // A collection, a dictionary, an enumeration, or a nullable value: every type argument is
-                // named here, so nothing is closed over a type at run time, which Native AOT cannot do.
-                return type.Factory.Replace("(Options)", "(" + options + ")");
-            }
-
-            if (type.Kind == 3)
-            {
-                return "XmlMetadataServices.CreateEnumInfo<" + type.ClrTypeName + ">(" + options + ")";
-            }
-
-            // A built-in value, such as an integer or a string: the runtime library has its converter ready, and
-            // a converter of the caller's for the type comes before it.
-            return "XmlMetadataServices.CreateBuiltInInfo<" + type.ClrTypeName + ">(" + options + ")";
-        }
-
-        /// <summary>
-        /// Returns the statement that tells the runtime library what <paramref name="type"/> holds, when it is a
-        /// collection or a dictionary.
-        /// </summary>
-        /// <param name="type">The type spec.</param>
-        /// <returns>The statement, or null for a type that is neither, and for an array, whose item type is part of the type.</returns>
-        internal static string? ShapeRegistration(TypeSpec type)
-        {
-            const string collection = "XmlMetadataServices.CreateCollectionInfo<";
-            const string dictionary = "XmlMetadataServices.CreateDictionaryInfo<";
-            const string options = "(Options)";
-            var factory = type.Factory;
-            if (!factory.EndsWith(options, StringComparison.Ordinal))
-            {
-                return null;
-            }
-
-            var arguments = factory.Substring(0, factory.Length - options.Length);
-            if (arguments.StartsWith(collection, StringComparison.Ordinal))
-            {
-                return "XmlMetadataServices.RegisterCollection<" + arguments.Substring(collection.Length) + "();";
-            }
-
-            return arguments.StartsWith(dictionary, StringComparison.Ordinal)
-                ? "XmlMetadataServices.RegisterDictionary<" + arguments.Substring(dictionary.Length) + "();"
-                : null;
-        }
-
-        /// <summary>
-        /// Returns the C# expression for a known naming policy.
-        /// </summary>
+        /// <param name="builder">The source.</param>
+        /// <param name="indent">The indent.</param>
+        /// <param name="property">The options property name.</param>
         /// <param name="policy">The policy value.</param>
-        /// <returns>The expression, or null when no policy is set.</returns>
-        internal static string? NamingPolicy(int policy)
+        internal static void EmitNaming(StringBuilder builder, string indent, string property, KnownNamingPolicy policy)
         {
-            return policy switch
+            var value = NamingPolicy(policy);
+            if (value is null)
             {
-                1 => "XmlNamingPolicy.CamelCase",
-                2 => "XmlNamingPolicy.SnakeCaseLower",
-                3 => "XmlNamingPolicy.SnakeCaseUpper",
-                4 => "XmlNamingPolicy.KebabCaseLower",
-                5 => "XmlNamingPolicy.KebabCaseUpper",
-                6 => "XmlNamingPolicy.PascalCase",
-                _ => null,
-            };
+                return;
+            }
+
+            builder.Append(indent).Append("        seeded.").Append(property).Append(" = ").Append(value).AppendLine(";");
+        }
+
+        /// <summary>
+        /// Emits an assignment of a numeric option when <paramref name="value"/> is not the runtime library's default.
+        /// </summary>
+        /// <param name="builder">The source.</param>
+        /// <param name="indent">The indent.</param>
+        /// <param name="property">The options property name.</param>
+        /// <param name="enumeration">The enumeration the value is cast to, or null for a number.</param>
+        /// <param name="value">The value.</param>
+        internal static void EmitSeed(StringBuilder builder, string indent, string property, string? enumeration, int value)
+        {
+            if (value == OptionsSpec.RuntimeDefault)
+            {
+                return;
+            }
+
+            builder.Append(indent).Append("        seeded.").Append(property).Append(" = ");
+            if (enumeration is not null)
+            {
+                builder.Append('(').Append(enumeration).Append(')');
+            }
+
+            builder.Append(value).AppendLine(";");
         }
 
         /// <summary>
@@ -594,6 +518,51 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         internal static string Escape(string value)
         {
             return value.Replace("\\", "\\\\").Replace("\"", "\\\"");
+        }
+
+        /// <summary>
+        /// Writes type arguments as a list.
+        /// </summary>
+        /// <param name="arguments">The fully qualified names.</param>
+        /// <returns>The names, separated by commas.</returns>
+        internal static string Join(EquatableArray<string> arguments)
+        {
+            return string.Join(", ", arguments);
+        }
+
+        /// <summary>
+        /// Returns the C# expression for a known naming policy.
+        /// </summary>
+        /// <param name="policy">The policy value.</param>
+        /// <returns>The expression, or null when no policy is set.</returns>
+        internal static string? NamingPolicy(KnownNamingPolicy policy)
+        {
+            return policy switch
+            {
+                KnownNamingPolicy.CamelCase => "XmlNamingPolicy.CamelCase",
+                KnownNamingPolicy.SnakeCaseLower => "XmlNamingPolicy.SnakeCaseLower",
+                KnownNamingPolicy.SnakeCaseUpper => "XmlNamingPolicy.SnakeCaseUpper",
+                KnownNamingPolicy.KebabCaseLower => "XmlNamingPolicy.KebabCaseLower",
+                KnownNamingPolicy.KebabCaseUpper => "XmlNamingPolicy.KebabCaseUpper",
+                KnownNamingPolicy.PascalCase => "XmlNamingPolicy.PascalCase",
+                _ => null,
+            };
+        }
+
+        /// <summary>
+        /// Returns the statement that tells the runtime library what <paramref name="type"/> holds, when it is a
+        /// collection or a dictionary.
+        /// </summary>
+        /// <param name="type">The type spec.</param>
+        /// <returns>The statement, or null for a type that is neither, and for an array, whose item type is part of the type.</returns>
+        internal static string? ShapeRegistration(TypeSpec type)
+        {
+            return type.Factory switch
+            {
+                TypeInfoFactory.Collection => "XmlMetadataServices.RegisterCollection<" + type.ClrTypeName + ", " + Join(type.FactoryArguments) + ">();",
+                TypeInfoFactory.Dictionary => "XmlMetadataServices.RegisterDictionary<" + type.ClrTypeName + ", " + Join(type.FactoryArguments) + ">();",
+                _ => null,
+            };
         }
 
         #endregion

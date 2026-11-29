@@ -48,10 +48,11 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// </summary>
         /// <param name="type">The type.</param>
         /// <param name="policy">The naming policy for elements.</param>
+        /// <param name="known">The known types of the compilation.</param>
         /// <returns>The name <c>[XmlRoot]</c> gives the type, or the type's name after the policy.</returns>
-        internal static string ElementName(ITypeSymbol type, int policy)
+        internal static string ElementName(ITypeSymbol type, KnownNamingPolicy policy, KnownSymbols known)
         {
-            var name = Of(type, out var isFromAttribute);
+            var name = Of(type, known, out var isFromAttribute);
             return isFromAttribute ? name : Naming.Convert(name, policy);
         }
 
@@ -78,16 +79,17 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// Returns the XML name of a type, before any naming policy.
         /// </summary>
         /// <param name="type">The type.</param>
+        /// <param name="known">The known types of the compilation.</param>
         /// <param name="isFromAttribute">
         /// When this method returns, <see langword="true"/> if the name is the one <c>[XmlRoot]</c> gives the
         /// type, which no naming policy changes.
         /// </param>
         /// <returns>The name.</returns>
-        internal static string Of(ITypeSymbol type, out bool isFromAttribute)
+        internal static string Of(ITypeSymbol type, KnownSymbols known, out bool isFromAttribute)
         {
             var root = SymbolHelpers.UnwrapNullable(type);
-            if (SymbolHelpers.GetAttribute(root, "CloudNimble.Text.Xml.Serialization.XmlRootAttribute") is { } attribute
-                && (SymbolHelpers.GetString(attribute, "ElementName") ?? SymbolHelpers.GetConstructorString(attribute, 0)) is { Length: > 0 } name)
+            if (SymbolHelpers.GetAttribute(root, known.RootAttribute) is { } attribute
+                && (SymbolHelpers.GetString(attribute, AttributeArgumentNames.ElementName) ?? SymbolHelpers.GetConstructorString(attribute, 0)) is { Length: > 0 } name)
             {
                 isFromAttribute = true;
                 return name;
@@ -104,8 +106,8 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 return schemaName;
             }
 
-            return TypeGraphWalker.TryCollectionElement(root, out var item)
-                ? "ArrayOf" + MakePascal(Of(item, out _))
+            return TypeGraphWalker.TryCollectionElement(root, known, out var item)
+                ? "ArrayOf" + MakePascal(Of(item, known, out _))
                 : ClrStyle(root);
         }
 
@@ -164,15 +166,15 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                     return "unsignedLong";
             }
 
-            switch (SymbolHelpers.FullName(type))
+            switch (ScalarKinds.Of(type))
             {
-                case "global::System.DateOnly":
+                case ScalarKind.DateOnly:
                     return "dateOnly";
-                case "global::System.DateTimeOffset":
+                case ScalarKind.DateTimeOffset:
                     return "dateTimeOffset";
-                case "global::System.Guid":
+                case ScalarKind.Guid:
                     return "guid";
-                case "global::System.TimeOnly":
+                case ScalarKind.TimeOnly:
                     return "timeOnly";
                 default:
                     return null;

@@ -12,7 +12,7 @@ Read [benchmarks](15-benchmarks.md) for serializer-column rules. Reader/writer b
 - Official [dotnet/runtime](https://github.com/dotnet/runtime) source at a tagged release (`v11.0.0` while TFMs are net10/net11). **Not** reflection, ILSpy, or decompilation.
 - STJ toolbox: spans, `SearchValues`, `Utf8Formatter` / `IUtf8SpanFormattable`, `Ascii.FromUtf16`, `ArrayPool`, `IBufferWriter.GetMemory` / `Advance`. No string concat on the hot path.
 - CloudNimble C# layout ([AGENTS.md](../AGENTS.md)): block namespaces, internals not `private`, no nested types, XML docs on internals.
-- Coverage: Tests **100% line and 100% branch**, Samples **97.5% line and 93% branch**. After a hot-path change, run tests **and** `dotcov check` on each named report before declaring a win ([testing](14-testing.md#coverage-files-and-the-gate)).
+- Coverage: Tests **100% line and 100% branch**, Tests.SourceGeneration **100% line and 100% branch**, Samples **97.5% line and 93% branch**. After a hot-path change, run tests **and** `dotcov check` on each named report before declaring a win ([testing](14-testing.md#coverage-files-and-the-gate)).
 - Do not commit until asked. Do not special-case a benchmark payload (no `if (prefix is "p")`).
 - Report reader/writer benches as a markdown table: **Method, Category, Mean, Ratio, Allocated, Alloc ratio**. Integer nanoseconds and integer bytes. `Allocated` `-` from BenchmarkDotNet is **0 B**.
 

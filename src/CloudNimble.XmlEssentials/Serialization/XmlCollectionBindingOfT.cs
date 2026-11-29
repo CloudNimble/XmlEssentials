@@ -28,6 +28,10 @@ namespace CloudNimble.Text.Xml.Serialization
 
         private readonly bool _isArray;
 
+        /// <summary>
+        /// The type info each item is read and written with, or null for mixed content, whose items are read and
+        /// written by the member that holds them.
+        /// </summary>
         private readonly XmlTypeInfo<TElement>? _itemInfo;
 
         private readonly XmlValueConverter<TElement>? _itemValueConverter;
@@ -51,8 +55,9 @@ namespace CloudNimble.Text.Xml.Serialization
         /// <param name="utf8ItemName">The UTF-8 local name of each item element inside a wrapper.</param>
         /// <param name="itemTypeInfo">The type info used for each item.</param>
         /// <param name="mixed">Whether the collection holds mixed text and child elements.</param>
+        /// <exception cref="ArgumentException"><paramref name="itemTypeInfo"/> is not the type info of <typeparamref name="TElement"/>.</exception>
         public XmlCollectionBinding([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicMethods)] Type collectionType, bool wrapped, byte[] utf8ItemName, XmlTypeInfo itemTypeInfo, bool mixed)
-            : base(wrapped, utf8ItemName, itemTypeInfo, mixed)
+            : base(wrapped, utf8ItemName, ItemInfoOf(itemTypeInfo, mixed), mixed)
         {
             _isArray = collectionType.IsArray;
             _acceptsList = collectionType.IsAssignableFrom(typeof(List<TElement>));
@@ -73,8 +78,9 @@ namespace CloudNimble.Text.Xml.Serialization
         /// An array is made from the items that were read and is never added to, so nothing about its type has to
         /// be looked up. Generated metadata uses this constructor for an array member and an array type.
         /// </remarks>
+        /// <exception cref="ArgumentException"><paramref name="itemTypeInfo"/> is not the type info of <typeparamref name="TElement"/>.</exception>
         public XmlCollectionBinding(bool wrapped, byte[] utf8ItemName, XmlTypeInfo itemTypeInfo, bool mixed)
-            : base(wrapped, utf8ItemName, itemTypeInfo, mixed)
+            : base(wrapped, utf8ItemName, ItemInfoOf(itemTypeInfo, mixed), mixed)
         {
             _isArray = true;
             _itemInfo = itemTypeInfo as XmlTypeInfo<TElement>;
@@ -299,6 +305,34 @@ namespace CloudNimble.Text.Xml.Serialization
             {
                 _itemInfo!.WriteRoot(writer, item);
             }
+        }
+
+        /// <summary>
+        /// Returns <paramref name="itemTypeInfo"/> once it is known to be the type info the items are read and written with.
+        /// </summary>
+        /// <param name="itemTypeInfo">The type info given for each item.</param>
+        /// <param name="mixed">Whether the collection holds mixed text and child elements.</param>
+        /// <returns><paramref name="itemTypeInfo"/>.</returns>
+        /// <exception cref="ArgumentException"><paramref name="itemTypeInfo"/> is the type info of another type.</exception>
+        /// <remarks>
+        /// Every item is read into, and written from, a <typeparamref name="TElement"/>, so the type info of any
+        /// other type would fail on the first item. Mixed content holds runs of text among its elements, so its
+        /// type info is that of <see cref="XmlMixedText"/>, which <typeparamref name="TElement"/> must be able to
+        /// hold. Anything else is rejected here, before anything is built from it.
+        /// </remarks>
+        private static XmlTypeInfo ItemInfoOf(XmlTypeInfo itemTypeInfo, bool mixed)
+        {
+            ArgumentNullException.ThrowIfNull(itemTypeInfo);
+            if (mixed)
+            {
+                return itemTypeInfo is XmlTypeInfo<XmlMixedText> && typeof(TElement).IsAssignableFrom(typeof(XmlMixedText))
+                    ? itemTypeInfo
+                    : throw new ArgumentException($"The type info of mixed content is for '{itemTypeInfo.Type}' in a collection of '{typeof(TElement)}'. It must be for '{typeof(XmlMixedText)}', in a collection that can hold it.", nameof(itemTypeInfo));
+            }
+
+            return itemTypeInfo is XmlTypeInfo<TElement>
+                ? itemTypeInfo
+                : throw new ArgumentException($"The type info of the items is for '{itemTypeInfo.Type}', not for '{typeof(TElement)}'.", nameof(itemTypeInfo));
         }
 
         #endregion

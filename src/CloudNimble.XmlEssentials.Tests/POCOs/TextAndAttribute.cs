@@ -14,9 +14,11 @@ namespace CloudNimble.XmlEssentials.Tests.POCOs
         /// <summary>
         /// Gets the value.
         /// </summary>
+#pragma warning disable XMLESS023 // Text and an attribute: the binder refuses it, which is what is tested.
         [XmlText]
         [XmlAttribute]
         public string? Value { get; set; }
+#pragma warning restore XMLESS023
 
         #endregion
 

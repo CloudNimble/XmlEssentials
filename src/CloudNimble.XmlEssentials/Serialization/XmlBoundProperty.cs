@@ -90,6 +90,20 @@ namespace CloudNimble.Text.Xml.Serialization
         internal readonly bool NeverStored;
 
         /// <summary>
+        /// Whether the member's element is never nil, because <see cref="XmlElementAttribute.IsNullable"/> was set to
+        /// <see langword="false"/>. A null is then left out when the member is written. Set once, while the type is bound.
+        /// </summary>
+        internal bool NeverNil;
+
+        /// <summary>
+        /// The message of the exception thrown when the member's element is marked <c>xsi:nil</c>, or null when it may be.
+        /// Set once, while the type is bound: a required member may be nil only when
+        /// <see cref="XmlElementAttribute.IsNullable"/> was set to <see langword="true"/>, and any other member unless it
+        /// was set to <see langword="false"/>.
+        /// </summary>
+        internal string? NilReadError;
+
+        /// <summary>
         /// The message of the exception thrown when the document gives null for the member, or null when the member
         /// accepts null. Set once, while the type is bound, when
         /// <see cref="XmlSerializerOptions.RespectNullableAnnotations"/> is on and the member, or the constructor

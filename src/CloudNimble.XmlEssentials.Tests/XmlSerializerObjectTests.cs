@@ -856,7 +856,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => Bare.GetTypeInfo<TextAndAttribute>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.TextAndAttribute.Value' is mapped as both simple content and an attribute or element.");
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.TextAndAttribute.Value' is mapped as both simple content and an XML attribute.");
         }
 
         [TestMethod]
@@ -989,6 +989,211 @@ namespace CloudNimble.XmlEssentials.Tests
             FluentActions.Invoking(() => Bare.GetTypeInfo<AttributeAndElement>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
                     "Member 'CloudNimble.XmlEssentials.Tests.POCOs.AttributeAndElement.N' is mapped as both an XML attribute and an element.");
+        }
+
+        [TestMethod]
+        public void AttributeAndTypedElement_ThrowsAtTypeInfo()
+        {
+            FluentActions.Invoking(() => Bare.GetTypeInfo<AttributeAndTypedElement>())
+                .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.AttributeAndTypedElement.Code' is mapped as both an XML attribute and an element.");
+        }
+
+        [TestMethod]
+        public void AttributeAndArray_ThrowsAtTypeInfo()
+        {
+            FluentActions.Invoking(() => Bare.GetTypeInfo<AttributeAndArray>())
+                .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.AttributeAndArray.Code' is mapped as both an XML attribute and a wrapped collection.");
+        }
+
+        [TestMethod]
+        public void AttributeAndArrayItem_ThrowsAtTypeInfo()
+        {
+            FluentActions.Invoking(() => Bare.GetTypeInfo<AttributeAndArrayItem>())
+                .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.AttributeAndArrayItem.Code' is mapped as both an XML attribute and the items of a collection.");
+        }
+
+        [TestMethod]
+        public void AttributeElementAndArray_ThrowsAtTypeInfo_NamingTheFirstTwoPlacements()
+        {
+            // The placements are named in the order the analyzer reports them, not the order they are declared in.
+            FluentActions.Invoking(() => Bare.GetTypeInfo<AttributeElementAndArray>())
+                .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.AttributeElementAndArray.Code' is mapped as both an XML attribute and an element.");
+        }
+
+        [TestMethod]
+        public void TextAndTypedElement_ThrowsAtTypeInfo()
+        {
+            FluentActions.Invoking(() => Bare.GetTypeInfo<TextAndTypedElement>())
+                .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.TextAndTypedElement.Body' is mapped as both simple content and an element.");
+        }
+
+        [TestMethod]
+        public void TextAndArray_ThrowsAtTypeInfo()
+        {
+            FluentActions.Invoking(() => Bare.GetTypeInfo<TextAndArray>())
+                .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.TextAndArray.Body' is mapped as both simple content and a wrapped collection.");
+        }
+
+        [TestMethod]
+        public void CDataAndArrayItem_ThrowsAtTypeInfo()
+        {
+            FluentActions.Invoking(() => Bare.GetTypeInfo<CDataAndArrayItem>())
+                .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.CDataAndArrayItem.Body' is mapped as both simple content and the items of a collection.");
+        }
+
+        [TestMethod]
+        public void MixedAndText_ThrowsAtTypeInfo()
+        {
+            FluentActions.Invoking(() => Bare.GetTypeInfo<MixedAndText>())
+                .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.MixedAndText.Content' is mapped as both mixed content and simple content.");
+        }
+
+        [TestMethod]
+        public void MixedAndAttribute_ThrowsAtTypeInfo()
+        {
+            FluentActions.Invoking(() => Bare.GetTypeInfo<MixedAndAttribute>())
+                .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.MixedAndAttribute.Content' is mapped as both mixed content and an XML attribute.");
+        }
+
+        [TestMethod]
+        public void MixedAndElement_ThrowsAtTypeInfo()
+        {
+            FluentActions.Invoking(() => Bare.GetTypeInfo<MixedAndElement>())
+                .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.MixedAndElement.Content' is mapped as both mixed content and an element.");
+        }
+
+        [TestMethod]
+        public void MixedAndArray_ThrowsAtTypeInfo()
+        {
+            FluentActions.Invoking(() => Bare.GetTypeInfo<MixedAndArray>())
+                .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.MixedAndArray.Content' is mapped as both mixed content and a wrapped collection.");
+        }
+
+        [TestMethod]
+        public void MixedAndArrayItem_ThrowsAtTypeInfo()
+        {
+            FluentActions.Invoking(() => Bare.GetTypeInfo<MixedAndArrayItem>())
+                .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.MixedAndArrayItem.Content' is mapped as both mixed content and the items of a collection.");
+        }
+
+        [TestMethod]
+        public void ExtensionDataAndAttribute_ThrowsAtTypeInfo()
+        {
+            FluentActions.Invoking(() => Bare.GetTypeInfo<ExtensionDataAndAttribute>())
+                .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ExtensionDataAndAttribute.Extra' is mapped as both extension data and an XML attribute.");
+        }
+
+        [TestMethod]
+        public void ExtensionDataAndElement_ThrowsAtTypeInfo()
+        {
+            // Extension data is named first whatever order the attributes are declared in.
+            FluentActions.Invoking(() => Bare.GetTypeInfo<ExtensionDataAndElement>())
+                .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ExtensionDataAndElement.Extra' is mapped as both extension data and an element.");
+        }
+
+        [TestMethod]
+        public void ExtensionDataAndTypedElement_ThrowsAtTypeInfo()
+        {
+            FluentActions.Invoking(() => Bare.GetTypeInfo<ExtensionDataAndTypedElement>())
+                .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ExtensionDataAndTypedElement.Extra' is mapped as both extension data and an element.");
+        }
+
+        [TestMethod]
+        public void ExtensionDataAndText_ThrowsAtTypeInfo()
+        {
+            FluentActions.Invoking(() => Bare.GetTypeInfo<ExtensionDataAndText>())
+                .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ExtensionDataAndText.Extra' is mapped as both extension data and simple content.");
+        }
+
+        [TestMethod]
+        public void ExtensionDataAndArray_ThrowsAtTypeInfo()
+        {
+            FluentActions.Invoking(() => Bare.GetTypeInfo<ExtensionDataAndArray>())
+                .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ExtensionDataAndArray.Extra' is mapped as both extension data and a wrapped collection.");
+        }
+
+        [TestMethod]
+        public void ExtensionDataAndArrayItem_ThrowsAtTypeInfo()
+        {
+            // The items of a collection go with its elements or its wrapper, never with extension data.
+            FluentActions.Invoking(() => Bare.GetTypeInfo<ExtensionDataAndArrayItem>())
+                .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ExtensionDataAndArrayItem.Extra' is mapped as both extension data and the items of a collection.");
+        }
+
+        [TestMethod]
+        public void ExtensionDataAndMixed_ThrowsAtTypeInfo()
+        {
+            FluentActions.Invoking(() => Bare.GetTypeInfo<ExtensionDataAndMixed>())
+                .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ExtensionDataAndMixed.Extra' is mapped as both extension data and mixed content.");
+        }
+
+        [TestMethod]
+        public void IgnoredExtensionDataAndAttribute_IsNotMapped_AndItsPlacementsAreNotRefused()
+        {
+            // A member that is always ignored is never mapped, so its attributes put it nowhere.
+            var xml = XmlSerializer.Serialize(new IgnoredExtensionDataAndAttribute { Name = "a" }, Bare);
+            xml.Should().Be("<IgnoredExtensionDataAndAttribute><Name>a</Name></IgnoredExtensionDataAndAttribute>");
+            XmlSerializer.Deserialize<IgnoredExtensionDataAndAttribute>("<IgnoredExtensionDataAndAttribute x=\"1\"><Name>a</Name><Other/></IgnoredExtensionDataAndAttribute>", Bare)!.Extra.Should().BeNull();
+        }
+
+        [TestMethod]
+        public void ElementAndArrayItem_GoTogether_AndTheItemsHaveTheNameOfTheElement()
+        {
+            // [XmlArrayItem] names the items in a wrapper, and with no wrapper each item is the member's element.
+            var xml = XmlSerializer.Serialize(new ElementAndArrayItem { Tags = ["a", "b"] }, Bare);
+            xml.Should().Be("<ElementAndArrayItem><e>a</e><e>b</e></ElementAndArrayItem>");
+            XmlSerializer.Deserialize<ElementAndArrayItem>(xml, Bare)!.Tags.Should().Equal("a", "b");
+        }
+
+        [TestMethod]
+        public void ArrayAndElement_ThrowsAtTypeInfo()
+        {
+            FluentActions.Invoking(() => Bare.GetTypeInfo<ArrayAndElement>())
+                .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ArrayAndElement.Tags' is mapped as both an element and a wrapped collection.");
+        }
+
+        [TestMethod]
+        public void ArrayAndElementOnScalar_ThrowsAtTypeInfo()
+        {
+            FluentActions.Invoking(() => Bare.GetTypeInfo<ArrayAndElementOnScalar>())
+                .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ArrayAndElementOnScalar.Name' is mapped as both an element and a wrapped collection.");
+        }
+
+        [TestMethod]
+        public void ArrayAndTypedElement_ThrowsAtTypeInfo()
+        {
+            FluentActions.Invoking(() => Bare.GetTypeInfo<ArrayAndTypedElement>())
+                .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ArrayAndTypedElement.Tags' is mapped as both an element and a wrapped collection.");
+        }
+
+        [TestMethod]
+        public void ArrayAndTypedElementOnScalar_ThrowsAtTypeInfo()
+        {
+            FluentActions.Invoking(() => Bare.GetTypeInfo<ArrayAndTypedElementOnScalar>())
+                .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ArrayAndTypedElementOnScalar.Name' is mapped as both an element and a wrapped collection.");
         }
 
         [TestMethod]

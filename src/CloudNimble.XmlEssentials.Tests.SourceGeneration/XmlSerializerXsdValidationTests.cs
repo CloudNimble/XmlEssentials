@@ -1,0 +1,1061 @@
+using System.Linq;
+using FluentAssertions;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace CloudNimble.XmlEssentials.Tests
+{
+
+    /// <summary>
+    /// What the XSD generator does with what XML Schema does not allow, with type names it cannot resolve, and
+    /// with the members a declaration says a document must have.
+    /// </summary>
+    /// <remarks>
+    /// Each construct XML Schema rejects is reported as XMLESS018 and left out, so the rest of the schema is still
+    /// generated. The rules are those of XML Schema Part 1 (structures) and Part 2 (datatypes).
+    /// </remarks>
+    [TestClass]
+    public class XmlSerializerXsdValidationTests
+    {
+
+        #region Fields
+
+        private const string S = XmlSerializerXsdGeneratorTests.S;
+
+        private const string G = "XmlEssentials.Generated.";
+
+        /// <summary>
+        /// A schema whose Row has a required element, an optional element, a required attribute and an optional
+        /// attribute, to read documents that leave each out.
+        /// </summary>
+        private const string RowSchema = """
+            <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+              <xs:element name="Row">
+                <xs:complexType>
+                  <xs:sequence>
+                    <xs:element name="Name" type="xs:string"/>
+                    <xs:element name="Note" type="xs:string" minOccurs="0"/>
+                  </xs:sequence>
+                  <xs:attribute name="id" type="xs:int" use="required"/>
+                  <xs:attribute name="tag" type="xs:string"/>
+                </xs:complexType>
+              </xs:element>
+            </xs:schema>
+            """;
+
+        /// <summary>
+        /// Reads a document with the generated context and with reflection, and shows what each made of it.
+        /// </summary>
+        private const string ReadBothWays = """
+            using CloudNimble.Text.Xml;
+            using XmlEssentials.Generated;
+
+            public static class Use
+            {
+                private static string Read(System.Func<Row?> read)
+                {
+                    try
+                    {
+                        var row = read()!;
+                        return "read " + row.id + "," + row.Name + "," + (row.Note ?? "null") + "," + (row.tag ?? "null");
+                    }
+                    catch (XmlException ex)
+                    {
+                        return ex.Message;
+                    }
+                }
+
+                private static string Both(string document)
+                {
+                    var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
+                    var context = new RowXmlContext(options);
+                    var generated = Read(() => XmlSerializer.Deserialize(document, context.Row));
+                    var reflected = Read(() => XmlSerializer.Deserialize<Row>(document, new XmlSerializerOptions { OmitXmlDeclaration = true }));
+                    return generated == reflected ? generated : generated + " | reflection: " + reflected;
+                }
+
+                public static string Run()
+                {
+                    return string.Join("\n",
+                        Both("<Row id=\"1\"><Name>a</Name></Row>"),
+                        Both("<Row id=\"1\" tag=\"t\"><Name>a</Name><Note>n</Note></Row>"),
+                        Both("<Row id=\"1\"></Row>"),
+                        Both("<Row><Name>a</Name></Row>"),
+                        Both("<Row id=\"1\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><Name xsi:nil=\"true\"/></Row>"));
+                }
+            }
+            """;
+
+        #endregion
+
+        #region Public Methods
+
+        [TestMethod]
+        public void RequiredChoiceListAndWrapper_ThatADocumentLeavesOut_AreRejected_AsReflectionRejectsThem()
+        {
+            // A choice, a repeating element and a wrapper with minOccurs 1 must each appear (XML Schema Part 1, 3.9.4).
+            const string schema = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                  <xs:element name="Order">
+                    <xs:complexType>
+                      <xs:sequence>
+                        <xs:choice>
+                          <xs:element name="Card" type="xs:string"/>
+                          <xs:element name="Cash" type="xs:int"/>
+                        </xs:choice>
+                        <xs:element name="Line" type="xs:string" maxOccurs="unbounded"/>
+                        <xs:element name="Tags">
+                          <xs:complexType>
+                            <xs:sequence>
+                              <xs:element name="Tag" type="xs:string" maxOccurs="unbounded"/>
+                            </xs:sequence>
+                          </xs:complexType>
+                        </xs:element>
+                      </xs:sequence>
+                    </xs:complexType>
+                  </xs:element>
+                </xs:schema>
+                """;
+
+            XmlSerializerXsdMappingTests.Execute(schema, "order.xsd", """
+                using CloudNimble.Text.Xml;
+                using XmlEssentials.Generated;
+
+                public static class Use
+                {
+                    private static string Read(System.Func<Order?> read)
+                    {
+                        try
+                        {
+                            var order = read()!;
+                            return "read " + order.Item + "," + order.Line.Count + "," + order.Tags.Count;
+                        }
+                        catch (XmlException ex)
+                        {
+                            return ex.Message;
+                        }
+                    }
+
+                    private static string Both(string document)
+                    {
+                        var context = new OrderXmlContext(new XmlSerializerOptions { OmitXmlDeclaration = true });
+                        var generated = Read(() => XmlSerializer.Deserialize(document, context.Order));
+                        var reflected = Read(() => XmlSerializer.Deserialize<Order>(document, new XmlSerializerOptions { OmitXmlDeclaration = true }));
+                        return generated == reflected ? generated : generated + " | reflection: " + reflected;
+                    }
+
+                    public static string Run()
+                    {
+                        return string.Join("\n",
+                            Both("<Order><Cash>5</Cash><Line>a</Line><Tags><Tag>t</Tag></Tags></Order>"),
+                            Both("<Order><Line>a</Line><Tags><Tag>t</Tag></Tags></Order>"),
+                            Both("<Order><Cash>5</Cash><Tags><Tag>t</Tag></Tags></Order>"),
+                            Both("<Order><Cash>5</Cash><Line>a</Line></Order>"));
+                    }
+                }
+                """).Should().Be(
+                    "read 5,1,1\n" +
+                    "The required member 'Item' is missing. Path: /Order | LineNumber: 1 | BytePositionInLine: 55.\n" +
+                    "The required member 'Line' is missing. Path: /Order | LineNumber: 1 | BytePositionInLine: 55.\n" +
+                    "The required member 'Tags' is missing. Path: /Order | LineNumber: 1 | BytePositionInLine: 44.");
+        }
+
+        [TestMethod]
+        public void SimpleContentOfAReferenceType_IsNeverNull_AndIsEmptyUntilItIsRead()
+        {
+            // An element of simple content always has a value; an empty element has the empty value of its type
+            // (XML Schema Part 1, 3.3.4). xsi:nil would make the element nil, not its value.
+            const string schema = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                  <xs:element name="Note">
+                    <xs:complexType>
+                      <xs:simpleContent>
+                        <xs:extension base="xs:string">
+                          <xs:attribute name="lang" type="xs:string"/>
+                        </xs:extension>
+                      </xs:simpleContent>
+                    </xs:complexType>
+                  </xs:element>
+                  <xs:element name="Blob">
+                    <xs:complexType>
+                      <xs:simpleContent>
+                        <xs:extension base="xs:base64Binary">
+                          <xs:attribute name="kind" type="xs:string"/>
+                        </xs:extension>
+                      </xs:simpleContent>
+                    </xs:complexType>
+                  </xs:element>
+                  <xs:element name="Link">
+                    <xs:complexType>
+                      <xs:simpleContent>
+                        <xs:extension base="xs:anyURI">
+                          <xs:attribute name="rel" type="xs:string"/>
+                        </xs:extension>
+                      </xs:simpleContent>
+                    </xs:complexType>
+                  </xs:element>
+                </xs:schema>
+                """;
+
+            var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "values.xsd");
+
+            diagnostics.Should().BeEmpty();
+            declared.Should().Equal(
+                "class " + G + "Note [" + S + ".XmlRootAttribute(\"Note\")]",
+                "  string? lang [" + S + ".XmlAttributeAttribute(\"lang\")]",
+                "  string Value [" + S + ".XmlTextAttribute]",
+                "class " + G + "Blob [" + S + ".XmlRootAttribute(\"Blob\")]",
+                "  string? kind [" + S + ".XmlAttributeAttribute(\"kind\")]",
+                "  byte[] Value [" + S + ".XmlTextAttribute]",
+                "class " + G + "Link [" + S + ".XmlRootAttribute(\"Link\")]",
+                "  string? rel [" + S + ".XmlAttributeAttribute(\"rel\")]",
+                "  System.Uri Value [" + S + ".XmlTextAttribute]",
+                "class " + G + "ValuesXmlContext : XmlSerializerContext [" + string.Join(", ", new[] { "Note", "Blob", "Link" }.Select(name => S + ".XmlSerializableAttribute<" + G + name + ">")) + "]",
+                "  " + S + ".XmlTypeInfo<" + G + "Note> Note",
+                "  " + S + ".XmlTypeInfo<" + G + "Blob> Blob",
+                "  " + S + ".XmlTypeInfo<" + G + "Link> Link");
+            XmlSerializerXsdMappingTests.Execute(schema, "values.xsd", """
+                using CloudNimble.Text.Xml;
+                using XmlEssentials.Generated;
+
+                public static class Use
+                {
+                    private static string Both<T>(string document, CloudNimble.Text.Xml.Serialization.XmlTypeInfo<T> typeInfo)
+                    {
+                        var reflection = new XmlSerializerOptions { OmitXmlDeclaration = true };
+                        var generated = XmlSerializer.Serialize(XmlSerializer.Deserialize(document, typeInfo)!, typeInfo);
+                        var reflected = XmlSerializer.Serialize(XmlSerializer.Deserialize<T>(document, reflection)!, reflection);
+                        return generated == reflected ? generated : generated + " | reflection: " + reflected;
+                    }
+
+                    public static string Run()
+                    {
+                        var context = new ValuesXmlContext(new XmlSerializerOptions { OmitXmlDeclaration = true });
+                        var note = new Note();
+                        var blob = new Blob();
+                        var link = new Link();
+                        return "[" + note.Value + "]," + blob.Value.Length + ",[" + link.Value.OriginalString + "]," + link.Value.IsAbsoluteUri + "\n"
+                            + Both("<Note lang=\"en\"></Note>", context.Note) + "\n"
+                            + Both("<Blob kind=\"k\"/>", context.Blob) + "\n"
+                            + Both("<Link rel=\"self\"/>", context.Link);
+                    }
+                }
+                """).Should().Be(
+                    "[],0,[],False\n" +
+                    "<Note lang=\"en\"></Note>\n" +
+                    "<Blob kind=\"k\"></Blob>\n" +
+                    "<Link rel=\"self\"></Link>");
+        }
+
+        [TestMethod]
+        public void NillableElement_IsRequiredAndNullable_AndReadsNilAsNull()
+        {
+            // A nillable element that must appear may appear as nil, which has no value (XML Schema Part 1, 3.3.1 and
+            // the validation rule for xsi:nil in 3.3.4), so the member is required and nullable: the document must
+            // have the element, and may mark it nil.
+            const string schema = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                  <xs:element name="Row">
+                    <xs:complexType>
+                      <xs:sequence>
+                        <xs:element name="Name" type="xs:string" nillable="true"/>
+                        <xs:element name="Count" type="xs:int" nillable="1"/>
+                      </xs:sequence>
+                    </xs:complexType>
+                  </xs:element>
+                </xs:schema>
+                """;
+
+            var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "row.xsd");
+
+            diagnostics.Should().BeEmpty();
+            declared.Should().Equal(
+                "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
+                "  required string? Name [" + S + ".XmlElementAttribute(\"Name\", IsNullable = true)]",
+                "  required int? Count [" + S + ".XmlElementAttribute(\"Count\", IsNullable = true)]",
+                "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
+                "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
+            XmlSerializerXsdMappingTests.Execute(schema, "row.xsd", """
+                using CloudNimble.Text.Xml;
+                using XmlEssentials.Generated;
+
+                public static class Use
+                {
+                    public static string Run()
+                    {
+                        const string document = "<Row xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><Name xsi:nil=\"true\" /><Count xsi:nil=\"true\" /></Row>";
+                        var context = new RowXmlContext(new XmlSerializerOptions { OmitXmlDeclaration = true });
+                        var read = XmlSerializer.Deserialize(document, context.Row)!;
+                        string missing;
+                        try
+                        {
+                            XmlSerializer.Deserialize("<Row><Name>a</Name></Row>", context.Row);
+                            missing = "read";
+                        }
+                        catch (XmlException ex)
+                        {
+                            missing = ex.Message;
+                        }
+
+                        return (read.Name is null) + "," + (read.Count is null) + "," + XmlSerializer.Serialize(read, context.Row) + "\n" + missing;
+                    }
+                }
+                """).Should().Be(
+                    "True,True,<Row><Name xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:nil=\"true\"/><Count xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:nil=\"true\"/></Row>\n"
+                    + "The required member 'Count' is missing. Path: /Row | LineNumber: 1 | BytePositionInLine: 26.");
+        }
+
+        [TestMethod]
+        public void OptionalWrapperThatIsNotNillable_IsNullable_AndLeftOutWhenNull()
+        {
+            // A wrapper that may be absent is null when it is, and a null is left out: only nillable="true" allows
+            // xsi:nil (XML Schema Part 1, 3.3.4).
+            const string schema = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                  <xs:element name="Row">
+                    <xs:complexType>
+                      <xs:sequence>
+                        <xs:element name="Tags" minOccurs="0">
+                          <xs:complexType>
+                            <xs:sequence>
+                              <xs:element name="Tag" type="xs:string" maxOccurs="unbounded"/>
+                            </xs:sequence>
+                          </xs:complexType>
+                        </xs:element>
+                      </xs:sequence>
+                    </xs:complexType>
+                  </xs:element>
+                </xs:schema>
+                """;
+
+            var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "row.xsd");
+
+            diagnostics.Should().BeEmpty();
+            declared.Should().Equal(
+                "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
+                "  System.Collections.Generic.List<string>? Tags [" + S + ".XmlArrayAttribute(\"Tags\"), " + S + ".XmlArrayItemAttribute(\"Tag\"), " + S + ".XmlIgnoreAttribute(Condition = " + S + ".XmlIgnoreCondition.WhenWritingNull)]",
+                "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
+                "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
+            XmlSerializerXsdMappingTests.Execute(schema, "row.xsd", """
+                using CloudNimble.Text.Xml;
+                using CloudNimble.Text.Xml.Serialization;
+                using XmlEssentials.Generated;
+
+                public static class Use
+                {
+                    public static string Run()
+                    {
+                        var context = new RowXmlContext(new XmlSerializerOptions { OmitXmlDeclaration = true, DefaultIgnoreCondition = XmlIgnoreCondition.Never });
+                        return XmlSerializer.Serialize(new Row(), context.Row) + "," + (XmlSerializer.Deserialize("<Row/>", context.Row)!.Tags is null);
+                    }
+                }
+                """).Should().Be("<Row/>,True");
+        }
+
+        [TestMethod]
+        public void OptionalElementThatIsNotNillable_IsNullable_AndRefusesNil()
+        {
+            // An element that may be absent and is not nillable has a value whenever it is present: xsi:nil on it is
+            // not valid (XML Schema Part 1, the validation rule for xsi:nil in 3.3.4). A null is left out.
+            const string schema = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                  <xs:element name="Row">
+                    <xs:complexType>
+                      <xs:sequence>
+                        <xs:element name="Note" type="xs:string" minOccurs="0"/>
+                        <xs:element name="Qty" type="xs:int" minOccurs="0"/>
+                      </xs:sequence>
+                    </xs:complexType>
+                  </xs:element>
+                </xs:schema>
+                """;
+
+            var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "row.xsd");
+
+            diagnostics.Should().BeEmpty();
+            declared.Should().Equal(
+                "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
+                "  string? Note [" + S + ".XmlElementAttribute(\"Note\", IsNullable = false)]",
+                "  int? Qty [" + S + ".XmlElementAttribute(\"Qty\", IsNullable = false)]",
+                "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
+                "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
+            XmlSerializerXsdMappingTests.Execute(schema, "row.xsd", """
+                using CloudNimble.Text.Xml;
+                using CloudNimble.Text.Xml.Serialization;
+                using XmlEssentials.Generated;
+
+                public static class Use
+                {
+                    public static string Run()
+                    {
+                        var context = new RowXmlContext(new XmlSerializerOptions { OmitXmlDeclaration = true, DefaultIgnoreCondition = XmlIgnoreCondition.Never });
+                        string nil;
+                        try
+                        {
+                            XmlSerializer.Deserialize("<Row xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><Note xsi:nil=\"true\"/></Row>", context.Row);
+                            nil = "read";
+                        }
+                        catch (XmlException ex)
+                        {
+                            nil = ex.Message;
+                        }
+
+                        var absent = XmlSerializer.Deserialize("<Row/>", context.Row)!;
+                        return XmlSerializer.Serialize(new Row(), context.Row) + "\n" + (absent.Note is null) + "," + (absent.Qty is null) + "\n" + nil;
+                    }
+                }
+                """).Should().Be(
+                    "<Row/>\nTrue,True\n"
+                    + "The member 'Note' cannot be nil. Path: /Row/Note | LineNumber: 1 | BytePositionInLine: 82.");
+        }
+
+        [TestMethod]
+        public void LocalElementAndAttributeWithBothANameAndARef_AreReported_AndNotGenerated()
+        {
+            // A local element or attribute has a name or a ref, never both (XML Schema Part 1, 3.3.3 and 3.2.3).
+            const string schema = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                  <xs:element name="Shared" type="xs:string"/>
+                  <xs:attribute name="code" type="xs:string"/>
+                  <xs:element name="Row">
+                    <xs:complexType>
+                      <xs:sequence>
+                        <xs:element name="Both" ref="Shared"/>
+                        <xs:element name="Kept" type="xs:string"/>
+                      </xs:sequence>
+                      <xs:attribute name="also" ref="code"/>
+                    </xs:complexType>
+                  </xs:element>
+                </xs:schema>
+                """;
+
+            var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "row.xsd");
+
+            diagnostics.Should().Equal(
+                "Warning XMLESS018: The xs:element 'Both' in 'Row' has both a name and a ref, so it is not generated. @ row.xsd(6,9)-(6,19) xs:element",
+                "Warning XMLESS018: The xs:attribute 'also' in 'Row' has both a name and a ref, so it is not generated. @ row.xsd(9,7)-(9,19) xs:attribute");
+            declared.Should().Equal(
+                "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
+                "  required string Kept",
+                "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
+                "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
+        }
+
+        [TestMethod]
+        public void ElementsOfAnotherNamespaceInSchemaContent_AreReported_AndNotGenerated()
+        {
+            // Elements of other namespaces belong in xs:appinfo and xs:documentation only (XML Schema Part 1,
+            // 3.13.2). An element whose xs: prefix was left off is in no namespace here.
+            const string schema = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:v="urn:vendor">
+                  <xs:annotation>
+                    <xs:appinfo><v:hint>kept out of the model</v:hint></xs:appinfo>
+                  </xs:annotation>
+                  <v:extra/>
+                  <xs:element name="Row">
+                    <xs:complexType>
+                      <xs:sequence>
+                        <element name="Lost" type="xs:string"/>
+                        <xs:element name="Kept" type="xs:string"/>
+                      </xs:sequence>
+                    </xs:complexType>
+                  </xs:element>
+                </xs:schema>
+                """;
+
+            var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "row.xsd");
+
+            diagnostics.Should().Equal(
+                "Warning XMLESS018: The element 'extra' in the namespace 'urn:vendor' in 'row.xsd' is not an element of XML Schema, so it is not generated. @ row.xsd(4,3)-(4,10) v:extra",
+                "Warning XMLESS018: The element 'element' in no namespace in 'Row' is not an element of XML Schema, so it is not generated. @ row.xsd(8,9)-(8,16) element");
+            declared.Should().Equal(
+                "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
+                "  required string Kept",
+                "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
+                "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
+        }
+
+        [TestMethod]
+        public void IncludedFile_IsReportedOnce_AndItsElementClassesAndEnumerationsAreShared()
+        {
+            // The included file is a schema file of the project too, so it is read on its own and through the
+            // include. Each class and enumeration is written once, and both contexts list it.
+            const string included = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                  <xs:simpleType name="Kind">
+                    <xs:restriction base="xs:string">
+                      <xs:enumeration value="short"/>
+                      <xs:enumeration value="long"/>
+                    </xs:restriction>
+                  </xs:simpleType>
+                  <xs:element type="xs:string"/>
+                  <xs:element name="Note">
+                    <xs:complexType>
+                      <xs:sequence>
+                        <xs:element name="Text" type="xs:integre"/>
+                      </xs:sequence>
+                      <xs:attribute name="kind" type="Kind"/>
+                    </xs:complexType>
+                  </xs:element>
+                </xs:schema>
+                """;
+            const string including = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                  <xs:include schemaLocation="b.xsd"/>
+                </xs:schema>
+                """;
+
+            Microsoft.CodeAnalysis.AdditionalText[] files = [new TestAdditionalText("a.xsd", including), new TestAdditionalText("b.xsd", included)];
+            var (compilation, diagnostics, generated) = GeneratorTestHost.Run("public static class Marker { }", files, null);
+
+            // What is in the included file is reported once, in that file.
+            GeneratorTestHost.DescribeSchemaDiagnostics(diagnostics, files).Should().Equal(
+                "Warning XMLESS018: A global xs:element in 'b.xsd' has no name, so it is not generated. @ b.xsd(7,3)-(7,13) xs:element",
+                "Warning XMLESS018: The type 'xs:integre' that 'Note' refers to is not a type of XML Schema. It is mapped as a string. @ b.xsd(11,32)-(11,36) type");
+            compilation.GetDiagnostics().Where(d => d.Severity is Microsoft.CodeAnalysis.DiagnosticSeverity.Error).Select(d => d.ToString()).Should().BeEmpty();
+            generated.Select(tree => System.IO.Path.GetFileName(tree.FilePath)).Where(name => !name.EndsWith("XmlContext.g.cs", System.StringComparison.Ordinal)).Should().Equal(
+                "XmlEssentials.Generated.Kind.g.cs",
+                "XmlEssentials.Generated.Note.g.cs");
+            foreach (var context in new[] { "AXmlContext", "BXmlContext" })
+            {
+                compilation.GetTypeByMetadataName("XmlEssentials.Generated." + context)!.GetMembers()
+                    .Where(member => member.Kind is Microsoft.CodeAnalysis.SymbolKind.Property && member.Name is "Kind" or "Note").Select(member => member.Name).Should().Equal("Kind", "Note");
+            }
+        }
+
+        [TestMethod]
+        public void DeclarationWithNoNameInARedefine_IsReported_AsAGlobalOne()
+        {
+            // What xs:redefine holds is a global definition, so it has a name (XML Schema Part 1, 4.2.2). The
+            // redefine itself is not acted on.
+            const string schema = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                  <xs:redefine schemaLocation="base.xsd">
+                    <xs:complexType>
+                      <xs:sequence>
+                        <xs:element name="A" type="xs:string"/>
+                      </xs:sequence>
+                    </xs:complexType>
+                  </xs:redefine>
+                  <xs:element name="Row" type="xs:string"/>
+                </xs:schema>
+                """;
+
+            var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "row.xsd");
+
+            diagnostics.Should().Equal(
+                "Warning XMLESS018: A global xs:complexType in 'row.xsd' has no name, so it is not generated. @ row.xsd(2,5)-(2,19) xs:complexType",
+                "Info XMLESS011: Schema 'row.xsd' contains xs:redefine, which is ignored. @ row.xsd(1,3)-(1,14) xs:redefine");
+            declared.Should().BeEmpty();
+        }
+
+        [TestMethod]
+        public void ElementOfAnotherNamespaceInARestriction_IsReported_AndTheRestrictionStands()
+        {
+            const string schema = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                  <xs:simpleType name="Code">
+                    <xs:restriction base="xs:string">
+                      <maxLength value="4"/>
+                    </xs:restriction>
+                  </xs:simpleType>
+                  <xs:element name="Row">
+                    <xs:complexType>
+                      <xs:sequence>
+                        <xs:element name="C" type="Code"/>
+                      </xs:sequence>
+                    </xs:complexType>
+                  </xs:element>
+                </xs:schema>
+                """;
+
+            var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "row.xsd");
+
+            diagnostics.Should().Equal("Warning XMLESS018: The element 'maxLength' in no namespace in 'Code' is not an element of XML Schema, so it is not generated. @ row.xsd(3,7)-(3,16) maxLength");
+            declared.Should().Equal(
+                "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
+                "  required string C",
+                "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
+                "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
+        }
+
+        [TestMethod]
+        public void MaxOccursOfZeroWithTheDefaultMinimum_AndAMinimumWithNoDigits_AreReported()
+        {
+            // minOccurs defaults to 1, which is above maxOccurs 0 (XML Schema Part 1, 3.9.6). A sign with no digits
+            // and an empty value are no lexical form of nonNegativeInteger.
+            const string schema = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                  <xs:element name="Row">
+                    <xs:complexType>
+                      <xs:sequence>
+                        <xs:element name="Never" type="xs:string" maxOccurs="0"/>
+                        <xs:element name="Sign" type="xs:string" minOccurs="+"/>
+                        <xs:element name="Empty" type="xs:string" minOccurs=""/>
+                        <xs:element name="Kept" type="xs:string"/>
+                      </xs:sequence>
+                    </xs:complexType>
+                  </xs:element>
+                </xs:schema>
+                """;
+
+            var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "row.xsd");
+
+            diagnostics.Should().Equal(
+                "Warning XMLESS018: The xs:element 'Never' in 'Row' has minOccurs '1' greater than maxOccurs '0', so it is not generated. @ row.xsd(4,9)-(4,19) xs:element",
+                "Warning XMLESS018: The xs:element 'Sign' in 'Row' has minOccurs '+', which is not a number, so it is not generated. @ row.xsd(5,49)-(5,58) minOccurs",
+                "Warning XMLESS018: The xs:element 'Empty' in 'Row' has minOccurs '', which is not a number, so it is not generated. @ row.xsd(6,50)-(6,59) minOccurs");
+            declared.Should().Equal(
+                "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
+                "  required string Kept",
+                "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
+                "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
+        }
+
+        [TestMethod]
+        public void EnumerationsOfOneNameInTwoFilesThatDoNotIncludeEachOther_AreReported()
+        {
+            // Two files that generate into one C# namespace each define Kind, with other values.
+            const string first = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                  <xs:simpleType name="Kind">
+                    <xs:restriction base="xs:string">
+                      <xs:enumeration value="a"/>
+                    </xs:restriction>
+                  </xs:simpleType>
+                </xs:schema>
+                """;
+            const string second = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                  <xs:simpleType name="Kind">
+                    <xs:restriction base="xs:string">
+                      <xs:enumeration value="b"/>
+                    </xs:restriction>
+                  </xs:simpleType>
+                </xs:schema>
+                """;
+
+            Microsoft.CodeAnalysis.AdditionalText[] files = [new TestAdditionalText("a.xsd", first), new TestAdditionalText("b.xsd", second)];
+            var (_, diagnostics, generated) = GeneratorTestHost.Run("public static class Marker { }", files, null);
+
+            GeneratorTestHost.DescribeSchemaDiagnostics(diagnostics, files).Should().Equal(
+                "Error XMLESS012: The generated C# name 'Kind' is used more than once @ b.xsd(1,17)-(1,21) name");
+            generated.Select(tree => System.IO.Path.GetFileName(tree.FilePath)).Should().Equal("XmlEssentials.Generated.Kind.g.cs", "XmlEssentials.Generated.AXmlContext.g.cs");
+        }
+
+        [TestMethod]
+        public void EnumerationWithTheNameOfTheClassOfAnAnonymousTypeInAnotherFile_IsReported_AndNotGenerated()
+        {
+            // The first file writes Row_Kind, the class of the anonymous type of Kind in Row. The second, in the same
+            // C# namespace, defines an enumeration of that name. The class stays, and the enumeration is reported.
+            const string first = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                  <xs:element name="Row">
+                    <xs:complexType>
+                      <xs:sequence>
+                        <xs:element name="Kind">
+                          <xs:complexType>
+                            <xs:sequence>
+                              <xs:element name="Id" type="xs:int"/>
+                            </xs:sequence>
+                          </xs:complexType>
+                        </xs:element>
+                      </xs:sequence>
+                    </xs:complexType>
+                  </xs:element>
+                </xs:schema>
+                """;
+            const string second = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                  <xs:simpleType name="Row_Kind">
+                    <xs:restriction base="xs:string">
+                      <xs:enumeration value="a"/>
+                    </xs:restriction>
+                  </xs:simpleType>
+                </xs:schema>
+                """;
+
+            Microsoft.CodeAnalysis.AdditionalText[] files = [new TestAdditionalText("a.xsd", first), new TestAdditionalText("b.xsd", second)];
+            var (_, diagnostics, generated) = GeneratorTestHost.Run("public static class Marker { }", files, null);
+
+            GeneratorTestHost.DescribeSchemaDiagnostics(diagnostics, files).Should().Equal(
+                "Error XMLESS012: The generated C# name 'Row_Kind' is used more than once @ b.xsd(1,17)-(1,21) name");
+            generated.Select(tree => System.IO.Path.GetFileName(tree.FilePath)).Order(System.StringComparer.Ordinal).Should().Equal(
+                "XmlEssentials.Generated.AXmlContext.g.cs",
+                "XmlEssentials.Generated.Row.g.cs",
+                "XmlEssentials.Generated.Row_Kind.g.cs");
+        }
+
+        [TestMethod]
+        public void GlobalDeclarationsWithNoName_AreReported_AndNotGenerated()
+        {
+            // Each declaration and definition at the top of a schema has a name (XML Schema Part 1, 3.2.2, 3.3.2,
+            // 3.4.2, 3.6.2, 3.7.2 and Part 2, 4.1.2).
+            const string schema = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                  <xs:element type="xs:string"/>
+                  <xs:attribute type="xs:string"/>
+                  <xs:complexType>
+                    <xs:sequence>
+                      <xs:element name="Lost" type="xs:string"/>
+                    </xs:sequence>
+                  </xs:complexType>
+                  <xs:simpleType>
+                    <xs:restriction base="xs:string"/>
+                  </xs:simpleType>
+                  <xs:group>
+                    <xs:sequence>
+                      <xs:element name="Gone" type="xs:string"/>
+                    </xs:sequence>
+                  </xs:group>
+                  <xs:attributeGroup>
+                    <xs:attribute name="gone" type="xs:string"/>
+                  </xs:attributeGroup>
+                  <xs:element name="Row" type="xs:string"/>
+                </xs:schema>
+                """;
+
+            var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "row.xsd");
+
+            diagnostics.Should().Equal(
+                "Warning XMLESS018: A global xs:element in 'row.xsd' has no name, so it is not generated. @ row.xsd(1,3)-(1,13) xs:element",
+                "Warning XMLESS018: A global xs:attribute in 'row.xsd' has no name, so it is not generated. @ row.xsd(2,3)-(2,15) xs:attribute",
+                "Warning XMLESS018: A global xs:complexType in 'row.xsd' has no name, so it is not generated. @ row.xsd(3,3)-(3,17) xs:complexType",
+                "Warning XMLESS018: A global xs:simpleType in 'row.xsd' has no name, so it is not generated. @ row.xsd(8,3)-(8,16) xs:simpleType",
+                "Warning XMLESS018: A global xs:group in 'row.xsd' has no name, so it is not generated. @ row.xsd(11,3)-(11,11) xs:group",
+                "Warning XMLESS018: A global xs:attributeGroup in 'row.xsd' has no name, so it is not generated. @ row.xsd(16,3)-(16,20) xs:attributeGroup");
+            declared.Should().BeEmpty();
+        }
+
+        [TestMethod]
+        public void SimpleTypeRestrictionWithASimpleTypeOfItsOwn_HasTheTypeOfThatSimpleType()
+        {
+            // A restriction may give the type it restricts as a simple type of its own instead of a base
+            // (XML Schema Part 2, 4.1.2).
+            const string schema = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                  <xs:simpleType name="Small">
+                    <xs:restriction>
+                      <xs:simpleType>
+                        <xs:restriction base="xs:int"/>
+                      </xs:simpleType>
+                      <xs:maxInclusive value="9"/>
+                    </xs:restriction>
+                  </xs:simpleType>
+                  <xs:element name="Row">
+                    <xs:complexType>
+                      <xs:sequence>
+                        <xs:element name="Count" type="Small"/>
+                      </xs:sequence>
+                    </xs:complexType>
+                  </xs:element>
+                </xs:schema>
+                """;
+
+            var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "row.xsd");
+
+            diagnostics.Should().BeEmpty();
+            declared.Should().Equal(
+                "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
+                "  required int Count",
+                "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
+                "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
+        }
+
+        [TestMethod]
+        public void SimpleTypeRestrictionWithBothABaseAndASimpleType_IsReported_AndMappedAsAString()
+        {
+            // A restriction has a base or a simple type of its own, not both (XML Schema Part 2, 4.1.2).
+            const string schema = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                  <xs:simpleType name="Small">
+                    <xs:restriction base="xs:int">
+                      <xs:simpleType>
+                        <xs:restriction base="xs:int"/>
+                      </xs:simpleType>
+                    </xs:restriction>
+                  </xs:simpleType>
+                  <xs:element name="Row">
+                    <xs:complexType>
+                      <xs:sequence>
+                        <xs:element name="Count" type="Small"/>
+                      </xs:sequence>
+                    </xs:complexType>
+                  </xs:element>
+                </xs:schema>
+                """;
+
+            var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "row.xsd");
+
+            diagnostics.Should().Equal("Warning XMLESS018: The simple type 'Small' has a restriction with both a base and a simple type, so it is mapped as a string. @ row.xsd(2,5)-(2,19) xs:restriction");
+            declared.Should().Equal(
+                "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
+                "  required string Count",
+                "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
+                "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
+        }
+
+        [TestMethod]
+        public void OccurrencesThatAreNotNumbers_OrWhoseMinimumIsAboveTheMaximum_AreReported_AndNotGenerated()
+        {
+            // minOccurs is a nonNegativeInteger, maxOccurs is one or 'unbounded', and the minimum is not above the
+            // maximum (XML Schema Part 1, 3.9.2 and 3.9.6). Each default is 1.
+            const string schema = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                  <xs:element name="Row">
+                    <xs:complexType>
+                      <xs:sequence>
+                        <xs:element name="A" type="xs:string" minOccurs="one"/>
+                        <xs:element name="B" type="xs:string" minOccurs="-1"/>
+                        <xs:element name="C" type="xs:string" minOccurs="3" maxOccurs="2"/>
+                        <xs:element name="D" type="xs:string" minOccurs="2"/>
+                        <xs:element name="E" type="xs:string" maxOccurs="0" minOccurs="1"/>
+                        <xs:element name="F" type="xs:string" minOccurs="5" maxOccurs="unbounded"/>
+                        <xs:sequence minOccurs="1.5">
+                          <xs:element name="G" type="xs:string"/>
+                        </xs:sequence>
+                      </xs:sequence>
+                    </xs:complexType>
+                  </xs:element>
+                </xs:schema>
+                """;
+
+            var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "row.xsd");
+
+            diagnostics.Should().Equal(
+                "Warning XMLESS018: The xs:element 'A' in 'Row' has minOccurs 'one', which is not a number, so it is not generated. @ row.xsd(4,46)-(4,55) minOccurs",
+                "Warning XMLESS018: The xs:element 'B' in 'Row' has minOccurs '-1', which is not a number, so it is not generated. @ row.xsd(5,46)-(5,55) minOccurs",
+                "Warning XMLESS018: The xs:element 'C' in 'Row' has minOccurs '3' greater than maxOccurs '2', so it is not generated. @ row.xsd(6,9)-(6,19) xs:element",
+                "Warning XMLESS018: The xs:element 'D' in 'Row' has minOccurs '2' greater than maxOccurs '1', so it is not generated. @ row.xsd(7,9)-(7,19) xs:element",
+                "Warning XMLESS018: The xs:element 'E' in 'Row' has minOccurs '1' greater than maxOccurs '0', so it is not generated. @ row.xsd(8,9)-(8,19) xs:element",
+                "Warning XMLESS018: The xs:sequence in 'Row' has minOccurs '1.5', which is not a number, so it is not generated. @ row.xsd(10,21)-(10,30) minOccurs");
+            declared.Should().Equal(
+                "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
+                "  required System.Collections.Generic.List<string> F",
+                "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
+                "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
+        }
+
+        [TestMethod]
+        public void ParticleThatMayOccurNoTimesAtMost_IsLeftOut_AndIsNotReported()
+        {
+            // maxOccurs="0" is valid, and the particle can never appear in a document (XML Schema Part 1, 3.9.1).
+            const string schema = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                  <xs:element name="Row">
+                    <xs:complexType>
+                      <xs:sequence>
+                        <xs:element name="Never" type="xs:string" minOccurs="0" maxOccurs="0"/>
+                        <xs:sequence minOccurs="0" maxOccurs="00">
+                          <xs:element name="Nor" type="xs:string"/>
+                        </xs:sequence>
+                        <xs:element name="Kept" type="xs:string"/>
+                      </xs:sequence>
+                    </xs:complexType>
+                  </xs:element>
+                </xs:schema>
+                """;
+
+            var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "row.xsd");
+
+            diagnostics.Should().BeEmpty();
+            declared.Should().Equal(
+                "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
+                "  required string Kept",
+                "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
+                "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
+        }
+
+        [TestMethod]
+        public void OccurrencesInEachLexicalFormOfTheirType_AreReadAsTheirNumber()
+        {
+            // A nonNegativeInteger may have a sign, leading zeros and surrounding whitespace, and has no upper
+            // bound (XML Schema Part 2, 3.3.20 and 4.3.6).
+            const string schema = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                  <xs:element name="Row">
+                    <xs:complexType>
+                      <xs:sequence>
+                        <xs:element name="Plus" type="xs:string" minOccurs="+0"/>
+                        <xs:element name="Minus" type="xs:string" minOccurs="-0"/>
+                        <xs:element name="Spaced" type="xs:string" minOccurs=" 0 "/>
+                        <xs:element name="One" type="xs:string" minOccurs="001" maxOccurs="+1"/>
+                        <xs:element name="Two" type="xs:string" maxOccurs="0002"/>
+                        <xs:element name="Huge" type="xs:string" maxOccurs="99999999999999999999999999999999999999"/>
+                      </xs:sequence>
+                    </xs:complexType>
+                  </xs:element>
+                </xs:schema>
+                """;
+
+            var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "row.xsd");
+
+            diagnostics.Should().BeEmpty();
+            declared.Should().Equal(
+                "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
+                "  string? Plus [" + S + ".XmlElementAttribute(\"Plus\", IsNullable = false)]",
+                "  string? Minus [" + S + ".XmlElementAttribute(\"Minus\", IsNullable = false)]",
+                "  string? Spaced [" + S + ".XmlElementAttribute(\"Spaced\", IsNullable = false)]",
+                "  required string One",
+                "  required System.Collections.Generic.List<string> Two",
+                "  required System.Collections.Generic.List<string> Huge",
+                "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
+                "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
+        }
+
+        [TestMethod]
+        public void TypesThatResolveToNothing_AreReported_AndMappedAsAString()
+        {
+            // xs:integre is no type of XML Schema, and Missing is no type of this schema (XML Schema Part 1, 3.15.3).
+            const string schema = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:t="urn:t" targetNamespace="urn:t">
+                  <xs:element name="Row">
+                    <xs:complexType>
+                      <xs:sequence>
+                        <xs:element name="Count" type="xs:integre"/>
+                        <xs:element name="Other" type="t:Missing"/>
+                      </xs:sequence>
+                      <xs:attribute name="size" type="xs:Int"/>
+                    </xs:complexType>
+                  </xs:element>
+                </xs:schema>
+                """;
+
+            var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "row.xsd");
+
+            diagnostics.Should().Equal(
+                "Warning XMLESS018: The type 'xs:integre' that 'Row' refers to is not a type of XML Schema. It is mapped as a string. @ row.xsd(4,33)-(4,37) type",
+                "Warning XMLESS018: The type 't:Missing' that 'Row' refers to is not in the schema. It is mapped as a string. @ row.xsd(5,33)-(5,37) type",
+                "Warning XMLESS018: The type 'xs:Int' that 'Row' refers to is not a type of XML Schema. It is mapped as a string. @ row.xsd(7,32)-(7,36) type");
+            declared.Should().Equal(
+                "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\", Namespace = \"urn:t\")]",
+                "  string? size [" + S + ".XmlAttributeAttribute(\"size\")]",
+                "  required string Count [" + S + ".XmlElementAttribute(\"Count\", Namespace = \"\")]",
+                "  required string Other [" + S + ".XmlElementAttribute(\"Other\", Namespace = \"\")]",
+                "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
+                "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
+        }
+
+        [TestMethod]
+        public void TypeNameWithAPrefixNothingDeclares_IsReported_AndMappedAsAString()
+        {
+            // A prefix is bound by a namespace declaration in scope, or the name is not namespace-well-formed
+            // (Namespaces in XML 1.0, 5). xsd is not declared here, so xsd:int names neither xs:int nor the
+            // schema's own int.
+            const string schema = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                  <xs:simpleType name="int">
+                    <xs:restriction base="xs:boolean"/>
+                  </xs:simpleType>
+                  <xs:element name="Row">
+                    <xs:complexType>
+                      <xs:sequence>
+                        <xs:element name="Count" type="xsd:int"/>
+                      </xs:sequence>
+                    </xs:complexType>
+                  </xs:element>
+                </xs:schema>
+                """;
+
+            var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "row.xsd");
+
+            diagnostics.Should().Equal("Warning XMLESS018: The type 'xsd:int' that 'Row' refers to has a prefix that no namespace declaration binds. It is mapped as a string. @ row.xsd(7,33)-(7,37) type");
+            declared.Should().Equal(
+                "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
+                "  required string Count",
+                "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
+                "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
+        }
+
+        [TestMethod]
+        public void TypeOfTheSchemaNamedAsABuiltInType_IsNotTakenForTheBuiltInType()
+        {
+            // A type name is a qualified name, and its prefix says which namespace it is in (XML Schema Part 1,
+            // 3.15.3). decimal with no prefix is the type of this schema; xs:decimal is the built-in type.
+            const string schema = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                  <xs:simpleType name="decimal">
+                    <xs:restriction base="xs:string"/>
+                  </xs:simpleType>
+                  <xs:element name="Row">
+                    <xs:complexType>
+                      <xs:sequence>
+                        <xs:element name="Own" type="decimal"/>
+                        <xs:element name="BuiltIn" type="xs:decimal"/>
+                      </xs:sequence>
+                    </xs:complexType>
+                  </xs:element>
+                </xs:schema>
+                """;
+
+            var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "row.xsd");
+
+            diagnostics.Should().BeEmpty();
+            declared.Should().Equal(
+                "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
+                "  required string Own",
+                "  required decimal BuiltIn",
+                "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
+                "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
+        }
+
+        [TestMethod]
+        public void TypeNameWithNoPrefix_IsInTheDefaultNamespace()
+        {
+            // With XML Schema as the default namespace, decimal with no prefix is the built-in type, whatever the
+            // schema defines in no namespace (Namespaces in XML 1.0, 6.2).
+            const string schema = """
+                <schema xmlns="http://www.w3.org/2001/XMLSchema">
+                  <element name="Row">
+                    <complexType>
+                      <sequence>
+                        <element name="Amount" type="decimal"/>
+                        <element name="When" type="date" minOccurs="0"/>
+                      </sequence>
+                    </complexType>
+                  </element>
+                </schema>
+                """;
+
+            var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "row.xsd");
+
+            diagnostics.Should().BeEmpty();
+            declared.Should().Equal(
+                "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
+                "  required decimal Amount",
+                "  System.DateOnly? When [" + S + ".XmlElementAttribute(\"When\", IsNullable = false)]",
+                "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
+                "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
+        }
+
+        [TestMethod]
+        public void RowSchema_DeclaresWhatTheSchemaRequiresAsRequired_AndWhatItDoesNotAsNullable()
+        {
+            var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(RowSchema, "row.xsd");
+
+            diagnostics.Should().BeEmpty();
+            declared.Should().Equal(
+                "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
+                "  required int id [" + S + ".XmlAttributeAttribute(\"id\")]",
+                "  string? tag [" + S + ".XmlAttributeAttribute(\"tag\")]",
+                "  required string Name",
+                "  string? Note [" + S + ".XmlElementAttribute(\"Note\", IsNullable = false)]",
+                "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
+                "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
+        }
+
+        [TestMethod]
+        public void RowSchema_ReadsWhatMayBeLeftOut_AndRejectsWhatMustNot_AsReflectionDoes()
+        {
+            XmlSerializerXsdMappingTests.Execute(RowSchema, "row.xsd", ReadBothWays).Should().Be(
+                "read 1,a,null,null\n" +
+                "read 1,a,n,t\n" +
+                "The required member 'Name' is missing. Path: /Row | LineNumber: 1 | BytePositionInLine: 19.\n" +
+                "The required member 'id' is missing. Path: /Row | LineNumber: 1 | BytePositionInLine: 26.\n" +
+                "The required member 'Name' cannot be nil. Path: /Row/Name | LineNumber: 1 | BytePositionInLine: 89.");
+        }
+
+        #endregion
+
+    }
+
+}

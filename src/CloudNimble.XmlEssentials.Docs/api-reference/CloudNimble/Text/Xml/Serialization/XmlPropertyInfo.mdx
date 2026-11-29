@@ -98,9 +98,11 @@ Type: `bool`
 
 #### Remarks
 
-A member is nillable when its type is a reference type, a [Nullable`1](https://learn.microsoft.com/dotnet/api/system.nullable-1), or a collection, or when
-[XmlElementAttribute.IsNullable](/api-reference/CloudNimble/Text/Xml/Serialization/XmlElementAttribute#isnullable) is [`true`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool). Whether a [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null) value is written
-depends on the ignore condition of the member. When it is written, it is an element marked `xsi:nil="true"`.
+The value [XmlElementAttribute.IsNullable](/api-reference/CloudNimble/Text/Xml/Serialization/XmlElementAttribute#isnullable) is set to, when the member sets it. Otherwise a member is
+nillable when its type is a reference type, a [Nullable`1](https://learn.microsoft.com/dotnet/api/system.nullable-1), or a collection. Whether a
+[`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null) value is written depends on the ignore condition of the member, and a member whose
+[XmlElementAttribute.IsNullable](/api-reference/CloudNimble/Text/Xml/Serialization/XmlElementAttribute#isnullable) is set to [`false`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool) never writes one. When it is
+written, it is an element marked `xsi:nil="true"`.
 
 ### <Icon icon="tag" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> IsRequired
 

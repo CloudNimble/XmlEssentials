@@ -111,6 +111,8 @@ then
 	runs=(
 		'CloudNimble.XmlEssentials.Tests net10.0'
 		'CloudNimble.XmlEssentials.Tests net11.0'
+		'CloudNimble.XmlEssentials.Tests.SourceGeneration net10.0'
+		'CloudNimble.XmlEssentials.Tests.SourceGeneration net11.0'
 		'CloudNimble.XmlEssentials.Tests.Samples net10.0'
 		'CloudNimble.XmlEssentials.Tests.Samples net11.0'
 	)
@@ -145,6 +147,8 @@ then
 	dotnet tool restore
 	dotnet dotcov check "$coverage_dir/CloudNimble.XmlEssentials.Tests-net10.0.cobertura.xml" --min-line 100 --min-branch 100 --exclude-test-code --exclude-generated --no-color
 	dotnet dotcov check "$coverage_dir/CloudNimble.XmlEssentials.Tests-net11.0.cobertura.xml" --min-line 100 --min-branch 100 --exclude-test-code --exclude-generated --no-color
+	dotnet dotcov check "$coverage_dir/CloudNimble.XmlEssentials.Tests.SourceGeneration-net10.0.cobertura.xml" --min-line 100 --min-branch 100 --exclude-test-code --exclude-generated --no-color
+	dotnet dotcov check "$coverage_dir/CloudNimble.XmlEssentials.Tests.SourceGeneration-net11.0.cobertura.xml" --min-line 100 --min-branch 100 --exclude-test-code --exclude-generated --no-color
 	dotnet dotcov check "$coverage_dir/CloudNimble.XmlEssentials.Tests.Samples-net10.0.cobertura.xml" --min-line 97.5 --min-branch 93 --exclude-test-code --exclude-generated --no-color
 	dotnet dotcov check "$coverage_dir/CloudNimble.XmlEssentials.Tests.Samples-net11.0.cobertura.xml" --min-line 97.5 --min-branch 93 --exclude-test-code --exclude-generated --no-color
 else

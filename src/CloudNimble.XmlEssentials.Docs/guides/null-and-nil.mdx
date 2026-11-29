@@ -141,7 +141,42 @@ Keep these rules in mind when you read documents that other systems produce:
 - `xsi:nil` accepts the values `true` and `1`. With `false` or `0`, the element is read normally.
 - An empty element is the empty string. That is a valid `string`, and it is an `XmlException` for a type whose text can't be empty, such as a number.
 - `xsi:nil="true"` on a member that can't be `null`, such as an `int`, is an `XmlException`: `The element is nil but type 'System.Int32' is not nillable.`
-- A member marked `[XmlRequired]` or declared with the `required` keyword can't be nil. See [Required properties](/guides/required-properties).
+- A member marked `[XmlRequired]` or declared with the `required` keyword can't be nil, unless it's marked `[XmlElement(IsNullable = true)]`. See [Required properties](/guides/required-properties).
+
+[View the complete sample on GitHub]
+
+## Say whether an element may be nil
+
+XML Schema says it with `nillable` on an element declaration: `xsi:nil="true"` is valid only on a nillable element. To say the same for a member, set `IsNullable` on its `[XmlElement]`. The value counts only when you write it; a member that doesn't set it follows the rules above.
+
+| Declaration | Element absent | Element with `xsi:nil="true"` | `null` when written |
+| --- | --- | --- | --- |
+| `[XmlElement(IsNullable = true)] public required DateTime? Shipped` | `The required member 'Shipped' is missing.` | `null` | `<Shipped xsi:nil="true"/>` |
+| `[XmlElement(IsNullable = false)] public decimal? Discount` | `null` | `The member 'Discount' cannot be nil.` | Left out, under every ignore condition |
+
+```csharp
+public sealed class Order
+{
+    // Must be present, and may be nil.
+    [XmlElement(IsNullable = true)]
+    public required DateTime? Shipped { get; set; }
+
+    // May be absent, and is never nil.
+    [XmlElement(IsNullable = false)]
+    public decimal? Discount { get; set; }
+}
+```
+
+The type must be able to hold `null`: `IsNullable = true` on an `int` is refused when the type is first used, with an `InvalidOperationException`. The compiler reports what can't count, whether or not a generated context lists the type:
+
+| Diagnostic | Severity | When |
+| --- | --- | --- |
+| `XMLESS019` | Error | `IsNullable = true` on a member whose type can't be `null`. |
+| `XMLESS020` | Warning | `IsNullable` has no effect: the member is never mapped (it is ignored, or isn't public and isn't marked `[XmlInclude]`), or its type can't be `null`. |
+| `XMLESS021` | Warning | `IsNullable` conflicts with how a `null` is written: `false` with `[XmlIgnore(Condition = Never)]`, `false` on a required member, whose `null` is then left out, or `true` on a required member whose `null` its ignore condition leaves out. |
+| `XMLESS022` | Error | The `[XmlElement<T>]` attributes of one member set `IsNullable` to both values. |
+
+`IsNullable` is a property of `[XmlElement]`, so a member that is also an XML attribute, text, a wrapper, mixed content or extension data has two places in the document. The serializer refuses that member before it reads `IsNullable`, and the compiler reports it as `XMLESS023` and says nothing about `IsNullable`.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/15_NullAndNil.cs)
 

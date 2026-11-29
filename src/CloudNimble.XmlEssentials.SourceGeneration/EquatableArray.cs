@@ -9,13 +9,17 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
     /// An array that compares by sequence equality for incremental generator caching.
     /// </summary>
     /// <typeparam name="T">The element type.</typeparam>
+    /// <remarks>
+    /// The default value is the empty array: a spec property of this type that no one set holds no items and is equal
+    /// to an empty array, instead of failing when it is read.
+    /// </remarks>
     internal readonly struct EquatableArray<T> : IEquatable<EquatableArray<T>>, IEnumerable<T>
         where T : IEquatable<T>
     {
 
         #region Fields
 
-        private readonly T[] _values;
+        private readonly T[]? _values;
 
         #endregion
 
@@ -24,13 +28,18 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <summary>
         /// Gets the number of items.
         /// </summary>
-        internal int Length => _values.Length;
+        internal int Length => Values.Length;
 
         /// <summary>
         /// Gets the item at <paramref name="index"/>.
         /// </summary>
         /// <param name="index">The index.</param>
-        internal T this[int index] => _values[index];
+        internal T this[int index] => Values[index];
+
+        /// <summary>
+        /// Gets the items, empty for the default value.
+        /// </summary>
+        private T[] Values => _values ?? [];
 
         #endregion
 
@@ -52,19 +61,16 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <inheritdoc />
         public bool Equals(EquatableArray<T> other)
         {
-            if (ReferenceEquals(_values, other._values))
-            {
-                return true;
-            }
-
-            if (_values.Length != other._values.Length)
+            var values = Values;
+            var others = other.Values;
+            if (values.Length != others.Length)
             {
                 return false;
             }
 
-            for (var i = 0; i < _values.Length; i++)
+            for (var i = 0; i < values.Length; i++)
             {
-                if (!_values[i].Equals(other._values[i]))
+                if (!values[i].Equals(others[i]))
                 {
                     return false;
                 }
@@ -82,14 +88,14 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <inheritdoc />
         public IEnumerator<T> GetEnumerator()
         {
-            return ((IEnumerable<T>)_values).GetEnumerator();
+            return ((IEnumerable<T>)Values).GetEnumerator();
         }
 
         /// <inheritdoc />
         public override int GetHashCode()
         {
             var hash = 17;
-            foreach (var value in _values)
+            foreach (var value in Values)
             {
                 hash = (hash * 31) + value.GetHashCode();
             }
