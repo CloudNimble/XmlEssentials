@@ -2,7 +2,7 @@
 
 Part of the [XmlEssentials spec](README.md).
 
-This file is the design for evaluating **XPath 1.0** expressions over the read-only `XmlDocument`. Its centre is the **navigator**: the layer that presents the document's row store as the XPath data model. It is implemented (PR 15, `src/CloudNimble.XmlEssentials/XPath`). Where building it showed the first draft of this file to be wrong or incomplete, the file was corrected in the same commit; the list is under [changes from the first draft](#changes-from-the-first-draft). The task list is at the end.
+This file is the design for evaluating **XPath 1.0** expressions over the read-only `XmlDocument`. Its centre is the **navigator**: the layer that presents the document's row store as the XPath data model. It is implemented (PR 17, `src/CloudNimble.XmlEssentials/XPath`). Where building it showed the first draft of this file to be wrong or incomplete, the file was corrected in the same commit; the list is under [changes from the first draft](#changes-from-the-first-draft). The task list is at the end.
 
 The engine is a port of the XPath 1.0 engine in [Xemele](https://github.com/sebastienros/xemele) (`src/Xemele/XPath`, MIT). The grammar, the conversions and the 27 core functions come from there. The navigator does not: Xemele's copies the whole document into strings before it evaluates anything, and that is the part this design replaces.
 
@@ -374,7 +374,7 @@ The code follows this repository's rules, not Xemele's: one type to a file, bloc
 - [Security](18-security.md): a row for an expression the caller did not write, and `MaxOperations`.
 - [Key decisions](01-identity-and-decisions.md): one row, "XPath 1.0 over the row store; a node is an id in document order".
 - [Overview](00-overview.md): XPath 1.0 among the goals.
-- [PR plan](22-pr-plan.md): the status of PR 15.
+- [PR plan](22-pr-plan.md): the status of PR 17.
 - A guide page for XPath, a sample for each result kind, XML documentation on every public member, and the Breakdance baseline for the new surface.
 
 ## Messages
@@ -444,4 +444,4 @@ Building the design changed these points. Each is reflected in the sections abov
 
 ---
 
-[Index](README.md) · [Previous: Expanded encoding support](26-expanded-encoding-support.md)
+[Index](README.md) · [Previous: Typed first](28-typed-first.md)

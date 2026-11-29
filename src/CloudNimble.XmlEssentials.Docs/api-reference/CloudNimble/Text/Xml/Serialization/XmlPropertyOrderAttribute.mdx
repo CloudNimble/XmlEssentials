@@ -34,10 +34,10 @@ public sealed class Address
 {
     public string? PostalCode { get; set; }
 
-    [XmlPropertyOrder(1)]
+    [XmlPropertyOrder(-1)]
     public string? City { get; set; }
 
-    [XmlPropertyOrder(0)]
+    [XmlPropertyOrder(-2)]
     public string? Street { get; set; }
 }
 ```
@@ -58,7 +58,7 @@ The code produces the following output:
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/08_CustomizeNames.cs)
 
-Members with an order of zero or more are written first, lowest number first. Members with no order follow in declaration order, base class members before derived class members.
+Members are written from the lowest order to the highest. A member with no order, such as `PostalCode`, is placed as if its order were `0`, so the two negative orders come before it. Members with the same order keep their declaration order, base class members before derived class members.
 
 ## Remarks
 
@@ -69,7 +69,7 @@ This attribute is analogous to `JsonPropertyOrderAttribute` in `System.Text.Json
 
 ## Considerations
 
-- A negative order means "not set". This differs from `[JsonPropertyOrder]`, where a negative number places a property before the unordered ones. To put a member first, give it `0` and give the others higher numbers, or leave the others without an order.
+- A member with no order is placed as if its order were `0`, as with `[JsonPropertyOrder]`. To put a member first, give it a negative order. To put one last, give it a positive order.
 - The order covers the whole type, base classes included. A member of a derived class can be placed between two members of its base class, which `System.Xml.Serialization.XmlSerializer` can't do.
 - XML attributes are always written before element text, and element text before child elements. The order sorts members within each of those groups.
 - Members with the same order keep their declaration order.
