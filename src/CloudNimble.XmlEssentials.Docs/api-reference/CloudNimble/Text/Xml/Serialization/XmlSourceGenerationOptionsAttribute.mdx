@@ -63,12 +63,7 @@ The values are the default options of the generated context. They apply when the
 When the caller passes an [XmlSerializerOptions](/api-reference/CloudNimble/Text/Xml/XmlSerializerOptions) instance to the constructor, as in
 `new AppXmlContext(options)`, that instance is used as it is and takes precedence over this attribute.
 
-The source generator reads [XmlSourceGenerationOptionsAttribute.AttributeNamingPolicy](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSourceGenerationOptionsAttribute#attributenamingpolicy), [XmlSourceGenerationOptionsAttribute.DefaultIgnoreCondition](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSourceGenerationOptionsAttribute#defaultignorecondition),
-[XmlSourceGenerationOptionsAttribute.DefaultNamespace](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSourceGenerationOptionsAttribute#defaultnamespace), [XmlSourceGenerationOptionsAttribute.DefaultPropertyMapping](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSourceGenerationOptionsAttribute#defaultpropertymapping), [XmlSourceGenerationOptionsAttribute.ElementNamingPolicy](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSourceGenerationOptionsAttribute#elementnamingpolicy),
-[XmlSourceGenerationOptionsAttribute.GenerationMode](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSourceGenerationOptionsAttribute#generationmode), [XmlSourceGenerationOptionsAttribute.IncludeFields](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSourceGenerationOptionsAttribute#includefields),
-[XmlSourceGenerationOptionsAttribute.OmitXmlDeclaration](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSourceGenerationOptionsAttribute#omitxmldeclaration), [XmlSourceGenerationOptionsAttribute.PreferredObjectCreationHandling](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSourceGenerationOptionsAttribute#preferredobjectcreationhandling), [XmlSourceGenerationOptionsAttribute.PropertyNamingPolicy](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSourceGenerationOptionsAttribute#propertynamingpolicy),
-[XmlSourceGenerationOptionsAttribute.RespectNullableAnnotations](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSourceGenerationOptionsAttribute#respectnullableannotations), [XmlSourceGenerationOptionsAttribute.UnknownTypeHandling](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSourceGenerationOptionsAttribute#unknowntypehandling), and [XmlSourceGenerationOptionsAttribute.WriteIndented](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSourceGenerationOptionsAttribute#writeindented).
-It does not read the other properties.
+The source generator reads every property of this attribute.
 
 This attribute is analogous to `JsonSourceGenerationOptionsAttribute` in `System.Text.Json`.
 

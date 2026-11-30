@@ -28,6 +28,8 @@ namespace CloudNimble.XmlEssentials.Tests
 
             """;
 
+        private const string Xsi = "xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"";
+
         /// <summary>
         /// Writes a value through the context and through the reflection resolver with options built the same
         /// way, and reads the context's document back through both.
@@ -665,13 +667,13 @@ namespace CloudNimble.XmlEssentials.Tests
         }
 
         [TestMethod]
-        [DataRow("public sealed class Inner { public int A { get; set; } } public sealed class Note { [XmlText] public Inner? Body { get; set; } }", "XMLESS015", "Member 'Note.Body' is mapped as XML text, and its type is not a single value", DisplayName = "text that is an object")]
-        [DataRow("public sealed class Note { [XmlText] public List<string> Body { get; set; } = new(); }", "XMLESS015", "Member 'Note.Body' is mapped as XML text, and its type is not a single value", DisplayName = "text that is a collection")]
-        public void TextMembersThatAreNotASingleValue_AreReportedRatherThanDropped(string types, string id, string expectedMessage)
+        [DataRow("public sealed class Inner { public int A { get; set; } } public sealed class Note { [XmlText] public Inner? Body { get; set; } }", "Error XMLESS015: Member 'Note.Body' is mapped as XML text, and its type is not a single value @ (8,108)-(8,112) Body", DisplayName = "text that is an object")]
+        [DataRow("public sealed class Note { [XmlText] public List<string> Body { get; set; } = new(); }", "Error XMLESS015: Member 'Note.Body' is mapped as XML text, and its type is not a single value @ (8,57)-(8,61) Body", DisplayName = "text that is a collection")]
+        public void TextMembersThatAreNotASingleValue_AreReportedRatherThanDropped(string types, string expected)
         {
             var source = Usings + types + "\n[XmlSerializable<Note>]\ninternal partial class AppXmlContext : XmlSerializerContext\n{\n}\n";
             var (_, diagnostics, _) = GeneratorTestHost.Run(source);
-            diagnostics.Where(d => d.Id == id).Select(d => d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)).Should().Equal(expectedMessage);
+            GeneratorTestHost.DescribeSourceDiagnostics(diagnostics).Should().Equal(expected);
         }
 
         [TestMethod]
@@ -938,6 +940,141 @@ namespace CloudNimble.XmlEssentials.Tests
         }
 
         [TestMethod]
+        public void RequiredAndNil_InEveryShapeOfAnElementAndOfAWrapper_GiveWhatTheReflectionResolverGives()
+        {
+            // Required says the element must be present, and IsNullable = false that it is never nil. Each row reads the
+            // element absent, empty, nil and with a value, then writes the member holding null and holding a value,
+            // through the generated context, whose write path is the fast path, and through reflection.
+            XmlSerializerGeneratorTests.RunGenerated(Usings + """
+                public sealed class OptionalNillable { public string? Value { get; set; } }
+                public sealed class RequiredNillable { public required string? Value { get; set; } }
+                public sealed class OptionalNeverNil { [XmlElement(IsNullable = false)] public string? Value { get; set; } }
+                public sealed class RequiredNeverNil { [XmlElement(IsNullable = false)] public required string Value { get; set; } }
+                public sealed class WrappedOptionalNillable { [XmlArray] public List<string>? Items { get; set; } }
+                public sealed class WrappedRequiredNillable { [XmlArray] public required List<string>? Items { get; set; } }
+                public sealed class WrappedOptionalNeverNil { [XmlArray(IsNullable = false)] public List<string>? Items { get; set; } }
+                public sealed class WrappedRequiredNeverNil { [XmlArray(IsNullable = false)] public required List<string> Items { get; set; } }
+                public sealed class WrappedValues { [XmlArray(IsNullable = false)] public required ImmutableArray<int> Marks { get; set; } }
+                public sealed record Coded(string? Name, [property: XmlElement(IsNullable = false)] string Code, [property: XmlElement(IsNullable = false)] string? Note = null);
+                public sealed class SkippedWhenNull { [XmlElement(IsNullable = false), XmlIgnore(Condition = XmlIgnoreCondition.WhenWritingNull)] public required string Value { get; set; } }
+                public sealed class NeverWritten { [XmlElement(IsNullable = false), XmlIgnore(Condition = XmlIgnoreCondition.WhenWriting)] public required string Value { get; set; } }
+
+                [XmlSourceGenerationOptions(GenerationMode = XmlSourceGenerationMode.Serialization)]
+                [XmlSerializable<RequiredNeverNil>]
+                [XmlSerializable<WrappedRequiredNeverNil>]
+                [XmlSerializable<Coded>]
+                [XmlSerializable<SkippedWhenNull>]
+                internal partial class FastXmlContext : XmlSerializerContext
+                {
+                }
+
+                [XmlSerializable<OptionalNillable>]
+                [XmlSerializable<RequiredNillable>]
+                [XmlSerializable<OptionalNeverNil>]
+                [XmlSerializable<RequiredNeverNil>]
+                [XmlSerializable<WrappedOptionalNillable>]
+                [XmlSerializable<WrappedRequiredNillable>]
+                [XmlSerializable<WrappedOptionalNeverNil>]
+                [XmlSerializable<WrappedRequiredNeverNil>]
+                [XmlSerializable<WrappedValues>]
+                [XmlSerializable<Coded>]
+                [XmlSerializable<SkippedWhenNull>]
+                [XmlSerializable<NeverWritten>]
+                internal partial class AppXmlContext : XmlSerializerContext
+                {
+                }
+
+                public static class Use
+                {
+                    private const string Nil = " xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:nil=\"true\"";
+
+                    private static string Try(Func<string> work)
+                    {
+                        try
+                        {
+                            return work();
+                        }
+                        catch (XmlException ex)
+                        {
+                            return ex.Message;
+                        }
+                    }
+
+                    private static string Both<T>(Func<XmlSerializerOptions, XmlTypeInfo<T>> info, Func<XmlTypeInfo<T>?, XmlSerializerOptions, string> work, bool lenient)
+                    {
+                        XmlSerializerOptions Options() => new() { OmitXmlDeclaration = true, RespectRequiredConstructorParameters = !lenient };
+                        var generatedOptions = Options();
+                        var generated = Try(() => work(info(generatedOptions), generatedOptions));
+                        var reflected = Try(() => work(null, Options()));
+                        return generated == reflected ? generated : generated + " | reflection: " + reflected;
+                    }
+
+                    private static string Row<T>(Func<XmlSerializerOptions, XmlTypeInfo<T>> info, string member, string value, Func<T, string> show, T holdingNull, T holdingValue)
+                    {
+                        var root = typeof(T).Name;
+                        string Read(string body) => Both(info, (i, o) => show(i is null ? XmlSerializer.Deserialize<T>("<" + root + ">" + body + "</" + root + ">", o)! : XmlSerializer.Deserialize("<" + root + ">" + body + "</" + root + ">", i)!), false);
+                        string Write(T item) => Both(info, (i, o) => i is null ? XmlSerializer.Serialize(item, o) : XmlSerializer.Serialize(item, i), false);
+                        return root + ": " + string.Join(" | ", Read(""), Read("<" + member + "/>"), Read("<" + member + Nil + "/>"), Read("<" + member + ">" + value + "</" + member + ">"), Write(holdingNull), Write(holdingValue));
+                    }
+
+                    private static string Text(string? value) => value is null ? "null" : "'" + value + "'";
+
+                    private static string List(List<string>? items) => items is null ? "null" : "[" + string.Join(",", items) + "]";
+
+                    public static string Run()
+                    {
+                        static string Written<T>(Func<XmlSerializerOptions, XmlTypeInfo<T>> info, T item, bool lenient) => Both(info, (i, o) => i is null ? XmlSerializer.Serialize(item, o) : XmlSerializer.Serialize(item, i), lenient);
+                        return string.Join("\n",
+                            Row(o => new AppXmlContext(o).OptionalNillable, "Value", "a", r => Text(r.Value), new OptionalNillable(), new OptionalNillable { Value = "a" }),
+                            Row(o => new AppXmlContext(o).RequiredNillable, "Value", "a", r => Text(r.Value), new RequiredNillable { Value = null }, new RequiredNillable { Value = "a" }),
+                            Row(o => new AppXmlContext(o).OptionalNeverNil, "Value", "a", r => Text(r.Value), new OptionalNeverNil(), new OptionalNeverNil { Value = "a" }),
+                            Row(o => new AppXmlContext(o).RequiredNeverNil, "Value", "a", r => Text(r.Value), new RequiredNeverNil { Value = null! }, new RequiredNeverNil { Value = "a" }),
+                            Row(o => new AppXmlContext(o).WrappedOptionalNillable, "Items", "<string>a</string>", r => List(r.Items), new WrappedOptionalNillable(), new WrappedOptionalNillable { Items = ["a"] }),
+                            Row(o => new AppXmlContext(o).WrappedRequiredNillable, "Items", "<string>a</string>", r => List(r.Items), new WrappedRequiredNillable { Items = null }, new WrappedRequiredNillable { Items = ["a"] }),
+                            Row(o => new AppXmlContext(o).WrappedOptionalNeverNil, "Items", "<string>a</string>", r => List(r.Items), new WrappedOptionalNeverNil(), new WrappedOptionalNeverNil { Items = ["a"] }),
+                            Row(o => new AppXmlContext(o).WrappedRequiredNeverNil, "Items", "<string>a</string>", r => List(r.Items), new WrappedRequiredNeverNil { Items = null! }, new WrappedRequiredNeverNil { Items = ["a"] }),
+                            "WrappedValues: " + Written(o => new AppXmlContext(o).WrappedValues, new WrappedValues { Marks = [1] }, false),
+                            "Coded: " + Written(o => new AppXmlContext(o).Coded, new Coded(null, null!), false),
+                            "Coded, lenient: " + Written(o => new AppXmlContext(o).Coded, new Coded(null, null!), true),
+                            "Coded, note: " + Written(o => new AppXmlContext(o).Coded, new Coded("n", "c"), false),
+                            "SkippedWhenNull: " + Written(o => new AppXmlContext(o).SkippedWhenNull, new SkippedWhenNull { Value = null! }, false),
+                            "NeverWritten: " + Written(o => new AppXmlContext(o).NeverWritten, new NeverWritten { Value = null! }, false),
+                            "Fast: " + Fast(o => new FastXmlContext(o).RequiredNeverNil, new RequiredNeverNil { Value = null! }, false),
+                            "Fast: " + Fast(o => new FastXmlContext(o).WrappedRequiredNeverNil, new WrappedRequiredNeverNil { Items = null! }, false),
+                            "Fast: " + Fast(o => new FastXmlContext(o).Coded, new Coded(null, null!), false),
+                            "Fast, lenient: " + Fast(o => new FastXmlContext(o).Coded, new Coded(null, null!), true),
+                            "Fast: " + Fast(o => new FastXmlContext(o).SkippedWhenNull, new SkippedWhenNull { Value = null! }, false));
+                    }
+
+                    private static string Fast<T>(Func<XmlSerializerOptions, XmlTypeInfo<T>> info, T item, bool lenient)
+                    {
+                        // A context that has only the fast path writes through it or throws, so what it writes is the fast path's.
+                        return Try(() => XmlSerializer.Serialize(item, info(new XmlSerializerOptions { OmitXmlDeclaration = true, RespectRequiredConstructorParameters = !lenient })));
+                    }
+                }
+                """).Should().Be(
+                "OptionalNillable: null | '' | null | 'a' | <OptionalNillable><Value " + Xsi + " xsi:nil=\"true\"/></OptionalNillable> | <OptionalNillable><Value>a</Value></OptionalNillable>\n" +
+                "RequiredNillable: The required member 'Value' is missing. Path: /RequiredNillable | LineNumber: 1 | BytePositionInLine: 38. | '' | null | 'a' | <RequiredNillable><Value " + Xsi + " xsi:nil=\"true\"/></RequiredNillable> | <RequiredNillable><Value>a</Value></RequiredNillable>\n" +
+                "OptionalNeverNil: null | '' | The member 'Value' cannot be nil. Path: /OptionalNeverNil/Value | LineNumber: 1 | BytePositionInLine: 96. | 'a' | <OptionalNeverNil/> | <OptionalNeverNil><Value>a</Value></OptionalNeverNil>\n" +
+                "RequiredNeverNil: The required member 'Value' is missing. Path: /RequiredNeverNil | LineNumber: 1 | BytePositionInLine: 38. | '' | The member 'Value' cannot be nil. Path: /RequiredNeverNil/Value | LineNumber: 1 | BytePositionInLine: 96. | 'a' | The required property or field 'Value' on type 'RequiredNeverNil' doesn't allow getting null values, because its element cannot be nil. Path: /RequiredNeverNil. | <RequiredNeverNil><Value>a</Value></RequiredNeverNil>\n" +
+                "WrappedOptionalNillable: null | [] | null | [a] | <WrappedOptionalNillable><Items " + Xsi + " xsi:nil=\"true\"/></WrappedOptionalNillable> | <WrappedOptionalNillable><Items><string>a</string></Items></WrappedOptionalNillable>\n" +
+                "WrappedRequiredNillable: The required member 'Items' is missing. Path: /WrappedRequiredNillable | LineNumber: 1 | BytePositionInLine: 52. | [] | null | [a] | <WrappedRequiredNillable><Items " + Xsi + " xsi:nil=\"true\"/></WrappedRequiredNillable> | <WrappedRequiredNillable><Items><string>a</string></Items></WrappedRequiredNillable>\n" +
+                "WrappedOptionalNeverNil: null | [] | The member 'Items' cannot be nil. Path: /WrappedOptionalNeverNil/Items | LineNumber: 1 | BytePositionInLine: 103. | [a] | <WrappedOptionalNeverNil/> | <WrappedOptionalNeverNil><Items><string>a</string></Items></WrappedOptionalNeverNil>\n" +
+                "WrappedRequiredNeverNil: The required member 'Items' is missing. Path: /WrappedRequiredNeverNil | LineNumber: 1 | BytePositionInLine: 52. | [] | The member 'Items' cannot be nil. Path: /WrappedRequiredNeverNil/Items | LineNumber: 1 | BytePositionInLine: 103. | [a] | The required property or field 'Items' on type 'WrappedRequiredNeverNil' doesn't allow getting null values, because its element cannot be nil. Path: /WrappedRequiredNeverNil. | <WrappedRequiredNeverNil><Items><string>a</string></Items></WrappedRequiredNeverNil>\n" +
+                "WrappedValues: <WrappedValues><Marks><int>1</int></Marks></WrappedValues>\n" +
+                "Coded: The required property or field 'Code' on type 'Coded' doesn't allow getting null values, because its element cannot be nil. Path: /Coded.\n" +
+                "Coded, lenient: <Coded><Name " + Xsi + " xsi:nil=\"true\"/></Coded>\n" +
+                "Coded, note: <Coded><Name>n</Name><Code>c</Code></Coded>\n" +
+                "SkippedWhenNull: The required property or field 'Value' on type 'SkippedWhenNull' doesn't allow getting null values, because its element cannot be nil. Path: /SkippedWhenNull.\n" +
+                "NeverWritten: <NeverWritten/>\n" +
+                "Fast: The required property or field 'Value' on type 'RequiredNeverNil' doesn't allow getting null values, because its element cannot be nil. Path: /RequiredNeverNil.\n" +
+                "Fast: The required property or field 'Items' on type 'WrappedRequiredNeverNil' doesn't allow getting null values, because its element cannot be nil. Path: /WrappedRequiredNeverNil.\n" +
+                "Fast: The required property or field 'Code' on type 'Coded' doesn't allow getting null values, because its element cannot be nil. Path: /Coded.\n" +
+                "Fast, lenient: <Coded><Name " + Xsi + " xsi:nil=\"true\"/></Coded>\n" +
+                "Fast: The required property or field 'Value' on type 'SkippedWhenNull' doesn't allow getting null values, because its element cannot be nil. Path: /SkippedWhenNull.");
+        }
+
+        [TestMethod]
         public void ConstructorParameter_OfANullableValueTypeWithANullDefault_TakesItsDefault()
         {
             // A parameter the document leaves out takes its default, which for int? = null is null.
@@ -1045,6 +1182,69 @@ namespace CloudNimble.XmlEssentials.Tests
                     }
                 }
                 """ + Compare).Should().Be("<Strictly><Other>o</Other></Strictly>\nsame\n,o\n,o");
+        }
+
+        [TestMethod]
+        public void IgnoreCycles_ObjectThatClosesACycle_IsWrittenAsANullIs_AsTheReflectionResolverWritesIt()
+        {
+            // A context with a reference handler writes through its metadata, and the member decides what the
+            // dropped object becomes before anything is written: nil, left out, or refused.
+            XmlSerializerGeneratorTests.RunGenerated("#nullable enable\n" + Usings + """
+                public sealed class Node
+                {
+                    public Node? Child { get; set; }
+
+                    [XmlElement(IsNullable = false)]
+                    public Node? Never { get; set; }
+
+                    public string? Name { get; set; }
+                }
+
+                public sealed class Strict
+                {
+                    public Strict Child { get; set; } = null!;
+                }
+
+                [XmlSerializable<Node>]
+                [XmlSerializable<Strict>]
+                internal partial class AppXmlContext : XmlSerializerContext
+                {
+                }
+
+                public static class Use
+                {
+                    public static string Run()
+                    {
+                        var node = new Node { Name = "a" };
+                        node.Child = node;
+                        node.Never = node;
+                        var strict = new Strict();
+                        strict.Child = strict;
+                        string Show(Node n) => (n.Child is null ? "null" : "obj") + "," + (n.Never is null ? "null" : "obj") + "," + n.Name;
+                        string Refused(Func<XmlSerializerOptions, string> write)
+                        {
+                            var options = new XmlSerializerOptions { ReferenceHandler = XmlReferenceHandler.IgnoreCycles, RespectNullableAnnotations = true };
+                            try
+                            {
+                                return write(options);
+                            }
+                            catch (XmlException ex)
+                            {
+                                return ex.Message;
+                            }
+                        }
+
+                        return Both.Write(node, o => new AppXmlContext(o).Node, Show, o => o.ReferenceHandler = XmlReferenceHandler.IgnoreCycles)
+                            + "\n" + Both.Write(node, o => new AppXmlContext(o).Node, Show, o => { o.ReferenceHandler = XmlReferenceHandler.IgnoreCycles; o.DefaultIgnoreCondition = XmlIgnoreCondition.WhenWritingNull; })
+                            + "\n" + Refused(o => XmlSerializer.Serialize(strict, new AppXmlContext(o).Strict))
+                            + "\n" + Refused(o => XmlSerializer.Serialize(strict, typeof(Strict), o));
+                    }
+                }
+                """ + Compare).Should().Be(
+                "<Node><Child xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:nil=\"true\"/><Name>a</Name></Node>\nsame\nnull,null,a\nnull,null,a\n" +
+                "<Node><Name>a</Name></Node>\nsame\nnull,null,a\nnull,null,a\n" +
+                "The property or field 'Child' on type 'Strict' doesn't allow getting null values. Consider updating its nullability annotation. Path: /Strict.\n" +
+                "The property or field 'Child' on type 'Strict' doesn't allow getting null values. Consider updating its nullability annotation. Path: /Strict.");
         }
 
         [TestMethod]

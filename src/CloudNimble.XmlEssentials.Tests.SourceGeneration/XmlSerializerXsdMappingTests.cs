@@ -134,19 +134,19 @@ namespace CloudNimble.XmlEssentials.Tests
                 "  double? scale [" + S + ".XmlAttributeAttribute(\"scale\")]",
                 "  string? by [" + S + ".XmlAttributeAttribute(\"by\")]",
                 "  int? rev [" + S + ".XmlAttributeAttribute(\"rev\")]",
-                "  required string Title",
+                "  required string Title [" + S + ".XmlElementAttribute(\"Title\", IsNullable = false)]",
                 "  string? Alias [" + S + ".XmlElementAttribute(\"Alias\", IsNullable = false)]",
-                "  required " + G + "Shape Main",
+                "  required " + G + "Shape Main [" + S + ".XmlElementAttribute(\"Main\", IsNullable = false)]",
                 "  System.Collections.Generic.List<" + G + "Circle> Extra",
                 "  int? Opacity [" + S + ".XmlElementAttribute(\"Opacity\", IsNullable = false)]",
                 "  " + G + "Mode? Mode [" + S + ".XmlElementAttribute(\"Mode\", IsNullable = false)]",
-                "  required System.Collections.Generic.List<string> Tags [" + S + ".XmlArrayAttribute(\"Tags\"), " + S + ".XmlArrayItemAttribute(\"Tag\")]",
-                "  required string? Note [" + S + ".XmlElementAttribute(\"Note\", IsNullable = true)]",
+                "  required System.Collections.Generic.List<string> Tags [" + S + ".XmlArrayAttribute(\"Tags\", IsNullable = false), " + S + ".XmlArrayItemAttribute(\"Tag\")]",
+                "  required string? Note",
                 "  int? Count",
                 "  required decimal Size",
                 "class " + G + "Shape [" + S + ".XmlRootAttribute(\"Shape\", Namespace = \"urn:shapes\"), " + XsiType + ", " + S + ".XmlDerivedTypeAttribute<" + G + "Circle>(\"Circle\"), " + S + ".XmlDerivedTypeAttribute<" + G + "Ring>(\"Ring\")]",
                 "  required int id [" + S + ".XmlAttributeAttribute(\"id\")]",
-                "  required string Name",
+                "  required string Name [" + S + ".XmlElementAttribute(\"Name\", IsNullable = false)]",
                 "class " + G + "Circle : Shape [" + S + ".XmlRootAttribute(\"Circle\", Namespace = \"urn:shapes\"), " + XsiType + ", " + S + ".XmlDerivedTypeAttribute<" + G + "Ring>(\"Ring\")]",
                 "  string? fill [" + S + ".XmlAttributeAttribute(\"fill\")]",
                 "  required int Radius",
@@ -294,18 +294,18 @@ namespace CloudNimble.XmlEssentials.Tests
                 "Warning XMLESS018: The base type 'Elsewhere' of 'Foreign' is not a complex type of the schema, so its members are not generated. @ t.xsd(40,20)-(40,24) base");
             declared.Should().Equal(
                 "class " + G + "Shape [" + S + ".XmlRootAttribute(\"shape\", Namespace = \"urn:t\"), " + S + ".XmlPolymorphicAttribute(DiscriminatorPlacement = CloudNimble.Text.Xml.XmlDiscriminatorPlacement.XsiType), " + S + ".XmlDerivedTypeAttribute<" + G + "Circle>(\"Circle\")]",
-                "  required string Name [" + S + ".XmlElementAttribute(\"Name\", Namespace = \"\")]",
+                "  required string Name [" + S + ".XmlElementAttribute(\"Name\", Namespace = \"\", IsNullable = false)]",
                 "class " + G + "Circle : Shape [" + S + ".XmlRootAttribute(\"circle\", Namespace = \"urn:t\")]",
                 "class " + G + "Page [" + S + ".XmlRootAttribute(\"Page\", Namespace = \"urn:t\")]",
                 "  int version [" + S + ".XmlAttributeAttribute(\"version\")]",
                 "  string? absent [" + S + ".XmlAttributeAttribute(\"absent\", Namespace = \"urn:t\")]",
                 "  string? lang [" + S + ".XmlAttributeAttribute(\"lang\", Namespace = \"http://www.w3.org/XML/1998/namespace\")]",
                 "  required " + G + "Shape shape [" + S + ".XmlElementAttribute<" + G + "Shape>(\"shape\", Namespace = \"urn:t\"), " + S + ".XmlElementAttribute<" + G + "Circle>(\"circle\", Namespace = \"urn:t\")]",
-                "  required string missing [" + S + ".XmlElementAttribute(\"missing\", Namespace = \"urn:t\")]",
+                "  required string missing [" + S + ".XmlElementAttribute(\"missing\", Namespace = \"urn:t\", IsNullable = false)]",
                 "  required object Item [" + S + ".XmlElementAttribute<System.String>(\"Card\", Namespace = \"\"), " + S + ".XmlElementAttribute<System.Int32>(\"Cash\", Namespace = \"\")]",
                 "  required System.Collections.Generic.List<object> Items [" + S + ".XmlElementAttribute<System.String>(\"Key\", Namespace = \"\"), " + S + ".XmlElementAttribute<System.Int32>(\"Value\", Namespace = \"\")]",
                 "class " + G + "Foreign [" + S + ".XmlRootAttribute(\"Foreign\", Namespace = \"urn:t\")]",
-                "  required string Own [" + S + ".XmlElementAttribute(\"Own\", Namespace = \"\")]",
+                "  required string Own [" + S + ".XmlElementAttribute(\"Own\", Namespace = \"\", IsNullable = false)]",
                 "class " + G + "TXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Shape>, " + S + ".XmlSerializableAttribute<" + G + "Circle>, " + S + ".XmlSerializableAttribute<" + G + "Page>, " + S + ".XmlSerializableAttribute<" + G + "Foreign>]",
                 "  " + S + ".XmlTypeInfo<" + G + "Shape> Shape",
                 "  " + S + ".XmlTypeInfo<" + G + "Circle> Circle",
@@ -352,7 +352,7 @@ namespace CloudNimble.XmlEssentials.Tests
                 "enum " + G + "Kind",
                 "  a_b [" + S + ".XmlPropertyNameAttribute(\"a-b\")]",
                 "class " + G + "Item [" + S + ".XmlRootAttribute(\"Item\")]",
-                "  required string id",
+                "  required string id [" + S + ".XmlElementAttribute(\"id\", IsNullable = false)]",
                 "class " + G + "CXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Kind>, " + S + ".XmlSerializableAttribute<" + G + "Item>]",
                 "  " + S + ".XmlTypeInfo<" + G + "Kind> Kind",
                 "  " + S + ".XmlTypeInfo<" + G + "Item> Item");
@@ -447,10 +447,10 @@ namespace CloudNimble.XmlEssentials.Tests
             diagnostics.Should().BeEmpty();
             declared.Should().Equal(
                 "class XmlEssentials.Generated.Line [" + S + ".XmlRootAttribute(\"Line\")]",
-                "  required string Sku",
+                "  required string Sku [" + S + ".XmlElementAttribute(\"Sku\", IsNullable = false)]",
                 "class XmlEssentials.Generated.Order [" + S + ".XmlRootAttribute(\"Order\")]",
                 "  required System.Collections.Generic.List<XmlEssentials.Generated.Line> Line",
-                "  required System.Collections.Generic.List<XmlEssentials.Generated.Line> Lines [" + S + ".XmlArrayAttribute(\"Lines\"), " + S + ".XmlArrayItemAttribute(\"Line\")]",
+                "  required System.Collections.Generic.List<XmlEssentials.Generated.Line> Lines [" + S + ".XmlArrayAttribute(\"Lines\", IsNullable = false), " + S + ".XmlArrayItemAttribute(\"Line\")]",
                 "class XmlEssentials.Generated.RXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<XmlEssentials.Generated.Line>, " + S + ".XmlSerializableAttribute<XmlEssentials.Generated.Order>]",
                 "  " + S + ".XmlTypeInfo<XmlEssentials.Generated.Line> Line",
                 "  " + S + ".XmlTypeInfo<XmlEssentials.Generated.Order> Order");
@@ -596,7 +596,7 @@ namespace CloudNimble.XmlEssentials.Tests
             diagnostics.Should().BeEmpty();
             declared.Should().Equal(
                 "class " + G + "Note [" + S + ".XmlRootAttribute(\"Note\")]",
-                "  required string Text",
+                "  required string Text [" + S + ".XmlElementAttribute(\"Text\", IsNullable = false)]",
                 "class " + G + "NoteXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Note>]",
                 "  " + S + ".XmlTypeInfo<" + G + "Note> Note");
         }
@@ -623,7 +623,7 @@ namespace CloudNimble.XmlEssentials.Tests
             declared.Should().Equal(
                 "class " + G + "Hand [" + S + ".XmlRootAttribute(\"Hand\")]",
                 "  required System.Collections.Generic.List<string> Card",
-                "  required string Owner",
+                "  required string Owner [" + S + ".XmlElementAttribute(\"Owner\", IsNullable = false)]",
                 "class " + G + "HandXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Hand>]",
                 "  " + S + ".XmlTypeInfo<" + G + "Hand> Hand");
         }
@@ -651,10 +651,44 @@ namespace CloudNimble.XmlEssentials.Tests
             declared.Should().Equal(
                 "class " + G + "Order_Urgent [" + S + ".XmlRootAttribute(\"Urgent\")]",
                 "class " + G + "Order [" + S + ".XmlRootAttribute(\"Order\")]",
-                "  required " + G + "Order_Urgent Urgent",
+                "  required " + G + "Order_Urgent Urgent [" + S + ".XmlElementAttribute(\"Urgent\", IsNullable = false)]",
                 "class " + G + "OrderXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Order_Urgent>, " + S + ".XmlSerializableAttribute<" + G + "Order>]",
                 "  " + S + ".XmlTypeInfo<" + G + "Order_Urgent> Order_Urgent",
                 "  " + S + ".XmlTypeInfo<" + G + "Order> Order");
+        }
+
+        [TestMethod]
+        public void ReferencesWithNoLocalName_AreReported()
+        {
+            // A ref is a QName (XML Schema Part 1, 3.3.2, 3.2.2, 3.7.2 and 3.6.2), so ":" and "p:" name nothing.
+            const string schema = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:p="urn:p">
+                  <xs:element name="Pack">
+                    <xs:complexType>
+                      <xs:sequence>
+                        <xs:element name="Id" type="xs:string"/>
+                        <xs:group ref=":"/>
+                        <xs:element ref="p:"/>
+                      </xs:sequence>
+                      <xs:attributeGroup ref="p:"/>
+                      <xs:attribute ref=":"/>
+                    </xs:complexType>
+                  </xs:element>
+                </xs:schema>
+                """;
+
+            var (declared, diagnostics) = Generate(schema, "pack.xsd");
+
+            diagnostics.Should().Equal(
+                "Warning XMLESS018: The xs:group in 'Pack' has ref ':', which has no local name, so it is not generated. @ pack.xsd(5,18)-(5,21) ref",
+                "Warning XMLESS018: The xs:element in 'Pack' has ref 'p:', which has no local name, so it is not generated. @ pack.xsd(6,20)-(6,23) ref",
+                "Warning XMLESS018: The xs:attributeGroup in 'Pack' has ref 'p:', which has no local name, so it is not generated. @ pack.xsd(8,25)-(8,28) ref",
+                "Warning XMLESS018: The xs:attribute in 'Pack' has ref ':', which has no local name, so it is not generated. @ pack.xsd(9,20)-(9,23) ref");
+            declared.Should().Equal(
+                "class " + G + "Pack [" + S + ".XmlRootAttribute(\"Pack\")]",
+                "  required string Id [" + S + ".XmlElementAttribute(\"Id\", IsNullable = false)]",
+                "class " + G + "PackXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Pack>]",
+                "  " + S + ".XmlTypeInfo<" + G + "Pack> Pack");
         }
 
         [TestMethod]
@@ -682,7 +716,7 @@ namespace CloudNimble.XmlEssentials.Tests
                 "Warning XMLESS018: The xs:attributeGroup in 'Pack' has no ref, so it is not generated. @ pack.xsd(7,7)-(7,24) xs:attributeGroup");
             declared.Should().Equal(
                 "class " + G + "Pack [" + S + ".XmlRootAttribute(\"Pack\")]",
-                "  required string Id",
+                "  required string Id [" + S + ".XmlElementAttribute(\"Id\", IsNullable = false)]",
                 "class " + G + "PackXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Pack>]",
                 "  " + S + ".XmlTypeInfo<" + G + "Pack> Pack");
         }
@@ -803,7 +837,7 @@ namespace CloudNimble.XmlEssentials.Tests
             diagnostics.Should().BeEmpty();
             declared.Should().Equal(
                 "class " + G + "Loose [" + S + ".XmlRootAttribute(\"Loose\")]",
-                "  required string Inner",
+                "  required string Inner [" + S + ".XmlElementAttribute(\"Inner\", IsNullable = false)]",
                 "class " + G + "LooseXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Loose>]",
                 "  " + S + ".XmlTypeInfo<" + G + "Loose> Loose");
             Execute(schema, "loose.xsd", """
@@ -882,7 +916,7 @@ namespace CloudNimble.XmlEssentials.Tests
             diagnostics.Should().Equal("Error XMLESS012: The generated C# name 'Pack.Title' is used more than once @ pack.xsd(7,5)-(7,19) xs:complexType");
             declared.Should().Equal(
                 "class " + G + "Pack [" + S + ".XmlRootAttribute(\"Pack\")]",
-                "  required string Title",
+                "  required string Title [" + S + ".XmlElementAttribute(\"Title\", IsNullable = false)]",
                 "class " + G + "PackXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Pack>]",
                 "  " + S + ".XmlTypeInfo<" + G + "Pack> Pack");
         }
@@ -947,10 +981,10 @@ namespace CloudNimble.XmlEssentials.Tests
                 "class " + G + "Order_Tags [" + S + ".XmlRootAttribute(\"Tags\")]",
                 "  " + S + ".XmlExtensionData? Extra [" + S + ".XmlExtensionDataAttribute]",
                 "class " + G + "Order [" + S + ".XmlRootAttribute(\"Order\")]",
-                "  required " + G + "Order_Lines Lines",
-                "  required " + G + "Order_Notes Notes",
-                "  required " + G + "Order_Text Text",
-                "  required " + G + "Order_Tags Tags",
+                "  required " + G + "Order_Lines Lines [" + S + ".XmlElementAttribute(\"Lines\", IsNullable = false)]",
+                "  required " + G + "Order_Notes Notes [" + S + ".XmlElementAttribute(\"Notes\", IsNullable = false)]",
+                "  required " + G + "Order_Text Text [" + S + ".XmlElementAttribute(\"Text\", IsNullable = false)]",
+                "  required " + G + "Order_Tags Tags [" + S + ".XmlElementAttribute(\"Tags\", IsNullable = false)]",
                 "class " + G + "OrderXmlContext : XmlSerializerContext [" + string.Join(", ", new[] { G + "Order_Lines", G + "Order_Notes", G + "Order_Text", G + "Order_Tags", G + "Order", S + ".XmlMixedText" }.Select(name => S + ".XmlSerializableAttribute<" + name + ">")) + "]",
                 "  " + S + ".XmlTypeInfo<" + G + "Order_Lines> Order_Lines",
                 "  " + S + ".XmlTypeInfo<" + G + "Order_Notes> Order_Notes",
@@ -1031,7 +1065,7 @@ namespace CloudNimble.XmlEssentials.Tests
             declared.Should().Equal(
                 "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
                 "  string? kept [" + S + ".XmlAttributeAttribute(\"kept\")]",
-                "  required string Kept",
+                "  required string Kept [" + S + ".XmlElementAttribute(\"Kept\", IsNullable = false)]",
                 "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
                 "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
         }
@@ -1063,7 +1097,7 @@ namespace CloudNimble.XmlEssentials.Tests
                 "Error XMLESS013: The XML name '2nd' is not a valid XML Name @ row.xsd(7,20)-(7,23) ref");
             declared.Should().Equal(
                 "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
-                "  required string Kept",
+                "  required string Kept [" + S + ".XmlElementAttribute(\"Kept\", IsNullable = false)]",
                 "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
                 "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
         }
@@ -1090,7 +1124,7 @@ namespace CloudNimble.XmlEssentials.Tests
             diagnostics.Should().Equal("Info XMLESS011: substitutionGroup is ignored; use [XmlDerivedType] on the generated type. @ person.xsd(5,50)-(5,67) substitutionGroup");
             declared.Should().Equal(
                 "class " + G + "Person [" + S + ".XmlRootAttribute(\"Person\")]",
-                "  required string email",
+                "  required string email [" + S + ".XmlElementAttribute(\"email\", IsNullable = false)]",
                 "class " + G + "PersonXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Person>]",
                 "  " + S + ".XmlTypeInfo<" + G + "Person> Person");
         }
@@ -1133,9 +1167,9 @@ namespace CloudNimble.XmlEssentials.Tests
                 "Warning XMLESS018: The element 'tag' is in the substitution group of 'shape', and its type does not derive from the type 'Shape' of the head, which XML Schema requires. The member that holds them is of type object. @ page.xsd(13,3)-(13,13) xs:element");
             declared.Should().Equal(
                 "class " + G + "Shape [" + S + ".XmlRootAttribute(\"shape\")]",
-                "  required string Name",
+                "  required string Name [" + S + ".XmlElementAttribute(\"Name\", IsNullable = false)]",
                 "class " + G + "Label [" + S + ".XmlRootAttribute(\"label\")]",
-                "  required string Text",
+                "  required string Text [" + S + ".XmlElementAttribute(\"Text\", IsNullable = false)]",
                 "class " + G + "Page [" + S + ".XmlRootAttribute(\"Page\")]",
                 "  required object shape [" + S + ".XmlElementAttribute<" + G + "Shape>(\"shape\"), " + S + ".XmlElementAttribute<" + G + "Label>(\"label\"), " + S + ".XmlElementAttribute<System.String>(\"tag\")]",
                 "class " + G + "PageXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Shape>, " + S + ".XmlSerializableAttribute<" + G + "Label>, " + S + ".XmlSerializableAttribute<" + G + "Page>]",
@@ -1165,8 +1199,8 @@ namespace CloudNimble.XmlEssentials.Tests
             diagnostics.Should().BeEmpty();
             declared.Should().Equal(
                 "class " + G + "Invoice [" + S + ".XmlRootAttribute(\"Invoice\", Namespace = \"urn:inv\")]",
-                "  required string Number [" + S + ".XmlElementAttribute(\"Number\", Namespace = \"urn:inv\")]",
-                "  required string Legacy [" + S + ".XmlElementAttribute(\"Legacy\", Namespace = \"\")]",
+                "  required string Number [" + S + ".XmlElementAttribute(\"Number\", Namespace = \"urn:inv\", IsNullable = false)]",
+                "  required string Legacy [" + S + ".XmlElementAttribute(\"Legacy\", Namespace = \"\", IsNullable = false)]",
                 "class " + G + "InvXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Invoice>]",
                 "  " + S + ".XmlTypeInfo<" + G + "Invoice> Invoice");
             Execute(schema, "inv.xsd", """

@@ -161,6 +161,35 @@ namespace CloudNimble.Text.Xml.Serialization
         }
 
         /// <summary>
+        /// Records, on a bound member that must be present and is never nil, that a null it holds is refused when it is
+        /// written.
+        /// </summary>
+        /// <param name="property">The bound member.</param>
+        /// <param name="member">The member model.</param>
+        /// <param name="parameter">The constructor parameter the member fills, or null when it is set after construction.</param>
+        /// <param name="options">The serializer options, which say whether a constructor parameter with no default is required.</param>
+        /// <remarks>
+        /// A member is required when it is <see langword="required"/> or <see cref="XmlRequiredAttribute"/>, and when it
+        /// fills a constructor parameter that has no default while
+        /// <see cref="XmlSerializerOptions.RespectRequiredConstructorParameters"/> is on, as the reader has it. Its
+        /// element is never nil when <c>IsNullable</c> is <see langword="false"/>. Such a member has no document for a
+        /// null: it may be neither absent nor nil. A collection with no wrapper is not refused, because its elements are
+        /// its items and its null writes nothing whatever <c>IsNullable</c> says.
+        /// </remarks>
+        internal static void ApplyRequiredNeverNil(XmlBoundProperty property, XmlMemberModel member, XmlParameterFacts? parameter, XmlSerializerOptions options)
+        {
+            if (member.NillableIfSet is not false || (member.IsCollection && !member.IsWrapped))
+            {
+                return;
+            }
+
+            if (member.IsRequired || (parameter is { HasDefaultValue: false } && options.RespectRequiredConstructorParameters))
+            {
+                property.RequiredNullWriteError = $"The required property or field '{member.Member.Name}' on type '{member.Member.DeclaringType}' doesn't allow getting null values, because its element cannot be nil.";
+            }
+        }
+
+        /// <summary>
         /// Tells each element member that has no namespace which namespaces the other members of its local name
         /// have, so that it leaves their elements to them.
         /// </summary>
@@ -308,10 +337,12 @@ namespace CloudNimble.Text.Xml.Serialization
             for (var i = 0; i < members.Count; i++)
             {
                 var constructorIndex = Array.IndexOf(map, i);
+                var parameter = constructorIndex >= 0 ? constructor!.Parameters[constructorIndex] : null;
                 bound[i] = members[i].Member.CreateBound(members[i], options, constructorIndex >= 0 ? constructorIndex : nextSlot++, constructorIndex);
+                ApplyRequiredNeverNil(bound[i], members[i], parameter, options);
                 if (options.RespectNullableAnnotations)
                 {
-                    ApplyNullableAnnotations(bound[i], members[i].Member, type, constructorIndex >= 0 ? constructor!.Parameters[constructorIndex] : null);
+                    ApplyNullableAnnotations(bound[i], members[i].Member, type, parameter);
                 }
             }
 
@@ -653,6 +684,13 @@ namespace CloudNimble.Text.Xml.Serialization
 
             facts.CreateBound = static (model, options, index, constructorIndex) =>
             {
+                // A pointer, a function pointer and a ref struct cannot be a type argument, so no bound member can be
+                // closed over one. Such a member is refused as any type with no converter is.
+                if (model.Type.IsPointer || model.Type.IsFunctionPointer || model.Type.IsByRefLike)
+                {
+                    throw new NotSupportedException($"The type '{model.Type}' is not supported.");
+                }
+
                 try
                 {
                     var create = s_createReflectedProperty ??= typeof(XmlObjectBinder).GetMethod(nameof(CreateReflectedProperty), BindingFlags.NonPublic | BindingFlags.Static)!;
@@ -1075,9 +1113,6 @@ namespace CloudNimble.Text.Xml.Serialization
             {
                 HeldBoxFactory = member.Member.CreateHeldBox,
                 NeverNil = member.NillableIfSet is false,
-                NilReadError = member.IsRequired
-                    ? member.NillableIfSet is true ? null : $"The required member '{member.LocalName}' cannot be nil."
-                    : member.NillableIfSet is false ? $"The member '{member.LocalName}' cannot be nil." : null,
                 NoNamespace = member.IsUnqualified,
             };
         }
@@ -1426,15 +1461,28 @@ namespace CloudNimble.Text.Xml.Serialization
         }
 
         /// <summary>
-        /// Returns the value the element attributes of a member set <see cref="XmlElementAttribute.IsNullable"/> to.
+        /// Returns the value the attributes that name a member's element set <c>IsNullable</c> to: its
+        /// <see cref="XmlArrayAttribute"/> on a collection, or its element attributes.
         /// </summary>
         /// <param name="member">The member.</param>
+        /// <param name="wrapper">The member's <see cref="XmlArrayAttribute"/> when the member is a collection it wraps, or <see langword="null"/>.</param>
         /// <param name="element">The member's <see cref="XmlElementAttribute"/>, or <see langword="null"/>.</param>
         /// <param name="typed">The member's <see cref="XmlElementAttribute{T}"/> attributes, or <see langword="null"/>.</param>
         /// <returns>The value, or <see langword="null"/> when none of them sets it.</returns>
-        /// <exception cref="InvalidOperationException">One attribute sets it to <see langword="true"/> and another to <see langword="false"/>.</exception>
-        internal static bool? NillableIfSet(XmlMemberFacts member, XmlElementAttribute? element, List<XmlElementAttribute>? typed)
+        /// <exception cref="InvalidOperationException">One element attribute sets it to <see langword="true"/> and another to <see langword="false"/>.</exception>
+        /// <remarks>
+        /// A member with <see cref="XmlArrayAttribute"/> has no element attribute: the placements of a member are
+        /// classified before anything else in <see cref="TryCreateModel"/>, and a wrapper with an element is refused
+        /// there. So the wrapper's value is the only one there is, and the element attributes can only disagree
+        /// among themselves.
+        /// </remarks>
+        internal static bool? NillableIfSet(XmlMemberFacts member, XmlArrayAttribute? wrapper, XmlElementAttribute? element, List<XmlElementAttribute>? typed)
         {
+            if (wrapper is not null)
+            {
+                return wrapper.IsNullableIfSet;
+            }
+
             var value = element?.IsNullableIfSet;
             foreach (var candidate in typed ?? [])
             {
@@ -1889,10 +1937,12 @@ namespace CloudNimble.Text.Xml.Serialization
             }
 
             var isRequired = IsRequired(member);
-            var nillableIfSet = NillableIfSet(member, element, typed);
+            // [XmlArray] names the element of a collection only, so on any other member it says nothing about nil either.
+            var nillableIfSet = NillableIfSet(member, isCollection ? array : null, element, typed);
             var canHoldNull = !memberType.IsValueType || Nullable.GetUnderlyingType(memberType) is not null || isCollection;
             if (nillableIfSet is true && !canHoldNull)
             {
+                // A collection can always hold null, so only an element attribute reaches here.
                 throw new InvalidOperationException($"The member '{member.Name}' on type '{member.DeclaringType}' sets {nameof(XmlElementAttribute)}.{nameof(XmlElementAttribute.IsNullable)} to true, and its type '{memberType}' cannot be null.");
             }
 

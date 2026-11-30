@@ -2,6 +2,8 @@
 
     <PropertyGroup>
         <TargetFrameworks>$(StandardTestTfms)</TargetFrameworks>
+        <!-- POCOs/PointerMember.cs and POCOs/FunctionPointerMember.cs declare pointers, to test how the serializer refuses them. -->
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     </PropertyGroup>
 
     <ItemGroup>

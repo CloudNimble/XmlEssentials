@@ -73,13 +73,13 @@ namespace CloudNimble.XmlEssentials.Tests
                 "  Open",
                 "  Closed",
                 "class XmlEssentials.Generated.Order_Line [" + S + ".XmlRootAttribute(\"Line\", Namespace = \"urn:order\")]",
-                "  required string Sku",
+                "  required string Sku [" + S + ".XmlElementAttribute(\"Sku\", IsNullable = false)]",
                 "  required int Qty",
                 "class XmlEssentials.Generated.Order [" + S + ".XmlRootAttribute(\"Order\", Namespace = \"urn:order\")]",
                 "  string? currency [" + S + ".XmlAttributeAttribute(\"currency\")]",
-                "  required string Id",
+                "  required string Id [" + S + ".XmlElementAttribute(\"Id\", IsNullable = false)]",
                 "  required XmlEssentials.Generated.Status Status",
-                "  required int? Qty [" + S + ".XmlElementAttribute(\"Qty\", IsNullable = true)]",
+                "  required int? Qty",
                 "  required System.Collections.Generic.List<XmlEssentials.Generated.Order_Line> Line",
                 "  " + S + ".XmlExtensionData? Extra [" + S + ".XmlExtensionDataAttribute]",
                 "class XmlEssentials.Generated.OrderXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<XmlEssentials.Generated.Status>, " + S + ".XmlSerializableAttribute<XmlEssentials.Generated.Order_Line>, " + S + ".XmlSerializableAttribute<XmlEssentials.Generated.Order>]",
@@ -163,9 +163,9 @@ namespace CloudNimble.XmlEssentials.Tests
             diagnostics.Where(d => d.Severity is DiagnosticSeverity.Error).Should().BeEmpty();
             XmlSerializerGeneratorTests.Declared(compilation, generated).Should().Equal(
                 "class XmlEssentials.Generated.Customer [" + S + ".XmlRootAttribute(\"Customer\", Namespace = \"urn:order\")]",
-                "  required XmlEssentials.Generated.Address Home",
+                "  required XmlEssentials.Generated.Address Home [" + S + ".XmlElementAttribute(\"Home\", IsNullable = false)]",
                 "class XmlEssentials.Generated.Address [" + S + ".XmlRootAttribute(\"Address\", Namespace = \"urn:order\")]",
-                "  required string City",
+                "  required string City [" + S + ".XmlElementAttribute(\"City\", IsNullable = false)]",
                 "class XmlEssentials.Generated.OrderXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<XmlEssentials.Generated.Customer>, " + S + ".XmlSerializableAttribute<XmlEssentials.Generated.Address>]",
                 "  " + S + ".XmlTypeInfo<XmlEssentials.Generated.Customer> Customer",
                 "  " + S + ".XmlTypeInfo<XmlEssentials.Generated.Address> Address",
@@ -219,9 +219,9 @@ namespace CloudNimble.XmlEssentials.Tests
             var context = "XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Party>, " + S + ".XmlSerializableAttribute<" + G + "Company>]";
             XmlSerializerGeneratorTests.Declared(compilation, generated).Should().Equal(
                 "class " + G + "Party [" + S + ".XmlRootAttribute(\"Party\"), " + S + ".XmlPolymorphicAttribute(DiscriminatorPlacement = CloudNimble.Text.Xml.XmlDiscriminatorPlacement.XsiType), " + S + ".XmlDerivedTypeAttribute<" + G + "Company>(\"Company\")]",
-                "  required string Name",
+                "  required string Name [" + S + ".XmlElementAttribute(\"Name\", IsNullable = false)]",
                 "class " + G + "Company : Party [" + S + ".XmlRootAttribute(\"Buyer\")]",
-                "  required string Vat",
+                "  required string Vat [" + S + ".XmlElementAttribute(\"Vat\", IsNullable = false)]",
                 "class " + G + "BuyerXmlContext : " + context,
                 "  " + S + ".XmlTypeInfo<" + G + "Party> Party",
                 "  " + S + ".XmlTypeInfo<" + G + "Company> Company",
@@ -264,7 +264,7 @@ namespace CloudNimble.XmlEssentials.Tests
                 "Error XMLESS012: The generated C# name 'Party' is used more than once @ b.xsd(1,18)-(1,22) name");
             XmlSerializerGeneratorTests.Declared(compilation, generated).Should().Equal(
                 "class XmlEssentials.Generated.Party [" + S + ".XmlRootAttribute(\"A\")]",
-                "  required string Name",
+                "  required string Name [" + S + ".XmlElementAttribute(\"Name\", IsNullable = false)]",
                 "class XmlEssentials.Generated.AXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<XmlEssentials.Generated.Party>]",
                 "  " + S + ".XmlTypeInfo<XmlEssentials.Generated.Party> Party");
         }
@@ -304,7 +304,7 @@ namespace CloudNimble.XmlEssentials.Tests
                 "Error XMLESS012: The generated C# name 'Party' is used more than once @ b.xsd(1,18)-(1,22) name");
             XmlSerializerGeneratorTests.Declared(compilation, generated).Should().Equal(
                 "class XmlEssentials.Generated.Party [" + S + ".XmlRootAttribute(\"A\")]",
-                "  required string Name",
+                "  required string Name [" + S + ".XmlElementAttribute(\"Name\", IsNullable = false)]",
                 "class XmlEssentials.Generated.AXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<XmlEssentials.Generated.Party>]",
                 "  " + S + ".XmlTypeInfo<XmlEssentials.Generated.Party> Party");
         }
@@ -551,10 +551,10 @@ namespace CloudNimble.XmlEssentials.Tests
                 "  required System.DateOnly Day",
                 "  required System.TimeOnly Clock",
                 "  required System.TimeSpan Span",
-                "  required byte[] Blob",
-                "  required System.Uri Link",
+                "  required byte[] Blob [" + S + ".XmlElementAttribute(\"Blob\", IsNullable = false)]",
+                "  required System.Uri Link [" + S + ".XmlElementAttribute(\"Link\", IsNullable = false)]",
                 "  required System.Guid Id",
-                "  required string Label",
+                "  required string Label [" + S + ".XmlElementAttribute(\"Label\", IsNullable = false)]",
                 "class XmlEssentials.Generated.TypesXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<XmlEssentials.Generated.Pack>]",
                 "  " + S + ".XmlTypeInfo<XmlEssentials.Generated.Pack> Pack");
         }
@@ -604,8 +604,8 @@ namespace CloudNimble.XmlEssentials.Tests
                 "class XmlEssentials.Generated.Box [" + S + ".XmlRootAttribute(\"Box\")]",
                 "  decimal? opacity [" + S + ".XmlAttributeAttribute(\"opacity\")]",
                 "  required int Fill",
-                "  required string Sizes",
-                "  required string Width",
+                "  required string Sizes [" + S + ".XmlElementAttribute(\"Sizes\", IsNullable = false)]",
+                "  required string Width [" + S + ".XmlElementAttribute(\"Width\", IsNullable = false)]",
                 "class XmlEssentials.Generated.BoxXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<XmlEssentials.Generated.Box>]",
                 "  " + S + ".XmlTypeInfo<XmlEssentials.Generated.Box> Box");
         }
@@ -782,7 +782,7 @@ namespace CloudNimble.XmlEssentials.Tests
             diagnostics.Should().BeEmpty();
             declared.Should().Equal(
                 new[] { "class XmlEssentials.Generated.Row [" + S + ".XmlRootAttribute(\"Row\")]" }
-                    .Concat(types.Select(type => "  required string " + type))
+                    .Concat(types.Select(type => "  required string " + type + " [" + S + ".XmlElementAttribute(\"" + type + "\", IsNullable = false)]"))
                     .Concat(
                     [
                         "class XmlEssentials.Generated.RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<XmlEssentials.Generated.Row>]",
@@ -952,7 +952,7 @@ namespace CloudNimble.XmlEssentials.Tests
                 "Info XMLESS011: Identity constraint xs:key is ignored. @ pack.xsd(11,7)-(11,13) xs:key");
             declared.Should().Equal(
                 "class XmlEssentials.Generated.Pack [" + S + ".XmlRootAttribute(\"Pack\")]",
-                "  required string Id",
+                "  required string Id [" + S + ".XmlElementAttribute(\"Id\", IsNullable = false)]",
                 "class XmlEssentials.Generated.PackXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<XmlEssentials.Generated.Pack>]",
                 "  " + S + ".XmlTypeInfo<XmlEssentials.Generated.Pack> Pack");
         }
@@ -1056,7 +1056,7 @@ namespace CloudNimble.XmlEssentials.Tests
             diagnostics.Where(d => d.Id.StartsWith("XMLESS", System.StringComparison.Ordinal)).Should().BeEmpty();
             XmlSerializerGeneratorTests.Declared(compilation, generated).Should().Equal(
                 "class App.Generated.Root [" + S + ".XmlRootAttribute(\"Root\")]",
-                "  required string Id",
+                "  required string Id [" + S + ".XmlElementAttribute(\"Id\", IsNullable = false)]",
                 "class App.Generated.RootXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<App.Generated.Root>]",
                 "  " + S + ".XmlTypeInfo<App.Generated.Root> Root");
         }
@@ -1115,7 +1115,7 @@ namespace CloudNimble.XmlEssentials.Tests
                 "Info XMLESS011: Schema 'root.xsd' contains xs:notation, which is ignored. @ root.xsd(1,3)-(1,14) xs:notation");
             XmlSerializerGeneratorTests.Declared(compilation, generated).Should().Equal(
                 "class XmlEssentials.Generated.Root [" + S + ".XmlRootAttribute(\"Root\")]",
-                "  required string Id",
+                "  required string Id [" + S + ".XmlElementAttribute(\"Id\", IsNullable = false)]",
                 "class XmlEssentials.Generated.RootXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<XmlEssentials.Generated.Root>]",
                 "  " + S + ".XmlTypeInfo<XmlEssentials.Generated.Root> Root");
         }
@@ -1201,14 +1201,12 @@ namespace CloudNimble.XmlEssentials.Tests
                     ["first.xsd"] = new TestAnalyzerConfigOptions(new Dictionary<string, string> { ["build_metadata.AdditionalFiles.XmlEssentialsNamespace"] = "App.First" }),
                     ["second.xsd"] = new TestAnalyzerConfigOptions(new Dictionary<string, string> { ["build_metadata.AdditionalFiles.XmlEssentialsNamespace"] = "App.Second" }),
                 });
-            var (compilation, diagnostics, generated) = GeneratorTestHost.Run(
-                "public static class Marker { }",
-                [new TestAdditionalText("first.xsd", first), new TestAdditionalText("second.xsd", second)],
-                options);
-            diagnostics.Where(d => d.Id.StartsWith("XMLESS", System.StringComparison.Ordinal)).Select(d => d.Id).Should().BeEmpty();
+            AdditionalText[] files = [new TestAdditionalText("first.xsd", first), new TestAdditionalText("second.xsd", second)];
+            var (compilation, diagnostics, generated) = GeneratorTestHost.Run("public static class Marker { }", files, options);
+            GeneratorTestHost.DescribeSchemaDiagnostics(diagnostics, files).Should().BeEmpty();
             XmlSerializerGeneratorTests.Declared(compilation, generated).Should().Equal(
                 "class App.First.Order [" + S + ".XmlRootAttribute(\"Order\", Namespace = \"urn:first\")]",
-                "  required string Id",
+                "  required string Id [" + S + ".XmlElementAttribute(\"Id\", IsNullable = false)]",
                 "class App.Second.Order [" + S + ".XmlRootAttribute(\"Order\", Namespace = \"urn:second\")]",
                 "  required int Total",
                 "class App.First.FirstXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<App.First.Order>]",
@@ -1218,7 +1216,6 @@ namespace CloudNimble.XmlEssentials.Tests
             compilation.GetDiagnostics().Where(d => d.Severity is DiagnosticSeverity.Error).Should().BeEmpty();
 
             // In one namespace the second class cannot be generated, and that is reported.
-            AdditionalText[] files = [new TestAdditionalText("first.xsd", first), new TestAdditionalText("second.xsd", second)];
             var (_, sameNamespace, _) = GeneratorTestHost.Run("public static class Marker { }", files, null);
             GeneratorTestHost.DescribeSchemaDiagnostics(sameNamespace, files).Should().Equal(
                 "Error XMLESS012: The generated C# name 'Order' is used more than once @ second.xsd(1,14)-(1,18) name");
@@ -1295,6 +1292,23 @@ namespace CloudNimble.XmlEssentials.Tests
                 "class MyApp.Xml.Order.Order_Line",
                 "class MyApp.Xml.Order.Order",
                 "class MyApp.Xml.Order.OrderXmlContext");
+        }
+
+        [TestMethod]
+        [DataRow("order.xsd", DisplayName = "a file named in lowercase")]
+        [DataRow("Order.xsd", DisplayName = "a file named with a capital")]
+        public void ContextName_IsTheFileNameWithACapital_AndXmlContext(string fileName)
+        {
+            var (compilation, diagnostics, generated) = GeneratorTestHost.Run(
+                "public static class Marker { }",
+                [new TestAdditionalText(fileName, OrderSchema)],
+                null);
+            diagnostics.Where(d => d.Severity is DiagnosticSeverity.Error).Should().BeEmpty();
+            XmlSerializerGeneratorTests.Declared(compilation, generated).Where(line => !line.StartsWith(' ')).Select(line => line.Split(' ')[0] + " " + line.Split(' ')[1]).Should().Equal(
+                "enum XmlEssentials.Generated.Status",
+                "class XmlEssentials.Generated.Order_Line",
+                "class XmlEssentials.Generated.Order",
+                "class XmlEssentials.Generated.OrderXmlContext");
         }
 
         [TestMethod]

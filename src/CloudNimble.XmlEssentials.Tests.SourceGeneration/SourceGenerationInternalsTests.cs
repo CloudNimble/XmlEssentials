@@ -21,100 +21,52 @@ namespace CloudNimble.XmlEssentials.Tests
         #region Public Methods
 
         [TestMethod]
-        public void ContextCollector_Build_ListsOnlyTheTypeArgumentOfAnAttributeThatHasOne()
+        public void ContextCollector_GetContextType_OfAPartialClassThatInheritsTheContext_IsThatClass()
         {
-            // The library's XmlSerializableAttribute<T> is sealed, so every attribute matched as one names its type
-            // as its own type argument. A compilation that declares an attribute of that name that is not sealed can
-            // derive one with no type argument of its own; it names no type, and nothing is listed for it.
-            var tree = CSharpSyntaxTree.ParseText("""
-                namespace CloudNimble.Text.Xml.Serialization
-                {
-                    public class XmlSerializableAttribute<T> : System.Attribute { }
-                    public sealed class ListedAttribute : XmlSerializableAttribute<int> { }
-                    public abstract class XmlSerializerContext { }
-                }
-
-                namespace App
-                {
-                    public sealed class Item { public int Id { get; set; } }
-
-                    [CloudNimble.Text.Xml.Serialization.Listed]
-                    [CloudNimble.Text.Xml.Serialization.XmlSerializable<Item>]
-                    public partial class AppXmlContext : CloudNimble.Text.Xml.Serialization.XmlSerializerContext { }
-                }
-                """, new CSharpParseOptions(LanguageVersion.Preview));
-            var compilation = CSharpCompilation.Create("OwnAttribute", [tree], GeneratorTestHost.PlatformOnlyReferences(), new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            var (known, symbol, node) = ContextDeclarations();
+            var context = node("AppXmlContext");
             var diagnostics = new List<Diagnostic>();
 
-            var spec = ContextCollector.Build(compilation.GetTypeByMetadataName("App.AppXmlContext")!, KnownSymbols.Get(compilation), diagnostics);
-
+            ContextCollector.GetContextType(symbol(context), context, known, diagnostics, default)!.ToDisplayString().Should().Be("AppXmlContext");
             diagnostics.Should().BeEmpty();
-            spec.Types.Select(type => type.ClrTypeName + " " + type.PropertyName).Should().Equal("global::App.Item Item");
         }
 
         [TestMethod]
-        public void ContextCollector_GetContextType_ReportsWhatIsNotAPartialClassThatInheritsTheContext()
+        public void ContextCollector_GetContextType_ReportsXMLESS001AtAClassThatIsNotPartial_AndAtARecord()
         {
-            // The attribute provider passes only a class or a record, whose symbol is a named type. Anything else
-            // is refused here as well, so the method holds without the provider.
-            var tree = CSharpSyntaxTree.ParseText("""
-                using CloudNimble.Text.Xml.Serialization;
-
-                public sealed class Person
-                {
-                }
-
-                internal partial class AppXmlContext : XmlSerializerContext
-                {
-                    public static void Method()
-                    {
-                    }
-                }
-
-                internal class Whole : XmlSerializerContext
-                {
-                    public Whole() : base(null) { }
-                    public override XmlTypeInfo? GetTypeInfo(System.Type type) => null;
-                }
-
-                internal partial record Note;
-                """, new CSharpParseOptions(LanguageVersion.Preview));
-            var compilation = CSharpCompilation.Create("Contexts", [tree], GeneratorTestHost.MetadataReferences(), new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-            var model = compilation.GetSemanticModel(tree);
-            var root = tree.GetRoot();
-            Microsoft.CodeAnalysis.SyntaxNode Declaration(string name) => root.DescendantNodes().OfType<TypeDeclarationSyntax>().First(node => node.Identifier.ValueText == name);
-            ISymbol Symbol(Microsoft.CodeAnalysis.SyntaxNode node) => model.GetDeclaredSymbol(node)!;
-            var method = root.DescendantNodes().OfType<MethodDeclarationSyntax>().First();
+            var (known, symbol, node) = ContextDeclarations();
             var diagnostics = new List<Diagnostic>();
-            var known = KnownSymbols.Get(compilation);
 
-            ContextCollector.GetContextType(Symbol(method), method, known, diagnostics, default).Should().BeNull("a method is no type");
-            diagnostics.Should().BeEmpty();
-            ContextCollector.GetContextType(Symbol(Declaration("AppXmlContext")), Declaration("AppXmlContext"), known, diagnostics, default)!.Name.Should().Be("AppXmlContext");
-            diagnostics.Should().BeEmpty();
-            ContextCollector.GetContextType(Symbol(Declaration("Whole")), Declaration("Whole"), known, diagnostics, default).Should().BeNull();
-            ContextCollector.GetContextType(Symbol(Declaration("Note")), Declaration("Note"), known, diagnostics, default).Should().BeNull();
-            diagnostics.Select(diagnostic => diagnostic.Id + ": " + diagnostic.GetMessage()).Should().Equal(
-                "XMLESS001: 'Whole' must be a partial class that inherits XmlSerializerContext",
-                "XMLESS001: 'Note' must be a partial class that inherits XmlSerializerContext");
-            FluentActions.Invoking(() => ContextCollector.GetContextType(Symbol(Declaration("AppXmlContext")), Declaration("AppXmlContext"), known, diagnostics, new System.Threading.CancellationToken(true)))
-                .Should().ThrowExactly<System.OperationCanceledException>();
-            FluentActions.Invoking(() => SerializerGenerator.TransformContext(Symbol(Declaration("AppXmlContext")), Declaration("AppXmlContext"), known, new System.Threading.CancellationToken(true)))
+            ContextCollector.GetContextType(symbol(node("Whole")), node("Whole"), known, diagnostics, default).Should().BeNull();
+            ContextCollector.GetContextType(symbol(node("Note")), node("Note"), known, diagnostics, default).Should().BeNull();
+            diagnostics.Select(diagnostic => GeneratorTestHost.Describe(diagnostic)).Should().Equal(
+                "Error XMLESS001: 'Whole' must be a partial class that inherits XmlSerializerContext @ (10,15)-(10,20) Whole",
+                "Error XMLESS001: 'Note' must be a partial class that inherits XmlSerializerContext @ (16,24)-(16,28) Note");
+        }
+
+        [TestMethod]
+        public void ContextCollector_GetContextType_ThrowsWhenTheRunIsCancelled()
+        {
+            var (known, symbol, node) = ContextDeclarations();
+            var context = node("AppXmlContext");
+
+            FluentActions.Invoking(() => ContextCollector.GetContextType(symbol(context), context, known, [], new System.Threading.CancellationToken(true)))
                 .Should().ThrowExactly<System.OperationCanceledException>();
         }
 
         [TestMethod]
-        public void ContextEmitter_NamingPolicy_MapsEachKnownValue()
+        public void ContextEmitter_Escape_EscapesQuotesAndBackslashes()
         {
-            ContextEmitter.NamingPolicy(KnownNamingPolicy.Unspecified).Should().BeNull();
-            ContextEmitter.NamingPolicy(KnownNamingPolicy.CamelCase).Should().Be("XmlNamingPolicy.CamelCase");
-            ContextEmitter.NamingPolicy(KnownNamingPolicy.SnakeCaseLower).Should().Be("XmlNamingPolicy.SnakeCaseLower");
-            ContextEmitter.NamingPolicy(KnownNamingPolicy.SnakeCaseUpper).Should().Be("XmlNamingPolicy.SnakeCaseUpper");
-            ContextEmitter.NamingPolicy(KnownNamingPolicy.KebabCaseLower).Should().Be("XmlNamingPolicy.KebabCaseLower");
-            ContextEmitter.NamingPolicy(KnownNamingPolicy.KebabCaseUpper).Should().Be("XmlNamingPolicy.KebabCaseUpper");
-            ContextEmitter.NamingPolicy(KnownNamingPolicy.PascalCase).Should().Be("XmlNamingPolicy.PascalCase");
-            ContextEmitter.NamingPolicy((KnownNamingPolicy)7).Should().BeNull();
             ContextEmitter.Escape("a\"b\\c").Should().Be("a\\\"b\\\\c");
+        }
+
+        [TestMethod]
+        public void ContextEmitter_NamingPolicy_MapsEachKnownValue_AndNoneForAnyOther()
+        {
+            // The policy is read from the attribute as a number, so a value XmlKnownNamingPolicy does not name can be given.
+            new[] { KnownNamingPolicy.Unspecified, KnownNamingPolicy.CamelCase, KnownNamingPolicy.SnakeCaseLower, KnownNamingPolicy.SnakeCaseUpper, KnownNamingPolicy.KebabCaseLower, KnownNamingPolicy.KebabCaseUpper, KnownNamingPolicy.PascalCase, (KnownNamingPolicy)7 }
+                .Select(ContextEmitter.NamingPolicy)
+                .Should().Equal(null, "XmlNamingPolicy.CamelCase", "XmlNamingPolicy.SnakeCaseLower", "XmlNamingPolicy.SnakeCaseUpper", "XmlNamingPolicy.KebabCaseLower", "XmlNamingPolicy.KebabCaseUpper", "XmlNamingPolicy.PascalCase", null);
         }
 
         [TestMethod]
@@ -152,6 +104,43 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             new ContextSpec("global::App.Ctx", "Ctx", "App", "public", GenerationMode.Default, new OptionsSpec(), EmptyTypes()).HintName.Should().Be("App.Ctx.g.cs");
             new ContextSpec("global::Ctx", "Ctx", "", "internal", GenerationMode.Default, new OptionsSpec(), EmptyTypes()).HintName.Should().Be("Ctx.g.cs");
+        }
+
+        [TestMethod]
+        public void ConverterEmitter_CanLeafTag_IsTrueOnlyForAnAsciiNameInNoNamespace()
+        {
+            new[] { ("name", ""), ("name", "urn:x"), ("a:b", "") }.Select(tag => ConverterEmitter.CanLeafTag(tag.Item1, tag.Item2))
+                .Should().Equal(true, false, false);
+        }
+
+        [TestMethod]
+        public void ConverterEmitter_Escape_EscapesQuotesAndBackslashes()
+        {
+            ConverterEmitter.Escape("a\"b\\c").Should().Be("a\\\"b\\\\c");
+        }
+
+        [TestMethod]
+        public void ConverterEmitter_IsLeafScalar_IsTrueForEveryKindButNone()
+        {
+            System.Enum.GetValues<ScalarKind>().Where(ConverterEmitter.IsLeafScalar)
+                .Should().Equal(System.Enum.GetValues<ScalarKind>().Where(kind => kind is not ScalarKind.None));
+        }
+
+        [TestMethod]
+        public void ConverterEmitter_Utf8Tag_WritesTheStartOrTheEndTagAsAUtf8Literal()
+        {
+            (ConverterEmitter.Utf8Tag("n", false), ConverterEmitter.Utf8Tag("n", true)).Should().Be(("\"<n>\"u8", "\"</n>\"u8"));
+        }
+
+        [TestMethod]
+        public void ConverterEmitter_WriteScalar_OfANullableValueType_WritesItsValue()
+        {
+            // The nullable form of a value type is written from its value; the member was tested for null before.
+            new[] { TypeRef.FromName("int", true), TypeRef.FromName("global::System.DateOnly", true) }
+                .Select(type => (type.Kind, type.ClrTypeName, ConverterEmitter.WriteScalar("v", type)))
+                .Should().Equal(
+                    (ScalarKind.Int32, "int?", "writer.WriteNumberValue(v.Value)"),
+                    (ScalarKind.DateOnly, "global::System.DateOnly?", "writer.WriteStringValue(v.Value)"));
         }
 
         [TestMethod]
@@ -196,22 +185,9 @@ namespace CloudNimble.XmlEssentials.Tests
                 ("global::System.Uri", ScalarKind.None, "XmlMetadataServices.Write<global::System.Uri>(writer, v, __GetInfo<global::System.Uri>(options))"),
             ];
 
-            scalars.Select(scalar => (scalar.Name, ScalarKinds.OfName(scalar.Name), ConverterEmitter.WriteScalar("v", TypeRef.FromName(scalar.Name, false))))
+            // The kind is the one TypeRef.FromName gives the name, which WriteScalar chooses the call by.
+            scalars.Select(scalar => (scalar.Name, TypeRef.FromName(scalar.Name, false).Kind, ConverterEmitter.WriteScalar("v", TypeRef.FromName(scalar.Name, false))))
                 .Should().Equal(scalars);
-            scalars.Where(scalar => ConverterEmitter.IsLeafScalar(scalar.Kind)).Select(scalar => scalar.Name).Should().Equal(scalars.Take(scalars.Length - 2).Select(scalar => scalar.Name));
-
-            // The nullable form of a value type is written from its value; the member was tested for null before.
-            new[] { TypeRef.FromName("int", true), TypeRef.FromName("global::System.DateOnly", true) }
-                .Select(type => (type.Kind, type.ClrTypeName, ConverterEmitter.WriteScalar("v", type)))
-                .Should().Equal(
-                    (ScalarKind.Int32, "int?", "writer.WriteNumberValue(v.Value)"),
-                    (ScalarKind.DateOnly, "global::System.DateOnly?", "writer.WriteStringValue(v.Value)"));
-            ConverterEmitter.CanLeafTag("name", "").Should().BeTrue();
-            ConverterEmitter.CanLeafTag("name", "urn:x").Should().BeFalse();
-            ConverterEmitter.CanLeafTag("a:b", "").Should().BeFalse();
-            ConverterEmitter.Utf8Tag("n", false).Should().Be("\"<n>\"u8");
-            ConverterEmitter.Utf8Tag("n", true).Should().Be("\"</n>\"u8");
-            ConverterEmitter.Escape("a\"b\\c").Should().Be("a\\\"b\\\\c");
         }
 
         [TestMethod]
@@ -249,7 +225,14 @@ namespace CloudNimble.XmlEssentials.Tests
             }
 
             copy.Should().Equal(1, 2);
-            ((System.Collections.IEnumerable)left).GetEnumerator().MoveNext().Should().BeTrue();
+            // Through the interface that is not generic, as a caller that sees it only as IEnumerable enumerates it.
+            var boxed = new List<object?>();
+            foreach (var value in (System.Collections.IEnumerable)left)
+            {
+                boxed.Add(value);
+            }
+
+            boxed.Should().Equal(1, 2);
 
             var sameBuffer = new[] { 4, 5 };
             new EquatableArray<int>(sameBuffer).Equals(new EquatableArray<int>(sameBuffer)).Should().BeTrue();
@@ -320,28 +303,12 @@ namespace CloudNimble.XmlEssentials.Tests
                 ("IsMixed", value with { IsMixed = true }),
                 ("ConstructorParameter", value with { ConstructorParameter = "name" }),
                 ("NeverNil", value with { NeverNil = true }),
+                ("NeverNilOwner", value with { NeverNilOwner = "global::App.Order" }),
                 ("NullGetOwner", value with { NullGetOwner = "global::App.Order" }),
+                ("ParameterIsRequired", value with { ParameterIsRequired = true }),
                 ("Xsd, none", value with { Xsd = null }),
                 ("Xsd, another detail", value with { Xsd = new XsdMemberDetails { Initializer = "new()" } }))
                 .Should().BeEmpty();
-        }
-
-        [TestMethod]
-        public void MetadataBuilder_BuildFromMembers_WritesExtensionDataAsOneValue_WhateverItsType()
-        {
-            // The schema parser never makes extension data a collection; a member that is both is still extension data.
-            var extra = new MemberSpec("Extra", TypeRef.FromName("global::System.Collections.Generic.List<int>", false), "Extra", "", false, false, false, true, false, "", TypeRef.FromName("int", false), true, false, true, MemberIgnoreCondition.FromOptions, null, true, false);
-            var metadata = MetadataBuilder.BuildFromMembers("global::T", [extra], isAbstract: true);
-            metadata.Body.Should().Equal(
-                "var objectInfo = new XmlObjectInfoValues<global::T>",
-                "{",
-                "    PropertyMetadataInitializer = static _ => new XmlPropertyInfoValues[]",
-                "    {",
-                "        __Property(\"Extra\", static (global::T obj) => obj.Extra, static (obj, value) => obj.Extra = value, new XmlExtensionDataAttribute()),",
-                "    },",
-                "};",
-                "return XmlMetadataServices.CreateObjectInfo(options, objectInfo);");
-            (metadata.HandlerSlot, metadata.Accessors.Length, metadata.UsesPropertyHelper).Should().Be((2, 0, true));
         }
 
         [TestMethod]
@@ -370,22 +337,17 @@ namespace CloudNimble.XmlEssentials.Tests
         }
 
         [TestMethod]
-        public void Naming_IsXmlName_AndIsAsciiNcName()
+        public void Naming_IsAsciiNcName_IsTrueOnlyForANameOfAsciiLettersWithNoColon()
         {
-            Naming.IsXmlName("Name").Should().BeTrue();
-            Naming.IsXmlName("").Should().BeFalse();
-            Naming.IsXmlName("1bad").Should().BeFalse();
-            Naming.IsXmlName("na me").Should().BeFalse();
-            Naming.IsAsciiNcName("Name").Should().BeTrue();
-            Naming.IsAsciiNcName("").Should().BeFalse();
-            Naming.IsAsciiNcName(":name").Should().BeFalse();
-            Naming.IsAsciiNcName("na:me").Should().BeFalse();
-            Naming.IsAsciiNcName("näm").Should().BeFalse();
-            Naming.IsAsciiNcName("na me").Should().BeFalse();
-            Naming.NeedsSeparator('\0', 'A', 'b').Should().BeFalse();
-            Naming.NeedsSeparator('a', 'B', 'c').Should().BeTrue();
-            Naming.NeedsSeparator('A', 'B', 'c').Should().BeTrue();
-            Naming.NeedsSeparator('A', 'B', 'C').Should().BeFalse();
+            new[] { "Name", "", ":name", "na:me", "näm", "na me" }.Select(Naming.IsAsciiNcName)
+                .Should().Equal(true, false, false, false, false, false);
+        }
+
+        [TestMethod]
+        public void Naming_IsXmlName_IsTrueOnlyForAnXmlName()
+        {
+            new[] { "Name", "", "1bad", "na me" }.Select(Naming.IsXmlName)
+                .Should().Equal(true, false, false, false);
         }
 
         [TestMethod]
@@ -498,10 +460,20 @@ namespace CloudNimble.XmlEssentials.Tests
         }
 
         [TestMethod]
-        public void SerializerGenerator_TransformInvocation_RedirectsOnlyACallToSerializeOrDeserializeOnXmlSerializer()
+        public void SerializerGenerator_TransformContext_ThrowsWhenTheRunIsCancelled()
         {
-            // The syntax predicate passes only an invocation of a member access named Serialize or Deserialize.
-            // Each other shape is refused here as well, so the method holds without the predicate.
+            var (known, symbol, node) = ContextDeclarations();
+            var context = node("AppXmlContext");
+
+            FluentActions.Invoking(() => SerializerGenerator.TransformContext(symbol(context), context, known, new System.Threading.CancellationToken(true)))
+                .Should().ThrowExactly<System.OperationCanceledException>();
+        }
+
+        [TestMethod]
+        public void SerializerGenerator_TransformInvocation_RedirectsOnlyACallThatBindsToXmlSerializer()
+        {
+            // Each call is one the syntax predicate passes: an invocation of a member access named Serialize or
+            // Deserialize. Only the one that binds to XmlSerializer is redirected.
             var tree = CSharpSyntaxTree.ParseText("""
                 using CloudNimble.Text.Xml;
 
@@ -516,15 +488,11 @@ namespace CloudNimble.XmlEssentials.Tests
 
                 public static class Use
                 {
-                    private static string Serialize(Person person) => "";
-
-                    public static void Run(Person person, System.IO.Stream stream)
+                    public static void Run(Person person)
                     {
-                        Serialize(person);
                         XmlSerializer.Serialize(person);
-                        XmlSerializer.Missing(person);
+                        Nowhere.Serialize(person);
                         Other.Serialize(person);
-                        XmlSerializer.DeserializeAsync<Person>(stream);
                     }
                 }
                 """, new CSharpParseOptions(LanguageVersion.Preview));
@@ -532,14 +500,11 @@ namespace CloudNimble.XmlEssentials.Tests
             var model = compilation.GetSemanticModel(tree);
             var calls = tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>().ToArray();
 
-            SerializerGenerator.TransformInvocation(tree.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>().First(), model, default).Should().BeNull();
-            SerializerGenerator.TransformInvocation(calls[0], model, default).Should().BeNull("a call that names the method alone is no member access");
-            var redirected = SerializerGenerator.TransformInvocation(calls[1], model, default)!.Value;
+            var redirected = SerializerGenerator.TransformInvocation(calls[0], model, default)!.Value;
             (redirected.IsDeserialize, redirected.InputModifier, redirected.InputTypeName, redirected.ReturnTypeName).Should().Be((false, "", "global::Person", "string"));
-            SerializerGenerator.TransformInvocation(calls[2], model, default).Should().BeNull("a call that binds to no method");
-            SerializerGenerator.TransformInvocation(calls[3], model, default).Should().BeNull("a method of another type");
-            SerializerGenerator.TransformInvocation(calls[4], model, default).Should().BeNull("a method of XmlSerializer that is neither Serialize nor Deserialize");
-            FluentActions.Invoking(() => SerializerGenerator.TransformInvocation(calls[1], model, new System.Threading.CancellationToken(true)))
+            SerializerGenerator.TransformInvocation(calls[1], model, default).Should().BeNull("a call that binds to no method, as while it is being written");
+            SerializerGenerator.TransformInvocation(calls[2], model, default).Should().BeNull("a method of another type");
+            FluentActions.Invoking(() => SerializerGenerator.TransformInvocation(calls[0], model, new System.Threading.CancellationToken(true)))
                 .Should().ThrowExactly<System.OperationCanceledException>();
         }
 
@@ -552,17 +517,6 @@ namespace CloudNimble.XmlEssentials.Tests
 
             (root.Name.LocalName, root.Name.NamespaceName).Should().Be(("root", "urn:d"));
             new[] { root.Attr("x"), root.Attr("y"), root.Attr("xmlns"), root.Attr("missing") }.Should().Equal(null, "3", null, null);
-        }
-
-        [TestMethod]
-        public void SourceGenerationXElementExtensions_DirectText_ReadsTheTextAndCDataOfTheElementItself()
-        {
-            // The text of an element inside is its own, not that of the element that holds it.
-            var root = XsdParser.ReadDocument("<root>one <![CDATA[<two>]]><inner>nested</inner> three</root>");
-
-            root.DirectText().Should().Be("one <two> three");
-            root.Elements().Single().DirectText().Should().Be("nested");
-            XsdParser.ReadDocument("<root><inner>nested</inner></root>").DirectText().Should().Be("");
         }
 
         [TestMethod]
@@ -633,121 +587,146 @@ namespace CloudNimble.XmlEssentials.Tests
         }
 
         [TestMethod]
+        public void SymbolHelpers_GetAttributes_ListsEveryAttributeOfTheType_AndNoOther()
+        {
+            var compilation = Compile("using CloudNimble.Text.Xml.Serialization; [XmlRoot(ElementName = \"item\")] public class Named {}");
+            var named = compilation.GetTypeByMetadataName("Named")!;
+
+            SymbolHelpers.GetAttributes(named, KnownSymbols.Get(compilation).RootAttribute).Select(attribute => attribute.ToString())
+                .Should().Equal("CloudNimble.Text.Xml.Serialization.XmlRootAttribute(ElementName = \"item\")");
+            SymbolHelpers.GetAttributes(named, compilation.GetTypeByMetadataName("System.ObsoleteAttribute")).Should().BeEmpty();
+        }
+
+        [TestMethod]
+        public void SymbolHelpers_GetConstructorString_ReadsAnArgumentGiven_AndNullForOneThatIsNot()
+        {
+            // XmlElement takes its name and its namespace in that order; an attribute given only a name has no second.
+            var compilation = Compile("using CloudNimble.Text.Xml.Serialization; public class Holder { [XmlElement(\"item\")] public int Value { get; set; } }");
+            var element = compilation.GetTypeByMetadataName("Holder")!.GetMembers("Value")[0].GetAttributes()[0];
+
+            (SymbolHelpers.GetConstructorString(element, 0), SymbolHelpers.GetConstructorString(element, 1)).Should().Be(("item", (string?)null));
+        }
+
+        [TestMethod]
+        public void SymbolHelpers_GetString_ReadsANamedArgumentGiven_AndNullForOneThatIsNot()
+        {
+            var compilation = Compile("using CloudNimble.Text.Xml.Serialization; [XmlRoot(ElementName = \"item\")] public class Named {}");
+            var root = compilation.GetTypeByMetadataName("Named")!.GetAttributes()[0];
+
+            (SymbolHelpers.GetString(root, "ElementName"), SymbolHelpers.GetString(root, "Namespace")).Should().Be(("item", (string?)null));
+        }
+
+        [TestMethod]
+        public void SymbolHelpers_Inherits_IsTrueForABaseType_AndFalseForAnother()
+        {
+            var compilation = Compile("public class Parent {} public class Child : Parent {}");
+            var child = compilation.GetTypeByMetadataName("Child")!;
+
+            (SymbolHelpers.Inherits(child, compilation.GetTypeByMetadataName("Parent")), SymbolHelpers.Inherits(child, compilation.GetSpecialType(SpecialType.System_String)))
+                .Should().Be((true, false));
+        }
+
+        [TestMethod]
         public void SymbolHelpers_IsScalar_RecognizesBuiltInTypes()
         {
-            var compilation = CSharpCompilation.Create(
-                "Scalars",
-                [CSharpSyntaxTree.ParseText("public enum Kind { A } public class Holder { public Kind Value; public int? Optional; public System.Uri? Link; public byte[] Data; }")],
-                GeneratorTestHost.MetadataReferences(),
-                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-            SymbolHelpers.IsScalar(compilation.GetSpecialType(SpecialType.System_Int32)).Should().BeTrue();
-            SymbolHelpers.IsScalar(compilation.GetSpecialType(SpecialType.System_String)).Should().BeTrue();
-            SymbolHelpers.IsScalar(compilation.GetSpecialType(SpecialType.System_Char)).Should().BeTrue();
-            SymbolHelpers.IsScalar(compilation.GetTypeByMetadataName("System.Guid")!).Should().BeTrue();
-            SymbolHelpers.IsScalar(compilation.GetTypeByMetadataName("System.Uri")!).Should().BeTrue();
-            SymbolHelpers.IsScalar(compilation.GetTypeByMetadataName("System.Version")!).Should().BeTrue();
-            SymbolHelpers.IsScalar(compilation.GetTypeByMetadataName("System.TimeSpan")!).Should().BeTrue();
-            SymbolHelpers.IsScalar(compilation.GetTypeByMetadataName("System.Half")!).Should().BeTrue();
-            SymbolHelpers.IsScalar(compilation.GetTypeByMetadataName("Kind")!).Should().BeTrue();
-            SymbolHelpers.IsScalar(compilation.GetTypeByMetadataName("Holder")!).Should().BeFalse();
-            var optional = (IFieldSymbol)compilation.GetTypeByMetadataName("Holder")!.GetMembers("Optional")[0];
-            SymbolHelpers.UnwrapNullable(optional.Type).SpecialType.Should().Be(SpecialType.System_Int32);
-            SymbolHelpers.IsScalar(optional.Type).Should().BeTrue();
-            var parentCompilation = CSharpCompilation.Create(
-                "Parents",
-                [CSharpSyntaxTree.ParseText("public class Parent {} public class Child : Parent {}")],
-                GeneratorTestHost.MetadataReferences(),
-                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-            SymbolHelpers.Inherits(parentCompilation.GetTypeByMetadataName("Child")!, parentCompilation.GetTypeByMetadataName("Parent")).Should().BeTrue();
-            SymbolHelpers.Inherits(parentCompilation.GetTypeByMetadataName("Child")!, parentCompilation.GetSpecialType(SpecialType.System_String)).Should().BeFalse();
+            var compilation = Compile("public enum Kind { A } public class Holder { public int? Optional; }");
+            var optional = ((IFieldSymbol)compilation.GetTypeByMetadataName("Holder")!.GetMembers("Optional")[0]).Type;
+
+            new ITypeSymbol[]
+            {
+                compilation.GetSpecialType(SpecialType.System_Int32),
+                compilation.GetSpecialType(SpecialType.System_String),
+                compilation.GetSpecialType(SpecialType.System_Char),
+                compilation.GetTypeByMetadataName("System.Guid")!,
+                compilation.GetTypeByMetadataName("System.Uri")!,
+                compilation.GetTypeByMetadataName("System.Version")!,
+                compilation.GetTypeByMetadataName("System.TimeSpan")!,
+                compilation.GetTypeByMetadataName("System.Half")!,
+                compilation.GetTypeByMetadataName("Kind")!,
+                optional,
+                compilation.GetTypeByMetadataName("Holder")!,
+            }.Select(type => (type.ToDisplayString(), SymbolHelpers.IsScalar(type))).Should().Equal(
+                ("int", true), ("string", true), ("char", true), ("System.Guid", true), ("System.Uri", true), ("System.Version", true),
+                ("System.TimeSpan", true), ("System.Half", true), ("Kind", true), ("int?", true), ("Holder", false));
+        }
+
+        [TestMethod]
+        public void SymbolHelpers_UnwrapNullable_GivesTheValueTypeOfANullableOne_AndAnyOtherTypeAsItIs()
+        {
+            var compilation = Compile("public class Holder { public int? Optional; public string Name = \"\"; }");
             var holder = compilation.GetTypeByMetadataName("Holder")!;
-            SymbolHelpers.GetAttributes(holder, compilation.GetTypeByMetadataName("System.ObsoleteAttribute")).Should().BeEmpty();
-            var rooted = CSharpCompilation.Create(
-                "Rooted",
-                [CSharpSyntaxTree.ParseText("using CloudNimble.Text.Xml.Serialization; [XmlRoot(ElementName = \"item\")] public class Named {} [XmlRoot(\"ctor\")] public class Ctor {}")],
-                GeneratorTestHost.MetadataReferences(),
-                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-            var named = rooted.GetTypeByMetadataName("Named")!;
-            SymbolHelpers.GetAttributes(named, KnownSymbols.Get(rooted).RootAttribute).Should().HaveCount(1);
-            SymbolHelpers.GetString(named.GetAttributes()[0], "ElementName").Should().Be("item");
-            SymbolHelpers.GetString(named.GetAttributes()[0], "Missing").Should().BeNull();
-            SymbolHelpers.GetConstructorString(rooted.GetTypeByMetadataName("Ctor")!.GetAttributes()[0], 0).Should().Be("ctor");
-            SymbolHelpers.GetConstructorString(rooted.GetTypeByMetadataName("Ctor")!.GetAttributes()[0], 3).Should().BeNull();
+
+            new[] { "Optional", "Name" }.Select(name => SymbolHelpers.UnwrapNullable(((IFieldSymbol)holder.GetMembers(name)[0]).Type).ToDisplayString())
+                .Should().Equal("int", "string");
         }
 
         [TestMethod]
-        public void TypeGraphWalker_ConstructClosedDerived_LeavesOutADerivedTypeTheClosedTypeCannotGiveItsArguments()
+        public void TypeGraphWalker_ConstructClosedDerived_GivesAGenericDerivedTypeTheArgumentsOfTheClosedType_AndLeavesOutOneThatIsNoDerivedTypeOfIt()
         {
-            // The compiler lists no such derived type for a closed type, so the check stands behind it.
-            var compilation = CSharpCompilation.Create(
-                "Boxes",
-                [CSharpSyntaxTree.ParseText("public class Box<T> { } public sealed class Full<T> : Box<T> { } public sealed class Pair<A, B> : Box<A> { } public sealed class Other<T> { }")],
-                GeneratorTestHost.MetadataReferences(),
-                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-            var intType = compilation.GetSpecialType(SpecialType.System_Int32);
-            var boxOfInt = compilation.GetTypeByMetadataName("Box`1")!.Construct(intType);
-            var full = compilation.GetTypeByMetadataName("Full`1")!;
-            var pair = compilation.GetTypeByMetadataName("Pair`2")!;
-            var other = compilation.GetTypeByMetadataName("Other`1")!;
+            // Each derived type is one the compiler lists for the closed type. Half takes one argument where a duo has
+            // two, and Rest derives from a duo of other arguments, so neither is a derived type of a duo of strings.
+            var (compilation, _, _) = GeneratorTestHost.RunOnNet11("""
+                public closed class Duo<X, Y> { }
+                public sealed class Same<A, B> : Duo<A, B> { }
+                public sealed class Half<A> : Duo<A, int> { }
+                public sealed class Rest : Duo<int, string> { }
+                """);
+            var stringType = compilation.GetSpecialType(SpecialType.System_String);
+            var duo = compilation.GetTypeByMetadataName("Duo`2")!.Construct(stringType, stringType);
 
-            TypeGraphWalker.ConstructClosedDerived(boxOfInt, full, out var fullIsGeneric)!.ToDisplayString().Should().Be("Full<int>");
-            fullIsGeneric.Should().BeTrue();
-            TypeGraphWalker.ConstructClosedDerived(boxOfInt, full.ConstructUnboundGenericType(), out var unboundIsGeneric)!.ToDisplayString().Should().Be("Full<int>");
-            unboundIsGeneric.Should().BeTrue();
-            TypeGraphWalker.ConstructClosedDerived(boxOfInt, pair, out var pairIsGeneric).Should().BeNull("two type parameters cannot be given one argument");
-            pairIsGeneric.Should().BeTrue();
-            TypeGraphWalker.ConstructClosedDerived(boxOfInt, other, out _).Should().BeNull("a type that does not derive from the closed type");
+            TypeGraphWalker.ClosedDerivedTypes(duo)!.Select(listed => (listed.ToDisplayString(), TypeGraphWalker.ConstructClosedDerived(duo, listed, out var isGeneric)?.ToDisplayString(), isGeneric))
+                .Should().Equal(("Same<A, B>", "Same<string, string>", true), ("Half<A>", (string?)null, true), ("Rest", (string?)null, false));
         }
 
         [TestMethod]
-        public void TypeGraphWalker_IsOpen_DetectsTypeParametersAndUnboundGenerics()
+        public void TypeGraphWalker_IsOpen_IsTrueForATypeParameter_AnUnboundGeneric_AndATypeBuiltFromOne()
         {
-            var compilation = CSharpCompilation.Create(
-                "Open",
-                [CSharpSyntaxTree.ParseText("public class Box<T> { public T[] Items; }")],
-                GeneratorTestHost.MetadataReferences(),
-                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            var compilation = Compile("public class Box<T> { }");
             var box = compilation.GetTypeByMetadataName("Box`1")!;
-            TypeGraphWalker.IsOpen(box).Should().BeTrue();
-            TypeGraphWalker.IsOpen(box.TypeParameters[0]).Should().BeTrue();
-            TypeGraphWalker.IsOpen(compilation.CreateArrayTypeSymbol(box.TypeParameters[0])).Should().BeTrue();
-            TypeGraphWalker.IsOpen(compilation.GetSpecialType(SpecialType.System_Int32)).Should().BeFalse();
             var list = compilation.GetTypeByMetadataName("System.Collections.Generic.List`1")!;
-            TypeGraphWalker.IsOpen(list).Should().BeTrue();
-            TypeGraphWalker.IsOpen(list.ConstructUnboundGenericType()).Should().BeTrue();
-            TypeGraphWalker.IsOpen(list.Construct(compilation.GetSpecialType(SpecialType.System_Int32))).Should().BeFalse();
+            var intType = compilation.GetSpecialType(SpecialType.System_Int32);
 
-            var unsafeTree = CSharpSyntaxTree.ParseText(
-                "unsafe class Holder { public int* P; public delegate*<void> F; public nint N; public nuint U; public int I; }",
-                new CSharpParseOptions(LanguageVersion.Preview));
-            var unsafeCompilation = CSharpCompilation.Create(
+            new ITypeSymbol[]
+            {
+                box,
+                box.TypeParameters[0],
+                compilation.CreateArrayTypeSymbol(box.TypeParameters[0]),
+                list.ConstructUnboundGenericType(),
+                list.Construct(box.TypeParameters[0]),
+                intType,
+                compilation.CreateArrayTypeSymbol(intType),
+                list.Construct(intType),
+            }.Select(type => (type.ToDisplayString(), TypeGraphWalker.IsOpen(type))).Should().Equal(
+                ("Box<T>", true), ("T", true), ("T[]", true), ("System.Collections.Generic.List<>", true), ("System.Collections.Generic.List<T>", true),
+                ("int", false), ("int[]", false), ("System.Collections.Generic.List<int>", false));
+        }
+
+        [TestMethod]
+        public void TypeGraphWalker_IsOpen_OfAPointer_IsFalse()
+        {
+            // The language lets an array of pointers be a type argument, so [XmlSerializable<int*[]>] reaches IsOpen with
+            // a pointer as the element of the array.
+            var compilation = CSharpCompilation.Create(
                 "Pointers",
-                [unsafeTree],
+                [CSharpSyntaxTree.ParseText("unsafe class Holder { public int* P; }")],
                 GeneratorTestHost.MetadataReferences(),
                 new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true));
-            var pointer = ((IFieldSymbol)unsafeCompilation.GetTypeByMetadataName("Holder")!.GetMembers("P")[0]).Type;
-            TypeGraphWalker.IsOpen(pointer).Should().BeFalse();
-            new[] { "P", "F", "N", "U", "I" }.Select(name => TypeGraphWalker.IsUnsupported(((IFieldSymbol)unsafeCompilation.GetTypeByMetadataName("Holder")!.GetMembers(name)[0]).Type))
-                .Should().Equal(true, true, true, true, false);
+
+            TypeGraphWalker.IsOpen(((IFieldSymbol)compilation.GetTypeByMetadataName("Holder")!.GetMembers("P")[0]).Type).Should().BeFalse();
         }
 
         [TestMethod]
-        public void TypeGraphWalker_Walk_WithNoHome_BuildsNoMetadataAndLeavesTheFastPathOn()
+        public void TypeGraphWalker_IsUnsupported_IsTrueForAPointer_AFunctionPointer_AndANativeInteger()
         {
-            // A context always walks with its assembly. With none, there is nothing whose internals generated code
-            // could reach, so no metadata is built and no member is kept from the fast path for its accessibility.
             var compilation = CSharpCompilation.Create(
-                "Walk",
-                [CSharpSyntaxTree.ParseText("public sealed class Item { public int Id { get; set; } }")],
+                "Pointers",
+                [CSharpSyntaxTree.ParseText("unsafe class Holder { public int* P; public delegate*<void> F; public nint N; public nuint U; public int I; }", new CSharpParseOptions(LanguageVersion.Preview))],
                 GeneratorTestHost.MetadataReferences(),
-                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-            var diagnostics = new List<Diagnostic>();
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true));
+            var holder = compilation.GetTypeByMetadataName("Holder")!;
 
-            var specs = TypeGraphWalker.Walk([(compilation.GetTypeByMetadataName("Item")!, "Item")], new OptionsSpec(), emitSerialization: true, diagnostics, KnownSymbols.Get(compilation));
-
-            diagnostics.Should().BeEmpty();
-            var id = new MemberSpec("Id", TypeRef.FromName("int", false), "Id", "", false, false, false, false, false, "", TypeRef.None, false, false, true, MemberIgnoreCondition.FromOptions, null, false, false);
-            specs.Should().Equal(new TypeSpec("global::Item", "Item", TypeSpecKind.Object, false, true, true, new EquatableArray<MemberSpec>([id])) { FactoryArguments = new EquatableArray<string>([]), FastPath = true });
+            new[] { "P", "F", "N", "U", "I" }.Select(name => TypeGraphWalker.IsUnsupported(((IFieldSymbol)holder.GetMembers(name)[0]).Type))
+                .Should().Equal(true, true, true, true, false);
         }
 
         [TestMethod]
@@ -972,131 +951,12 @@ namespace CloudNimble.XmlEssentials.Tests
         }
 
         [TestMethod]
-        public void XsdParser_BindAttributeGroup_OfAReferenceWithNoRef_FindsNoGroup()
+        public void XsdParser_InvalidConstruct_OfAGlobalElementWithNoName_SaysItIsNotGenerated()
         {
-            // A reference with no ref is reported and removed as the file is read. Given one, nothing is bound.
-            var diagnostics = new List<Diagnostic>();
-            var bind = new XsdBindContext("App", "row.xsd", "", [], [], [], [], diagnostics);
-            var members = new List<MemberSpec>();
-            var text = "<xs:attributeGroup xmlns:xs=\"" + XsdParser.Xs + "\"/>";
-
-            XsdParser.BindAttributeGroup(ReadSchema(text), "Row", bind, members, []);
-
-            // With no ref to point at, the diagnostic points at the reference.
-            members.Should().BeEmpty();
-            GeneratorTestHost.DescribeSchemaDiagnostics(diagnostics, [new TestAdditionalText("row.xsd", text)]).Should().Equal(
-                "Warning XMLESS018: The attribute group '' that 'Row' refers to is not in the schema, so its attributes are not generated. @ row.xsd(0,1)-(0,18) xs:attributeGroup");
-        }
-
-        [TestMethod]
-        public void XsdParser_BindCompositor_TakesNoElementOfAnotherNamespaceForAParticle()
-        {
-            // Elements of other namespaces are reported and removed as the file is read, so a compositor holds none.
-            // Given one, it is not a particle: it neither makes a choice of one element a choice nor a repeating
-            // sequence of one element a group of several.
-            var diagnostics = new List<Diagnostic>();
-            var bind = new XsdBindContext("App", "row.xsd", "", [], [], [], [], diagnostics);
-            var choice = new List<MemberSpec>();
-            var sequence = new List<MemberSpec>();
-
-            XsdParser.BindCompositor(XsdParser.ReadDocument("<xs:choice xmlns:xs=\"" + XsdParser.Xs + "\" xmlns:o=\"urn:other\"><o:note/><xs:element name=\"Only\" type=\"xs:string\"/></xs:choice>"), "Row", bind, choice, false, false, []);
-            XsdParser.BindCompositor(XsdParser.ReadDocument("<xs:sequence xmlns:xs=\"" + XsdParser.Xs + "\" xmlns:o=\"urn:other\" maxOccurs=\"unbounded\"><o:note/><xs:element name=\"Line\" type=\"xs:string\"/></xs:sequence>"), "Row", bind, sequence, false, false, []);
-
-            diagnostics.Should().BeEmpty();
-            choice.Select(member => member.ClrName + " " + member.ClrTypeName + " " + member.IsRequired).Should().Equal("Only string True");
-            sequence.Select(member => member.ClrName + " " + member.ClrTypeName + " " + member.IsRequired).Should().Equal("Line global::System.Collections.Generic.List<string> True");
-        }
-
-        [TestMethod]
-        public void XsdParser_BindGroup_OfAReferenceWithNoRef_FindsNoGroup_AndInAGroupBindsOnlyItsCompositor()
-        {
-            // A reference with no ref, and an element of another namespace, are reported and removed as the file is
-            // read. Given a reference with no ref, nothing is bound; given a group that holds a foreign element
-            // besides its compositor, only the compositor is bound.
-            var diagnostics = new List<Diagnostic>();
-            var bind = new XsdBindContext("App", "row.xsd", "", [], [], [], [], diagnostics);
-            bind.Groups["Ids"] = XsdParser.ReadDocument("<xs:group xmlns:xs=\"" + XsdParser.Xs + "\" xmlns:o=\"urn:other\" name=\"Ids\"><o:note/><xs:sequence><xs:element name=\"Id\" type=\"xs:int\"/></xs:sequence></xs:group>");
-            var missing = new List<MemberSpec>();
-            var found = new List<MemberSpec>();
-
-            var text = "<xs:group xmlns:xs=\"" + XsdParser.Xs + "\"/>";
-            XsdParser.BindGroup(ReadSchema(text), "Row", bind, missing, false, false, []);
-            XsdParser.BindGroup(XsdParser.ReadDocument("<xs:group xmlns:xs=\"" + XsdParser.Xs + "\" ref=\"Ids\"/>"), "Row", bind, found, false, false, []);
-
-            // With no ref to point at, the diagnostic points at the reference.
-            missing.Should().BeEmpty();
-            found.Select(member => member.ClrName + " " + member.ClrTypeName).Should().Equal("Id int");
-            GeneratorTestHost.DescribeSchemaDiagnostics(diagnostics, [new TestAdditionalText("row.xsd", text)]).Should().Equal(
-                "Warning XMLESS018: The group '' that 'Row' refers to is not in the schema, so its elements are not generated. @ row.xsd(0,1)-(0,9) xs:group");
-        }
-
-        [TestMethod]
-        public void XsdParser_BindPreconditions_RefuseAParticleOrAttributeWithNoNameAndAnOccurrenceThatIsNoNumber()
-        {
-            // What has no name, and an occurrence that is not a number, are reported and removed as each file is
-            // read, so nothing that binds them meets one.
-            var diagnostics = new List<Diagnostic>();
-            var bind = new XsdBindContext("App", "row.xsd", "", [], [], [], [], diagnostics);
-            var members = new List<MemberSpec>();
-
-            XsdParser.TryResolveElement(new XElement(XName.Get("element", XsdParser.Xs)), "Row", bind, out var name, out _, out var isReference).Should().BeFalse();
-            (name, isReference).Should().Be(("", false));
-            XsdParser.BindAttribute(new XElement(XName.Get("attribute", XsdParser.Xs)), bind, members);
-            members.Should().BeEmpty();
-            diagnostics.Should().BeEmpty();
-
-            XsdParser.Repeats(new XElement(XName.Get("element", XsdParser.Xs), new XAttribute("maxOccurs", "many"))).Should().BeFalse();
-        }
-
-        [TestMethod]
-        public void XsdParser_Build_PutsAFileThatNamesNoNamespaceInTheDefaultNamespace()
-        {
-            // The pipeline always gives a file a namespace (its metadata, the root namespace, or the default).
-            // Build still has the default of its own for an input that names none.
-            const string schema = "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"><xs:element name=\"Root\"><xs:complexType><xs:sequence><xs:element name=\"Id\" type=\"xs:string\"/></xs:sequence></xs:complexType></xs:element></xs:schema>";
-            var diagnostics = new List<Diagnostic>();
-
-            var (pocos, contexts) = XsdParser.Build([new XsdFileInput("root.xsd", schema, " ", "")], diagnostics);
-
-            diagnostics.Should().BeEmpty();
-            pocos.ConvertAll(poco => poco.Hint).Should().Equal("XmlEssentials.Generated.Root.g.cs");
-            contexts.ConvertAll(context => context.ClrTypeName + "|" + context.Namespace).Should().Equal("global::XmlEssentials.Generated.RootXmlContext|XmlEssentials.Generated");
-        }
-
-        [TestMethod]
-        public void XsdParser_InvalidConstruct_UnderAnElementOfAnotherNamespace_JudgesTheConstructAsLocal()
-        {
-            // Only the children of xs:schema and xs:redefine are global, and the parser only looks inside elements of
-            // the XML Schema namespace. A schema element of another namespace holds no global declarations.
             var element = new XElement(XName.Get("element", XsdParser.Xs));
 
-            XsdParser.InvalidConstruct(element, new XElement(XName.Get("schema", "urn:other")), "Row", "row.xsd")
-                .Should().Be(((XObject)element, "The xs:element in 'Row' has no name and no ref, so it is not generated."));
             XsdParser.InvalidConstruct(element, new XElement(XName.Get("schema", XsdParser.Xs)), "Row", "row.xsd")
                 .Should().Be(((XObject)element, "A global xs:element in 'row.xsd' has no name, so it is not generated."));
-        }
-
-        [TestMethod]
-        public void XsdParser_MapSimpleType_OfARestrictionThatHoldsAForeignElement_MapsItsOwnSimpleType()
-        {
-            // Elements of other namespaces are reported and removed as the file is read. Given one before the simple
-            // type of a restriction, the simple type is still the one that is mapped.
-            var diagnostics = new List<Diagnostic>();
-            var bind = new XsdBindContext("App", "row.xsd", "", [], [], [], [], diagnostics);
-            var simpleType = XsdParser.ReadDocument("<xs:simpleType xmlns:xs=\"" + XsdParser.Xs + "\" xmlns:o=\"urn:other\"><xs:restriction><o:note/><xs:simpleType><xs:restriction base=\"xs:int\"/></xs:simpleType></xs:restriction></xs:simpleType>");
-
-            XsdParser.MapSimpleType(simpleType, bind, []).Should().Be("int");
-            diagnostics.Should().BeEmpty();
-        }
-
-        [TestMethod]
-        public void XsdParser_MemberAttributes_OfAWrappedListWithNoSchemaDetails_PutsTheItemsInNoNamespaceOfTheirOwn()
-        {
-            // Every wrapped list the parser makes has the details of its schema, which say the namespace of its items.
-            // A member without them is still written as a wrapper and its items.
-            var member = new MemberSpec("Tags", TypeRef.FromName("global::System.Collections.Generic.List<string>", false), "Tags", "", false, false, false, true, true, "Tag", TypeRef.FromName("string", false), false, true, true, MemberIgnoreCondition.FromOptions, null, false, false);
-
-            XsdParser.MemberAttributes(member).Select(attribute => attribute.ToAttribute()).Should().Equal("XmlArray(\"Tags\")", "XmlArrayItem(\"Tag\")");
         }
 
         [TestMethod]
@@ -1117,29 +977,6 @@ namespace CloudNimble.XmlEssentials.Tests
             var thrown = FluentActions.Invoking(() => XsdParser.ReadDocument("<!DOCTYPE r><r/>")).Should().Throw<System.Exception>().Which;
 
             (thrown.GetType().FullName, thrown.Message).Should().Be(("System.Xml.XmlException", "For security reasons DTD is prohibited in this XML document. To enable DTD processing set the DtdProcessing property on XmlReaderSettings to Parse and pass the settings into XmlReader.Create method."));
-        }
-
-        [TestMethod]
-        public void XsdParser_TryCollectElements_OfAGroupReferenceWithNoRef_TakesItForTheGroupWithNoName()
-        {
-            // A reference with no ref, and a global group with no name, are both reported and removed as the file is
-            // read. Given a reference with no ref, it stands for the group named '': with none, the compositor is
-            // not one member; with one, its elements are collected.
-            var reference = "<xs:sequence xmlns:xs=\"" + XsdParser.Xs + "\" maxOccurs=\"unbounded\"><xs:group/></xs:sequence>";
-            var diagnostics = new List<Diagnostic>();
-            var bind = new XsdBindContext("App", "row.xsd", "", [], [], [], [], diagnostics);
-            var none = new List<(XElement Particle, string Name, XElement Declaration, bool IsReference)>();
-            var some = new List<(XElement Particle, string Name, XElement Declaration, bool IsReference)>();
-
-            XsdParser.TryCollectElements(XsdParser.ReadDocument(reference), "Row", bind, none, true, []).Should().BeFalse();
-            bind.Groups[""] = XsdParser.ReadDocument("<xs:group xmlns:xs=\"" + XsdParser.Xs + "\"><xs:sequence><xs:element name=\"Id\" type=\"xs:int\"/></xs:sequence></xs:group>");
-            var groups = new HashSet<string>();
-            XsdParser.TryCollectElements(XsdParser.ReadDocument(reference), "Row", bind, some, true, groups).Should().BeTrue();
-
-            none.Should().BeEmpty();
-            some.Select(element => element.Name).Should().Equal("Id");
-            groups.Should().BeEmpty();
-            diagnostics.Should().BeEmpty();
         }
 
         [TestMethod]
@@ -1172,6 +1009,53 @@ namespace CloudNimble.XmlEssentials.Tests
         #endregion
 
         #region Private Methods
+
+        /// <summary>
+        /// Compiles <paramref name="source"/> as a library against the platform and the runtime library.
+        /// </summary>
+        /// <param name="source">The C# source.</param>
+        /// <returns>The compilation.</returns>
+        private static CSharpCompilation Compile(string source)
+        {
+            return CSharpCompilation.Create("Symbols", [CSharpSyntaxTree.ParseText(source)], GeneratorTestHost.MetadataReferences(), new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        }
+
+        /// <summary>
+        /// Compiles a partial context, a context that is not partial, and a record, as the attribute provider hands
+        /// them over.
+        /// </summary>
+        /// <returns>
+        /// The known types of the compilation, the declared symbol of a node, and the declaration of a type with a name.
+        /// </returns>
+        private static (KnownSymbols Known, System.Func<Microsoft.CodeAnalysis.SyntaxNode, ISymbol> Symbol, System.Func<string, Microsoft.CodeAnalysis.SyntaxNode> Node) ContextDeclarations()
+        {
+            var tree = CSharpSyntaxTree.ParseText("""
+                using CloudNimble.Text.Xml.Serialization;
+
+                public sealed class Person
+                {
+                }
+
+                internal partial class AppXmlContext : XmlSerializerContext
+                {
+                }
+
+                internal class Whole : XmlSerializerContext
+                {
+                    public Whole() : base(null) { }
+                    public override XmlTypeInfo? GetTypeInfo(System.Type type) => null;
+                }
+
+                internal partial record Note;
+                """, new CSharpParseOptions(LanguageVersion.Preview));
+            var compilation = CSharpCompilation.Create("Contexts", [tree], GeneratorTestHost.MetadataReferences(), new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            var model = compilation.GetSemanticModel(tree);
+            var root = tree.GetRoot();
+            return (
+                KnownSymbols.Get(compilation),
+                node => model.GetDeclaredSymbol(node)!,
+                name => root.DescendantNodes().First(node => node is TypeDeclarationSyntax type && type.Identifier.ValueText == name));
+        }
 
         private static EquatableArray<MemberSpec> EmptyMembers()
         {
@@ -1210,19 +1094,6 @@ namespace CloudNimble.XmlEssentials.Tests
             }
 
             return misses;
-        }
-
-        /// <summary>
-        /// Reads a schema document as the parser reads a file named <c>row.xsd</c>, with its source, so a diagnostic
-        /// about a node of it has a location.
-        /// </summary>
-        /// <param name="text">The text of the document.</param>
-        /// <returns>The document element.</returns>
-        private static XElement ReadSchema(string text)
-        {
-            var root = XsdParser.ReadDocument(text);
-            root.Document!.AddAnnotation(new XsdSource("row.xsd", text));
-            return root;
         }
 
         private static MemberSpec SampleMember(string name)

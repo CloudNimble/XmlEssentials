@@ -12,7 +12,7 @@ namespace CloudNimble.Text.Xml
         /// <inheritdoc />
         public override string ConvertName(string name)
         {
-            return ToSeparated(name, '_', upper: false);
+            return ToSeparated(name, '_', XmlWordCasing.Lower);
         }
 
         #endregion

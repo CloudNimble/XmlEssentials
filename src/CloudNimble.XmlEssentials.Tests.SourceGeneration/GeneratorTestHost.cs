@@ -47,6 +47,25 @@ namespace CloudNimble.XmlEssentials.Tests
         #region Public Methods
 
         /// <summary>
+        /// Describes a diagnostic about C# source: its severity, id and message, and where it points.
+        /// </summary>
+        /// <param name="diagnostic">The diagnostic.</param>
+        /// <returns>
+        /// <c>Severity Id: message @ path(line,character)-(line,character) text</c>, with the zero-based line span and
+        /// the source text the span covers; or <c>Severity Id: message @ Kind</c> with the kind of a location that is not
+        /// in a source file, such as <c>None</c> or <c>MetadataFile</c>, so a diagnostic no file shows cannot pass for one
+        /// at the start of a file.
+        /// </returns>
+        internal static string Describe(Diagnostic diagnostic)
+        {
+            var location = diagnostic.Location;
+            var where = location.SourceTree is { } tree
+                ? location.GetLineSpan().Path + location.GetLineSpan().Span + " " + tree.GetText().ToString(location.SourceSpan)
+                : location.Kind.ToString();
+            return diagnostic.Severity + " " + diagnostic.Id + ": " + diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture) + " @ " + where;
+        }
+
+        /// <summary>
         /// Describes a diagnostic about an AdditionalFile: its severity, id and message, and where it points.
         /// </summary>
         /// <param name="diagnostic">The diagnostic.</param>
@@ -72,6 +91,16 @@ namespace CloudNimble.XmlEssentials.Tests
         internal static List<string> DescribeSchemaDiagnostics(IEnumerable<Diagnostic> diagnostics, IEnumerable<AdditionalText> files)
         {
             return [.. diagnostics.Where(d => d.Id.StartsWith("XMLESS", StringComparison.Ordinal)).Select(d => Describe(d, files))];
+        }
+
+        /// <summary>
+        /// Describes each XMLESS diagnostic of a run about C# source, as <see cref="Describe(Diagnostic)"/> does.
+        /// </summary>
+        /// <param name="diagnostics">The diagnostics of the run.</param>
+        /// <returns>The descriptions, in the order the diagnostics were reported.</returns>
+        internal static List<string> DescribeSourceDiagnostics(IEnumerable<Diagnostic> diagnostics)
+        {
+            return [.. diagnostics.Where(d => d.Id.StartsWith("XMLESS", StringComparison.Ordinal)).Select(d => Describe(d))];
         }
 
         /// <summary>
@@ -150,7 +179,7 @@ namespace CloudNimble.XmlEssentials.Tests
             bool interceptors,
             IEnumerable<MetadataReference> references)
         {
-            return RunWith(source, additionalTexts, optionsProvider, interceptors, MetadataReferences().Concat(references));
+            return RunWith(source, additionalTexts, optionsProvider, interceptors, MetadataReferences().Concat(references), DocumentationMode.Parse);
         }
 
         /// <summary>
@@ -165,7 +194,25 @@ namespace CloudNimble.XmlEssentials.Tests
         /// </remarks>
         internal static (Compilation Compilation, ImmutableArray<Diagnostic> Diagnostics, ImmutableArray<SyntaxTree> Generated) RunOnNet11(string source)
         {
-            return RunWith(source, [], null, interceptors: true, Net11References.Value);
+            return RunWith(source, [], null, interceptors: true, Net11References.Value, DocumentationMode.Parse);
+        }
+
+        /// <summary>
+        /// Runs both generators on <paramref name="source"/> with AdditionalFiles, and checks every documentation
+        /// comment of the compilation as a build that writes a documentation file does.
+        /// </summary>
+        /// <param name="source">The consumer C#.</param>
+        /// <param name="additionalTexts">The AdditionalFiles.</param>
+        /// <returns>The updated compilation, diagnostics, and generated trees.</returns>
+        /// <remarks>
+        /// A comment that is not well-formed XML is reported (CS1570) only when comments are checked, which a project
+        /// does when it sets <c>GenerateDocumentationFile</c>. Every other run parses them without a check.
+        /// </remarks>
+        internal static (Compilation Compilation, ImmutableArray<Diagnostic> Diagnostics, ImmutableArray<SyntaxTree> Generated) RunWithDocumentationComments(
+            string source,
+            IEnumerable<AdditionalText> additionalTexts)
+        {
+            return RunWith(source, additionalTexts, null, interceptors: true, MetadataReferences(), DocumentationMode.Diagnose);
         }
 
         /// <summary>
@@ -179,7 +226,7 @@ namespace CloudNimble.XmlEssentials.Tests
         /// </remarks>
         internal static (Compilation Compilation, ImmutableArray<Diagnostic> Diagnostics, ImmutableArray<SyntaxTree> Generated) RunWithoutRuntimeLibrary(string source)
         {
-            return RunWith(source, [], null, interceptors: true, PlatformOnlyReferences());
+            return RunWith(source, [], null, interceptors: true, PlatformOnlyReferences(), DocumentationMode.Parse);
         }
 
         #endregion
@@ -244,24 +291,28 @@ namespace CloudNimble.XmlEssentials.Tests
         /// <param name="optionsProvider">Optional analyzer config (AdditionalFile metadata and global options).</param>
         /// <param name="interceptors">Whether the compilation opts into interceptor rewrites.</param>
         /// <param name="references">Every assembly the compilation references, the platform included.</param>
+        /// <param name="documentationMode">Whether documentation comments are parsed only, or also checked.</param>
         /// <returns>The updated compilation, diagnostics, and generated trees.</returns>
         private static (Compilation Compilation, ImmutableArray<Diagnostic> Diagnostics, ImmutableArray<SyntaxTree> Generated) RunWith(
             string source,
             IEnumerable<AdditionalText> additionalTexts,
             AnalyzerConfigOptionsProvider? optionsProvider,
             bool interceptors,
-            IEnumerable<MetadataReference> references)
+            IEnumerable<MetadataReference> references,
+            DocumentationMode documentationMode)
         {
-            var parseOptions = new CSharpParseOptions(LanguageVersion.Preview);
+            var parseOptions = new CSharpParseOptions(LanguageVersion.Preview, documentationMode);
             if (interceptors)
             {
                 parseOptions = parseOptions.WithFeatures([new KeyValuePair<string, string>("InterceptorsNamespaces", "CloudNimble.Text.Xml.Generated")]);
             }
+            // Unsafe code is allowed, as in a project that sets AllowUnsafeBlocks, so a program that declares a pointer
+            // compiles, and what the generator makes of it is all a test sees.
             var compilation = CSharpCompilation.Create(
                 "GeneratorTests",
                 [CSharpSyntaxTree.ParseText(SourceText.From(source), parseOptions)],
                 references,
-                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true));
             var texts = additionalTexts as AdditionalText[] ?? [.. additionalTexts];
             var driver = CSharpGeneratorDriver.Create(
                 [new SerializerGenerator().AsSourceGenerator(), new XsdGenerator().AsSourceGenerator()],

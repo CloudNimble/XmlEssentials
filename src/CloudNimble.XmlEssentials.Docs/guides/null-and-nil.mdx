@@ -93,7 +93,7 @@ To leave out one member instead of all of them, use `[XmlIgnore(Condition = XmlI
 `XmlIgnoreCondition.WhenWritingNullReference` leaves out `null` references only. A nullable value type with no value, such as an `int?`, is still written with `xsi:nil="true"`. That is how `System.Xml.Serialization.XmlSerializer` treats the two, and it is the condition [`XmlSerializerOptions.Bcl`](/guides/migrate/from-xmlserializer#keep-the-old-defaults) uses.
 
 <Note>
-A `null` collection that has an `[XmlArray]` wrapper is a `null` member like any other. `WhenWritingNull` leaves the wrapper out, and by default the wrapper is written with `xsi:nil="true"`, which reads back as `null`. An empty collection is different: it is written as an empty wrapper and reads back as an empty collection. The ignore condition applies to members only. A `null` item of a collection and a `null` value of a dictionary are always written, marked `xsi:nil="true"`, as System.Text.Json always writes them as `null`. See [Collections](/guides/collections).
+A `null` collection that has an `[XmlArray]` wrapper is a `null` member like any other. `WhenWritingNull` leaves the wrapper out, and by default the wrapper is written with `xsi:nil="true"`, which reads back as `null`. `[XmlArray(IsNullable = false)]` says the wrapper is never nil: a `null` is left out, and a nil wrapper is refused. An empty collection is different: it is written as an empty wrapper and reads back as an empty collection. The ignore condition applies to members only. A `null` item of a collection and a `null` value of a dictionary are always written, marked `xsi:nil="true"`, as System.Text.Json always writes them as `null`. See [Collections](/guides/collections).
 </Note>
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/15_NullAndNil.cs)
@@ -141,42 +141,132 @@ Keep these rules in mind when you read documents that other systems produce:
 - `xsi:nil` accepts the values `true` and `1`. With `false` or `0`, the element is read normally.
 - An empty element is the empty string. That is a valid `string`, and it is an `XmlException` for a type whose text can't be empty, such as a number.
 - `xsi:nil="true"` on a member that can't be `null`, such as an `int`, is an `XmlException`: `The element is nil but type 'System.Int32' is not nillable.`
-- A member marked `[XmlRequired]` or declared with the `required` keyword can't be nil, unless it's marked `[XmlElement(IsNullable = true)]`. See [Required properties](/guides/required-properties).
+- `xsi:nil="true"` on a member marked `IsNullable = false` is an `XmlException`: `The member 'Discount' cannot be nil.` See [Say whether an element may be nil](#say-whether-an-element-may-be-nil).
+- A required member may be nil unless it sets `IsNullable = false`. `required` says that the element must be present, not that it has a value. See [Required properties](/guides/required-properties).
 
-[View the complete sample on GitHub]
+[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/15_NullAndNil.cs)
 
 ## Say whether an element may be nil
 
-XML Schema says it with `nillable` on an element declaration: `xsi:nil="true"` is valid only on a nillable element. To say the same for a member, set `IsNullable` on its `[XmlElement]`. The value counts only when you write it; a member that doesn't set it follows the rules above.
+Two questions about an element have separate answers:
 
-| Declaration | Element absent | Element with `xsi:nil="true"` | `null` when written |
+- **Must the element be present?** That is about the element. The C# `required` modifier or [`[XmlRequired]`](/api-reference/CloudNimble/Text/Xml/Serialization/XmlRequiredAttribute) says yes. See [Required properties](/guides/required-properties).
+- **May the element be nil?** That is about its value. `IsNullable` on `[XmlElement]`, or on `[XmlArray]` for a collection in a wrapper, says so.
+
+XML Schema asks the same two questions with `minOccurs` and `nillable` on an element declaration, and System.Text.Json keeps them apart the same way: a `required` property must be in the JSON, and it may still hold `null`.
+
+An element whose member can hold `null` (a reference type, a `T?`, or a collection) may be nil. Set `IsNullable = false` to say that it never is. `IsNullable` counts only when you write it, and `IsNullable = true` states the default.
+
+| | May be absent? | May be nil? | How it is written in C# |
 | --- | --- | --- | --- |
-| `[XmlElement(IsNullable = true)] public required DateTime? Shipped` | `The required member 'Shipped' is missing.` | `null` | `<Shipped xsi:nil="true"/>` |
-| `[XmlElement(IsNullable = false)] public decimal? Discount` | `null` | `The member 'Discount' cannot be nil.` | Left out, under every ignore condition |
+| Not required, nillable | Yes | Yes | Nothing; the default |
+| Required, nillable | No | Yes | `required` or `[XmlRequired]` |
+| Not required, never nil | Yes | No | `IsNullable = false` |
+| Required, never nil | No | No | `required` and `IsNullable = false` |
 
-```csharp
+Each case reads and writes as follows:
+
+| | Element absent | Element marked `xsi:nil="true"` | Member holds `null` when written |
+| --- | --- | --- | --- |
+| Not required, nillable | The member keeps its initial value | `null` | `xsi:nil="true"`, unless the ignore condition leaves it out |
+| Required, nillable | `The required member 'Name' is missing.` | `null` | `xsi:nil="true"`, unless the ignore condition leaves it out |
+| Not required, never nil | The member keeps its initial value | `The member 'Name' cannot be nil.` | Left out, under every ignore condition |
+| Required, never nil | `The required member 'Name' is missing.` | `The member 'Name' cannot be nil.` | Refused: the member can't hold `null` |
+
+Both refusals when reading are an `XmlException`. A nil element is never the same as an empty one: `<Name xsi:nil="true"/>` is `null`, and `<Name/>` is an empty string, or an empty list for a collection.
+
+### An element
+
+```csharp Order.cs
 public sealed class Order
 {
+    // May be absent, and may be nil.
+    public string? Note { get; set; }
+
     // Must be present, and may be nil.
-    [XmlElement(IsNullable = true)]
     public required DateTime? Shipped { get; set; }
 
     // May be absent, and is never nil.
     [XmlElement(IsNullable = false)]
     public decimal? Discount { get; set; }
+
+    // Must be present, and is never nil.
+    [XmlElement(IsNullable = false)]
+    public required string Customer { get; set; }
 }
 ```
 
-The type must be able to hold `null`: `IsNullable = true` on an `int` is refused when the type is first used, with an `InvalidOperationException`. The compiler reports what can't count, whether or not a generated context lists the type:
+The following document is read: `Note` and `Discount` are absent and stay `null`, and `Shipped` is nil and is `null`.
+
+```xml
+<Order xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <Shipped xsi:nil="true"/>
+  <Customer>Contoso</Customer>
+</Order>
+```
+
+The same document is refused if it leaves out `<Shipped>` or `<Customer>`, or if `<Discount>` or `<Customer>` is marked `xsi:nil="true"`. `<Note xsi:nil="true"/>` is accepted and reads as `null`.
+
+When an `Order` is written with `Note`, `Shipped` and `Discount` set to `null`, `Note` and `Shipped` are written with `xsi:nil="true"` and `Discount` is left out. Setting `Customer` to `null` makes the writer refuse the object, because a document must have `<Customer>` and it can't be nil.
+
+### A collection in a wrapper
+
+On a collection with an `[XmlArray]` wrapper, the questions are about the wrapper element. The same four cases apply:
+
+```csharp Release.cs
+public sealed class Release
+{
+    // May be absent, and may be nil.
+    [XmlArray]
+    public List<string>? Tracks { get; set; }
+
+    // Must be present, and may be nil.
+    [XmlArray]
+    public required List<string>? Credits { get; set; }
+
+    // May be absent, and is never nil.
+    [XmlArray(IsNullable = false)]
+    public List<string>? Tags { get; set; }
+
+    // Must be present, and is never nil.
+    [XmlArray(IsNullable = false)]
+    public required List<string> Discs { get; set; }
+}
+```
+
+The following document is read. `Tracks` and `Tags` are absent and stay `null`, `Credits` is nil and is `null`, and `Discs` is an empty list:
+
+```xml
+<Release xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <Credits xsi:nil="true"/>
+  <Discs/>
+</Release>
+```
+
+- `<Tracks xsi:nil="true"/>` reads as `null`, and a `null` in `Tracks` is written with `xsi:nil="true"`.
+- `<Credits xsi:nil="true"/>` reads as `null`, and a document without `<Credits>` is refused.
+- `<Tags xsi:nil="true"/>` is refused, and a `null` in `Tags` is left out when it is written.
+- `<Discs/>` is an empty list. A document without `<Discs>`, or with `<Discs xsi:nil="true"/>`, is refused.
+
+A collection written as repeated elements has no wrapper to mark nil. A `null` one writes nothing, and when it is required, the document must hold at least one of its items. See [Collections](/guides/collections#empty-and-null-collections).
+
+### Attributes, text, and annotations
+
+- An XML attribute and the text of an element have no nil. An attribute is present or absent, so `required` applies to it and `IsNullable` doesn't.
+- The C# `?` annotation doesn't decide whether an element may be nil, or whether it must be present. It counts only when `RespectNullableAnnotations` is on, with the meaning it has in System.Text.Json. See [Respect nullable annotations](#respect-nullable-annotations).
+
+### What the compiler reports
+
+`IsNullable = true` on a member whose type can't hold `null`, such as an `int`, is refused when the type is first used, with an `InvalidOperationException`. The compiler reports what can't count, whether or not a generated context lists the type:
 
 | Diagnostic | Severity | When |
 | --- | --- | --- |
 | `XMLESS019` | Error | `IsNullable = true` on a member whose type can't be `null`. |
-| `XMLESS020` | Warning | `IsNullable` has no effect: the member is never mapped (it is ignored, or isn't public and isn't marked `[XmlInclude]`), or its type can't be `null`. |
-| `XMLESS021` | Warning | `IsNullable` conflicts with how a `null` is written: `false` with `[XmlIgnore(Condition = Never)]`, `false` on a required member, whose `null` is then left out, or `true` on a required member whose `null` its ignore condition leaves out. |
+| `XMLESS020` | Warning | `IsNullable` has no effect: the member is never mapped (it is ignored, or isn't public and isn't marked `[XmlInclude]`), its type can't be `null`, or `[XmlArray]` sets it on a member that isn't a collection the attribute wraps. |
+| `XMLESS021` | Warning | `IsNullable = false` together with `[XmlIgnore(Condition = Never)]`: the condition asks for every `null` to be written, and a member that is never nil can't write one. |
 | `XMLESS022` | Error | The `[XmlElement<T>]` attributes of one member set `IsNullable` to both values. |
 
-`IsNullable` is a property of `[XmlElement]`, so a member that is also an XML attribute, text, a wrapper, mixed content or extension data has two places in the document. The serializer refuses that member before it reads `IsNullable`, and the compiler reports it as `XMLESS023` and says nothing about `IsNullable`.
+A member mapped two ways, such as an element that is also an XML attribute, text, mixed content or extension data, or a member with both `[XmlElement]` and `[XmlArray]`, has two places in the document. The serializer refuses that member before it reads `IsNullable`, and the compiler reports it as `XMLESS023` and says nothing about `IsNullable`.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/15_NullAndNil.cs)
 
@@ -271,7 +361,7 @@ A document must have a document element, so an ignore condition doesn't apply to
     Leave out individual members that are null or have a default value.
   </Card>
   <Card title="Required properties" icon="asterisk" href="/guides/required-properties">
-    Reject a document that omits a member or marks it nil.
+    Reject a document that leaves out a member.
   </Card>
   <Card title="Configure options" icon="sliders" href="/guides/configure-options">
     Create and reuse `XmlSerializerOptions`.

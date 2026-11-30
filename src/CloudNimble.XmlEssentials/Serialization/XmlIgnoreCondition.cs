@@ -27,7 +27,9 @@ namespace CloudNimble.Text.Xml.Serialization
         WhenWritingDefault = 2,
 
         /// <summary>
-        /// A member that is not written when its value is <see langword="null"/>.
+        /// A member that is not written when its value is <see langword="null"/>. A member that is required and whose element
+        /// is never nil (<c>IsNullable = false</c>) refuses a null instead, because a document may neither leave it out nor
+        /// mark it nil.
         /// </summary>
         WhenWritingNull = 3,
 

@@ -33,8 +33,8 @@ namespace CloudNimble.XmlEssentials.Tests
         [TestMethod]
         public async Task AnAttributeOrText_IsNeverNil()
         {
-            // IsNullable is on XmlElementAttribute only, so an attribute or text member that sets it has two placements,
-            // and the binder refuses it before it reads IsNullable. What is reported is that, and only that.
+            // IsNullable is on XmlElementAttribute and XmlArrayAttribute, so an attribute or text member that sets it has
+            // two placements, and the binder refuses it before it reads IsNullable. What is reported is that, and only that.
             const string Refused = ", which cannot be used together, and the serializer refuses the type when it is first used; keep [";
             (await Analyze("[XmlAttribute, XmlElement(IsNullable = true)] public string? Code { get; set; }", withPlacements: true))
                 .Should().Equal("Error XMLESS023 4:Code 'C.Code' has both [XmlAttribute] and [XmlElement]" + Refused + "XmlAttribute] or [XmlElement]");
@@ -69,26 +69,49 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             (await Analyze("[XmlElement(IsNullable = false), XmlIgnore(Condition = XmlIgnoreCondition.Never)] public string? Note { get; set; }"))
                 .Should().Equal("Warning XMLESS021 4:Note XmlElementAttribute.IsNullable on 'C.Note' conflicts with how the member is written: its ignore condition is Never, and a null is left out, because the element is never nil");
-            (await Analyze("[XmlElement(IsNullable = true), XmlIgnore(Condition = XmlIgnoreCondition.WhenWritingNull)] public required string? Shipped { get; set; }"))
-                .Should().Equal("Warning XMLESS021 4:Shipped XmlElementAttribute.IsNullable on 'C.Shipped' conflicts with how the member is written: its ignore condition leaves a null out, and the document then misses a required member");
-            (await Analyze("[XmlElement(IsNullable = true), XmlIgnore(Condition = XmlIgnoreCondition.WhenWritingDefault)] public required int? Count { get; set; }"))
-                .Should().Equal("Warning XMLESS021 4:Count XmlElementAttribute.IsNullable on 'C.Count' conflicts with how the member is written: its ignore condition leaves a null out, and the document then misses a required member");
-            (await Analyze("[XmlElement(IsNullable = true), XmlIgnore(Condition = XmlIgnoreCondition.WhenWritingNullReference)] public required string? Shipped { get; set; }"))
-                .Should().Equal("Warning XMLESS021 4:Shipped XmlElementAttribute.IsNullable on 'C.Shipped' conflicts with how the member is written: its ignore condition leaves a null out, and the document then misses a required member");
+            (await Analyze("[XmlArray(IsNullable = false), XmlIgnore(Condition = XmlIgnoreCondition.Never)] public List<string>? Tags { get; set; }"))
+                .Should().Equal("Warning XMLESS021 4:Tags XmlArrayAttribute.IsNullable on 'C.Tags' conflicts with how the member is written: its ignore condition is Never, and a null is left out, because the element is never nil");
         }
 
         [TestMethod]
-        public async Task IsNullableFalse_OnARequiredMember_IsReported()
+        public async Task IsNullableFalse_OnARequiredMember_IsNotReported()
         {
-            // A required member refuses xsi:nil anyway; what IsNullable = false adds is that a null is left out, which
-            // makes a document that misses the member.
-            const string Expected = " conflicts with how the member is written: a null is left out, because the element is never nil, and the document then misses a required member";
-            (await Analyze("[XmlElement(Order = 1, IsNullable = false)] public required string Name { get; set; }"))
-                .Should().Equal("Warning XMLESS021 4:Name XmlElementAttribute.IsNullable on 'C.Name'" + Expected);
-            (await Analyze("[XmlRequired, XmlElement(IsNullable = false)] public string? Name { get; set; }"))
-                .Should().Equal("Warning XMLESS021 4:Name XmlElementAttribute.IsNullable on 'C.Name'" + Expected);
-            (await Analyze("[XmlElement(IsNullable = false)] public required string Name;"))
-                .Should().Equal("Warning XMLESS021 4:Name XmlElementAttribute.IsNullable on 'C.Name'" + Expected);
+            // Required says the element is present and IsNullable = false that it is never nil: a document must have a
+            // value there, and the writer refuses a null rather than leave the member out. Under Never the writer refuses
+            // it too, so the condition contradicts nothing.
+            (await Analyze(
+                "[XmlElement(Order = 1, IsNullable = false)] public required string Name { get; set; }\n"
+                + "[XmlRequired, XmlElement(IsNullable = false)] public string? Code { get; set; }\n"
+                + "[XmlElement(IsNullable = false)] public required string Field;\n"
+                + "[XmlElement(IsNullable = false), XmlIgnore(Condition = XmlIgnoreCondition.Never)] public required string Kept { get; set; }\n"
+                + "[XmlArray(IsNullable = false)] public required List<string> Tags { get; set; }")).Should().BeEmpty();
+        }
+
+        [TestMethod]
+        public async Task IsNullableTrue_OnARequiredMemberThatAConditionLeavesOut_IsNotReported()
+        {
+            // The ignore condition leaves the null out whether or not IsNullable is written, and true is the default it
+            // states, so the attribute is not what makes the document miss the member.
+            (await Analyze(
+                "[XmlElement(IsNullable = true), XmlIgnore(Condition = XmlIgnoreCondition.WhenWritingNull)] public required string? Shipped { get; set; }\n"
+                + "[XmlElement(IsNullable = true), XmlIgnore(Condition = XmlIgnoreCondition.WhenWritingDefault)] public required int? Count { get; set; }\n"
+                + "[XmlArray(IsNullable = true), XmlIgnore(Condition = XmlIgnoreCondition.WhenWritingNull)] public required List<string>? Tags { get; set; }")).Should().BeEmpty();
+        }
+
+        [TestMethod]
+        public async Task WrapperIsNullable_ThatIsNeverRead_IsReported()
+        {
+            // XmlArrayAttribute names the element of a collection only, and nothing else of it is used on any other member.
+            (await Analyze("[XmlArray(IsNullable = false)] public string? Name { get; set; }"))
+                .Should().Equal("Warning XMLESS020 4:Name XmlArrayAttribute.IsNullable on 'C.Name' has no effect, because the member is not a collection that the attribute wraps");
+            (await Analyze("[XmlArray(IsNullable = true), XmlConverter<Joined>] public List<string>? Tags { get; set; }\n"
+                    + "public sealed class Joined : XmlConverter<List<string>> { public override List<string> Read(ref CloudNimble.Text.Xml.Utf8XmlReader reader, System.Type typeToConvert, CloudNimble.Text.Xml.XmlSerializerOptions options) => new(); public override void Write(CloudNimble.Text.Xml.Utf8XmlWriter writer, List<string> value, CloudNimble.Text.Xml.XmlSerializerOptions options) { } }"))
+                .Should().Equal("Warning XMLESS020 4:Tags XmlArrayAttribute.IsNullable on 'C.Tags' has no effect, because the member is not a collection that the attribute wraps");
+            (await Analyze("[XmlIgnore, XmlArray(IsNullable = false)] public List<string>? Tags { get; set; }"))
+                .Should().Equal("Warning XMLESS020 4:Tags XmlArrayAttribute.IsNullable on 'C.Tags' has no effect, because the member is never read or written");
+            (await Analyze("[XmlIgnore, XmlArray(IsNullable = false)] public string? Name { get; set; }"))
+                .Should().Equal("Warning XMLESS020 4:Name XmlArrayAttribute.IsNullable on 'C.Name' has no effect, because the member is never read or written");
+            (await Analyze("[XmlArray(\"w\")] public string? Name { get; set; }")).Should().BeEmpty();
         }
 
         [TestMethod]
@@ -111,6 +134,8 @@ namespace CloudNimble.XmlEssentials.Tests
         [DataRow("[XmlMixed, XmlElement(IsNullable = true)] public List<XmlMixedContentItem> Content { get; set; } = new();", DisplayName = "mixed content")]
         [DataRow("[XmlExtensionData, XmlElement(IsNullable = false)] public XmlExtensionData? Extra { get; set; }", DisplayName = "extension data")]
         [DataRow("[XmlArray(\"w\"), XmlElement(IsNullable = true)] public List<string>? Tags { get; set; }", DisplayName = "a wrapper")]
+        [DataRow("[XmlAttribute, XmlArray(IsNullable = false)] public List<string>? Tags { get; set; }", DisplayName = "a wrapper that sets it")]
+        [DataRow("[XmlAttribute, XmlArray(IsNullable = false)] public string? Code { get; set; }", DisplayName = "a wrapper that sets it on a member that is not a collection")]
         [DataRow("[XmlAttribute, XmlElement(IsNullable = true)] public int Count { get; set; }", DisplayName = "a type that cannot be null")]
         [DataRow("[XmlAttribute, XmlElement(IsNullable = false)] public int Count { get; set; }", DisplayName = "IsNullable with no effect")]
         [DataRow("[XmlText, XmlElement(IsNullable = false), XmlIgnore(Condition = XmlIgnoreCondition.Never)] public string? Note { get; set; }", DisplayName = "an ignore condition that contradicts it")]
@@ -143,7 +168,9 @@ namespace CloudNimble.XmlEssentials.Tests
                 + "[XmlElement(IsNullable = true)] public System.Collections.Immutable.ImmutableArray<int> Values { get; set; }\n"
                 + "[XmlElement(IsNullable = false), XmlIgnore(Condition = XmlIgnoreCondition.WhenWritingDefault)] public string? Y { get; set; }\n"
                 + "[XmlElement(IsNullable = true), XmlIgnore(Condition = XmlIgnoreCondition.Never)] public required string? Z { get; set; }\n"
-                + "[XmlElement<int>(\"N\", IsNullable = true), XmlElement<string>(\"T\", IsNullable = true)] public object? Both { get; set; }")).Should().BeEmpty();
+                + "[XmlElement<int>(\"N\", IsNullable = true), XmlElement<string>(\"T\", IsNullable = true)] public object? Both { get; set; }\n"
+                + "[XmlArray(IsNullable = false)] public List<string>? Tags { get; set; }\n"
+                + "[XmlArray(IsNullable = true)] public System.Collections.Immutable.ImmutableArray<int> Marks { get; set; }")).Should().BeEmpty();
         }
 
         [TestMethod]

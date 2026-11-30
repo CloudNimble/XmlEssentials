@@ -26,11 +26,13 @@ namespace CloudNimble.Text.Xml.Serialization
         /// <see langword="true"/> if the member is nillable; otherwise, <see langword="false"/>.
         /// </value>
         /// <remarks>
-        /// The value <see cref="XmlElementAttribute.IsNullable"/> is set to, when the member sets it. Otherwise a member is
-        /// nillable when its type is a reference type, a <see cref="Nullable{T}"/>, or a collection. Whether a
-        /// <see langword="null"/> value is written depends on the ignore condition of the member, and a member whose
-        /// <see cref="XmlElementAttribute.IsNullable"/> is set to <see langword="false"/> never writes one. When it is
-        /// written, it is an element marked <c>xsi:nil="true"</c>.
+        /// Nil is about the value, and is independent of <see cref="IsRequired"/>. The value is what
+        /// <see cref="XmlElementAttribute.IsNullable"/>, or <see cref="XmlArrayAttribute.IsNullable"/> on a wrapped
+        /// collection, is set to, when the member sets it. Otherwise a member is nillable when its type is a reference
+        /// type, a <see cref="Nullable{T}"/>, or a collection, whether or not it is required. Whether a
+        /// <see langword="null"/> value is written depends on the ignore condition of the member; one that is not
+        /// nillable never writes one, and refuses one when it is also required. When it is written, it is an element
+        /// marked <c>xsi:nil="true"</c>.
         /// </remarks>
         public bool IsNillable { get; }
 
@@ -40,6 +42,11 @@ namespace CloudNimble.Text.Xml.Serialization
         /// <value>
         /// <see langword="true"/> if the member must be present on deserialization; otherwise, <see langword="false"/>.
         /// </value>
+        /// <remarks>
+        /// A member is required when it has the C# <see langword="required"/> modifier or <see cref="XmlRequiredAttribute"/>.
+        /// Required is about the element or attribute being present, not about its value: a required element may be nil
+        /// unless <see cref="IsNillable"/> is <see langword="false"/>.
+        /// </remarks>
         public bool IsRequired { get; }
 
         /// <summary>

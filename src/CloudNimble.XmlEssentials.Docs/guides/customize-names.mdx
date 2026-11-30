@@ -236,7 +236,7 @@ KebabCaseLower: street-address
 KebabCaseUpper: STREET-ADDRESS
 ```
 
-`CamelCase` and `PascalCase` change only the first character. The other four also insert a separator at each word boundary.
+Each policy gives the name the `System.Text.Json` policy of the same name gives, so a type has the same names in XML and in JSON. `CamelCase` lowercases the leading run of capitals, so `ID` becomes `id` and `XMLParser` becomes `xmlParser`. The other five split the name into words, the snake and kebab cases with a separator between them: `XMLParser` becomes `xml_parser`, and a digit stays with the word before it, so `Line2Address` becomes `line2_address`. `PascalCase` capitalizes each word and lowercases the rest, so `userID2` becomes `UserId2`.
 
 ### Write your own naming policy
 

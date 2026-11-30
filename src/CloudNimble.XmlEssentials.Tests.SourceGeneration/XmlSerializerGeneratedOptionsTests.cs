@@ -1512,8 +1512,9 @@ namespace CloudNimble.XmlEssentials.Tests
         [TestMethod]
         public void GenericClosedTypesInANamespace_AreInferredByAGeneratedContext_WithTheirTypeArguments()
         {
-            // A box of int has Full<int> and IntBox; a box of string has only Full<string>. Pair takes two
-            // arguments, which the one argument of a box does not give it, so it is no derived type of either.
+            // A box of int has Full<int> and IntBox; a box of string has only Full<string>. Pair derives from a box of
+            // a type built from its type parameters, and the compiler does not list such a type among the derived
+            // types of Box, so neither the context nor the reflection resolver has it.
             XmlSerializerGeneratorTests.RunGenerated("#nullable enable\n" + Usings + ClosedTypes + """
                 namespace Lib
                 {
@@ -1640,7 +1641,9 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             // The generator reads the compilation, so a compilation against the .NET 11 base library has closed types
             // whatever runtime runs the generator. Each generic derived type is constructed over the arguments of the
-            // closed type it stands for; Pair takes two, which a box does not give it, so it is left out.
+            // closed type it stands for. The compiler does not list Pair, which derives from a box of a type built
+            // from its type parameters. It lists Half, which takes one argument where a duo has two, so Half is left
+            // out, as the reflection resolver leaves it out; it is no derived type of a duo of int and string.
             var (_, diagnostics, generated) = GeneratorTestHost.RunOnNet11("#nullable enable\n" + Usings + """
                 namespace Lib
                 {
@@ -1660,6 +1663,18 @@ namespace CloudNimble.XmlEssentials.Tests
                     public sealed class Pair<A, B> : Box<KeyValuePair<A, B>>
                     {
                     }
+
+                    public closed class Duo<X, Y>
+                    {
+                    }
+
+                    public sealed class Same<A, B> : Duo<A, B>
+                    {
+                    }
+
+                    public sealed class Half<A> : Duo<A, int>
+                    {
+                    }
                 }
 
                 public sealed class Drawing
@@ -1669,6 +1684,9 @@ namespace CloudNimble.XmlEssentials.Tests
 
                     [XmlArray]
                     public List<Lib.Box<string>> Texts { get; set; } = new();
+
+                    [XmlArray]
+                    public List<Lib.Duo<int, string>> Duos { get; set; } = new();
                 }
 
                 [XmlSerializable<Drawing>]
@@ -1683,7 +1701,8 @@ namespace CloudNimble.XmlEssentials.Tests
                 .Where(line => line.StartsWith("XmlMetadataServices.RegisterClosedDerivedType<", System.StringComparison.Ordinal))
                 .Should().Equal(
                     "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Box<int>, global::Lib.Full<int>>();",
-                    "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Box<string>, global::Lib.Full<string>>();");
+                    "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Box<string>, global::Lib.Full<string>>();",
+                    "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Duo<int, string>, global::Lib.Same<int, string>>();");
         }
 
         [TestMethod]

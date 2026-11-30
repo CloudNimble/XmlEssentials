@@ -35,6 +35,36 @@ namespace CloudNimble.Text.Xml.Serialization
         }
 
         /// <summary>
+        /// Returns whether writing <paramref name="value"/> where it is held would close a cycle that
+        /// <see cref="XmlReferenceHandler.IgnoreCycles"/> leaves out.
+        /// </summary>
+        /// <typeparam name="T">The declared type of the place that holds the value.</typeparam>
+        /// <param name="value">The value of a member or an item of a collection.</param>
+        /// <param name="options">The serializer options.</param>
+        /// <returns>
+        /// <see langword="true"/> when <paramref name="value"/> is an object that is still being written, so it was
+        /// reached from inside itself; <see langword="false"/> otherwise, and always when no reference handler is set.
+        /// </returns>
+        /// <remarks>
+        /// The place that holds the value asks before it writes anything, and writes what it writes for null, as
+        /// <c>ReferenceHandler.IgnoreCycles</c> in <c>System.Text.Json</c> does: the ignore condition, the nil rules of
+        /// the member and <see cref="XmlSerializerOptions.RespectNullableAnnotations"/> apply as they do to a null,
+        /// and no derived type names the element or marks it with a discriminator. A place whose converter writes the
+        /// value whole, such as a custom converter, does not ask, as System.Text.Json does not cut a value for such a
+        /// converter. A value of a dictionary, and an object a custom converter hands to the object converter, is cut
+        /// by the object converter, which marks the element it is given <c>xsi:nil</c>. A value type is copied
+        /// wherever it is held, so it is never part of a cycle.
+        /// </remarks>
+        internal static bool ClosesCycle<T>(T value, XmlSerializerOptions options)
+        {
+            return !typeof(T).IsValueType
+                && value is not null
+                && options.ReferenceHandler is not null
+                && XmlReferenceScope.Current is XmlIgnoreCyclesReferenceResolver cycles
+                && cycles.IsOpen(value);
+        }
+
+        /// <summary>
         /// Copies <paramref name="segment"/> to the end of the pooled buffer, renting or growing it first.
         /// </summary>
         /// <param name="segment">The run to add.</param>
@@ -174,6 +204,79 @@ namespace CloudNimble.Text.Xml.Serialization
         }
 
         /// <summary>
+        /// Writes <paramref name="value"/> as CDATA: the text <paramref name="converter"/> writes for it as the content
+        /// of an element, in as many sections as it takes.
+        /// </summary>
+        /// <typeparam name="T">The type of the value.</typeparam>
+        /// <param name="writer">The writer, inside an element.</param>
+        /// <param name="converter">The converter the value is written with as text.</param>
+        /// <param name="value">The value.</param>
+        /// <param name="options">The serializer options.</param>
+        /// <exception cref="XmlException">
+        /// The converter writes markup (an attribute, an element, a comment or a processing instruction), which a
+        /// CDATA section cannot hold; or the text holds a character that cannot appear in a CDATA section.
+        /// </exception>
+        /// <remarks>
+        /// A CDATA section holds the same text the member would hold as <see cref="XmlTextAttribute"/>, so it is
+        /// read back by the same converter. The converter writes to a writer of its own, in the XML version of
+        /// <paramref name="writer"/>, and the text it wrote is read back from that document with its references
+        /// expanded. Nothing is written to <paramref name="writer"/> until the whole text is known to fit in CDATA.
+        /// A string the built-in converter writes is that string, so it is written as it is.
+        /// </remarks>
+        internal static void WriteCData<T>(Utf8XmlWriter writer, XmlConverter<T> converter, T value, XmlSerializerOptions options)
+        {
+            if (converter is XmlStringConverter && value is string text)
+            {
+                WriteCDataSections(writer, text);
+                return;
+            }
+
+            // A writer that fails part way is given back without checking that its elements were closed, so the
+            // caller gets the converter's exception.
+            var buffer = new ArrayBufferWriter<byte>();
+            var scratch = XmlWriterCache.Rent(new XmlWriterOptions { Version = writer.Options.Version }, buffer);
+            try
+            {
+                scratch.WriteStartElement("text"u8);
+                converter.Write(scratch, value, options);
+                scratch.WriteEndElement();
+                scratch.Flush();
+            }
+            finally
+            {
+                XmlWriterCache.Return(scratch, null);
+            }
+
+            // The declaration names the version, so the reader expands references by the same rules.
+            var reader = new Utf8XmlReader(buffer.WrittenSpan, new XmlReaderOptions { MaxTextByteCount = int.MaxValue });
+            MoveToStartElement(ref reader);
+            if (reader.HasAttributes)
+            {
+                throw MarkupInCData(converter, XmlTokenType.Attribute);
+            }
+
+            // The scratch document was written whole, so every Read finds a token, the last of them the end tag.
+            var content = new ArrayBufferWriter<byte>();
+            if (!reader.IsEmptyElement)
+            {
+                reader.Read();
+                while (reader.TokenType is not XmlTokenType.EndElement)
+                {
+                    if (reader.TokenType is not (XmlTokenType.Text or XmlTokenType.CData))
+                    {
+                        throw MarkupInCData(converter, reader.TokenType);
+                    }
+
+                    content.Write(reader.ValueSpan);
+                    reader.Read();
+                }
+            }
+
+            writer.ValidateContentChars(content.WrittenSpan);
+            WriteCDataSections(writer, content.WrittenSpan);
+        }
+
+        /// <summary>
         /// Writes <paramref name="text"/> as CDATA, in as many sections as it takes.
         /// </summary>
         /// <param name="writer">The writer, inside an element.</param>
@@ -192,6 +295,38 @@ namespace CloudNimble.Text.Xml.Serialization
             }
 
             writer.WriteCData(text);
+        }
+
+        /// <summary>
+        /// Writes UTF-8 <paramref name="utf8"/> as CDATA, in as many sections as it takes.
+        /// </summary>
+        /// <param name="writer">The writer, inside an element.</param>
+        /// <param name="utf8">The text, as UTF-8.</param>
+        /// <remarks>
+        /// The text is cut as <see cref="WriteCDataSections(Utf8XmlWriter, ReadOnlySpan{char})"/> cuts it.
+        /// </remarks>
+        internal static void WriteCDataSections(Utf8XmlWriter writer, ReadOnlySpan<byte> utf8)
+        {
+            int terminator;
+            while ((terminator = utf8.IndexOf("]]>"u8)) >= 0)
+            {
+                writer.WriteCData(utf8[..(terminator + 2)]);
+                utf8 = utf8[(terminator + 2)..];
+            }
+
+            writer.WriteCData(utf8);
+        }
+
+        /// <summary>
+        /// Creates the exception for a converter that wrote markup where a CDATA section can hold only text.
+        /// </summary>
+        /// <typeparam name="T">The type the converter converts.</typeparam>
+        /// <param name="converter">The converter.</param>
+        /// <param name="token">What the converter wrote.</param>
+        /// <returns>The exception.</returns>
+        internal static XmlException MarkupInCData<T>(XmlConverter<T> converter, XmlTokenType token)
+        {
+            return XmlException.Create($"The converter '{converter.GetType()}' wrote {token} content for an [{nameof(XmlCDataAttribute)}] member, and a CDATA section can hold only text.");
         }
 
         /// <summary>

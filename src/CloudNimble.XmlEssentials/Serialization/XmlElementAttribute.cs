@@ -39,35 +39,44 @@ namespace CloudNimble.Text.Xml.Serialization
         /// <c>nillable</c> says on an element declaration of XML Schema.
         /// </summary>
         /// <value>
-        /// <see langword="true"/> if the element may be nil; otherwise, <see langword="false"/>. The default is <see langword="false"/>.
+        /// <see langword="true"/> if the element may be nil; otherwise, <see langword="false"/>. The property reads
+        /// <see langword="false"/> until it is set, and only a value that is set counts.
         /// </value>
         /// <example>
         /// <code>
         /// public sealed class Order
         /// {
+        ///     // May be absent, and may be nil: the default for a type that can hold null.
+        ///     public string? Note { get; set; }
+        ///
         ///     // Must be present, and may be nil: &lt;Shipped xsi:nil="true"/&gt; is null.
-        ///     [XmlElement(IsNullable = true)]
         ///     public required DateTime? Shipped { get; set; }
         ///
         ///     // May be absent, and is never nil: a null is left out, and &lt;Discount xsi:nil="true"/&gt; is refused.
         ///     [XmlElement(IsNullable = false)]
         ///     public decimal? Discount { get; set; }
+        ///
+        ///     // Must be present, and is never nil: &lt;Name xsi:nil="true"/&gt; is refused, and so is a null when it is written.
+        ///     [XmlElement(IsNullable = false)]
+        ///     public required string Name { get; set; }
         /// }
         /// </code>
         /// </example>
         /// <remarks>
         /// <para>
-        /// The value counts only when it is set. A member that does not set it follows the rules for every member:
-        /// a member whose type can hold null reads <c>xsi:nil</c> as null and writes null as <c>xsi:nil</c>, and a
-        /// <see langword="required"/> member, or one marked <see cref="XmlRequiredAttribute"/>, refuses <c>xsi:nil</c>.
+        /// Nil is about the value, and being required is about the element. A member that does not set this property,
+        /// required or not, may be nil when its type can hold null (a reference type, <see cref="Nullable{T}"/> or a
+        /// collection): <c>xsi:nil</c> is read as null, and a null is written as <c>xsi:nil</c> unless the ignore
+        /// condition leaves it out. An empty element is never null: <c>&lt;Name/&gt;</c> is the empty string.
+        /// <see langword="required"/> and <see cref="XmlRequiredAttribute"/> say only that the element must be present.
         /// </para>
         /// <para>
-        /// Set to <see langword="true"/>, a required member accepts <c>xsi:nil</c> and is null, and a null is written as
-        /// <c>xsi:nil</c>: the element must be present and may be nil. The member's type must be able to hold null.
+        /// Set to <see langword="false"/>, the element is never nil: <c>xsi:nil</c> on it is an <see cref="XmlException"/>,
+        /// and a null is left out, whatever the ignore condition. A member that is also required has no document for a
+        /// null, which may be neither absent nor nil, so a null is an <see cref="XmlException"/> when it is written.
         /// </para>
         /// <para>
-        /// Set to <see langword="false"/>, the member refuses <c>xsi:nil</c> with an <see cref="XmlException"/>, and a
-        /// null is left out, whatever the ignore condition: the element has a value whenever it is present.
+        /// Set to <see langword="true"/>, it states the default, and the member's type must be able to hold null.
         /// </para>
         /// <para>
         /// A member with more than one <see cref="XmlElementAttribute{T}"/> takes the value from every one that sets it,

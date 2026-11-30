@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -22,6 +23,8 @@ namespace CloudNimble.XmlEssentials.Tests
         private const string S = XmlSerializerXsdGeneratorTests.S;
 
         private const string G = "XmlEssentials.Generated.";
+
+        private const string Xsi = " xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"";
 
         /// <summary>
         /// A schema whose Row has a required element, an optional element, a required attribute and an optional
@@ -270,8 +273,8 @@ namespace CloudNimble.XmlEssentials.Tests
             diagnostics.Should().BeEmpty();
             declared.Should().Equal(
                 "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
-                "  required string? Name [" + S + ".XmlElementAttribute(\"Name\", IsNullable = true)]",
-                "  required int? Count [" + S + ".XmlElementAttribute(\"Count\", IsNullable = true)]",
+                "  required string? Name",
+                "  required int? Count",
                 "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
                 "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
             XmlSerializerXsdMappingTests.Execute(schema, "row.xsd", """
@@ -307,8 +310,8 @@ namespace CloudNimble.XmlEssentials.Tests
         [TestMethod]
         public void OptionalWrapperThatIsNotNillable_IsNullable_AndLeftOutWhenNull()
         {
-            // A wrapper that may be absent is null when it is, and a null is left out: only nillable="true" allows
-            // xsi:nil (XML Schema Part 1, 3.3.4).
+            // A wrapper that may be absent is null when it is, and a null is left out, under every ignore condition:
+            // only nillable="true" allows xsi:nil (XML Schema Part 1, 3.3.4), so the wrapper is never nil.
             const string schema = """
                 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
                   <xs:element name="Row">
@@ -332,7 +335,7 @@ namespace CloudNimble.XmlEssentials.Tests
             diagnostics.Should().BeEmpty();
             declared.Should().Equal(
                 "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
-                "  System.Collections.Generic.List<string>? Tags [" + S + ".XmlArrayAttribute(\"Tags\"), " + S + ".XmlArrayItemAttribute(\"Tag\"), " + S + ".XmlIgnoreAttribute(Condition = " + S + ".XmlIgnoreCondition.WhenWritingNull)]",
+                "  System.Collections.Generic.List<string>? Tags [" + S + ".XmlArrayAttribute(\"Tags\", IsNullable = false), " + S + ".XmlArrayItemAttribute(\"Tag\")]",
                 "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
                 "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
             XmlSerializerXsdMappingTests.Execute(schema, "row.xsd", """
@@ -349,6 +352,144 @@ namespace CloudNimble.XmlEssentials.Tests
                     }
                 }
                 """).Should().Be("<Row/>,True");
+        }
+
+        [TestMethod]
+        public void OptionalNillableWrapper_IsNullable_ReadsNilAndAbsenceAsNull_AndWritesNullAsNil()
+        {
+            // A wrapper that may be absent and is nillable may be left out or marked nil (XML Schema Part 1, 3.9.4 and
+            // the validation rule for xsi:nil in 3.3.4). A wrapper with no items is an empty list.
+            const string schema = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                  <xs:element name="Row">
+                    <xs:complexType>
+                      <xs:sequence>
+                        <xs:element name="Tags" minOccurs="0" nillable="true">
+                          <xs:complexType>
+                            <xs:sequence>
+                              <xs:element name="Tag" type="xs:string" minOccurs="0" maxOccurs="unbounded"/>
+                            </xs:sequence>
+                          </xs:complexType>
+                        </xs:element>
+                      </xs:sequence>
+                    </xs:complexType>
+                  </xs:element>
+                </xs:schema>
+                """;
+
+            var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "row.xsd");
+
+            diagnostics.Should().BeEmpty();
+            declared.Should().Equal(
+                "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
+                "  System.Collections.Generic.List<string>? Tags [" + S + ".XmlArrayAttribute(\"Tags\"), " + S + ".XmlArrayItemAttribute(\"Tag\")]",
+                "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
+                "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
+            XmlSerializerXsdMappingTests.Execute(schema, "row.xsd", """
+                using CloudNimble.Text.Xml;
+                using CloudNimble.Text.Xml.Serialization;
+                using XmlEssentials.Generated;
+
+                public static class Use
+                {
+                    private static string Both(string document)
+                    {
+                        var context = new RowXmlContext(new XmlSerializerOptions { OmitXmlDeclaration = true });
+                        var generated = XmlSerializer.Deserialize(document, context.Row)!.Tags;
+                        var reflected = XmlSerializer.Deserialize<Row>(document, new XmlSerializerOptions { OmitXmlDeclaration = true })!.Tags;
+                        var shown = generated is null ? "null" : "count " + generated.Count;
+                        var other = reflected is null ? "null" : "count " + reflected.Count;
+                        return shown == other ? shown : shown + " | reflection: " + other;
+                    }
+
+                    public static string Run()
+                    {
+                        var context = new RowXmlContext(new XmlSerializerOptions { OmitXmlDeclaration = true });
+                        var leftOut = new RowXmlContext(new XmlSerializerOptions { OmitXmlDeclaration = true, DefaultIgnoreCondition = XmlIgnoreCondition.WhenWritingNull });
+                        return string.Join("\n",
+                            XmlSerializer.Serialize(new Row(), context.Row),
+                            XmlSerializer.Serialize(new Row(), leftOut.Row),
+                            Both("<Row/>"),
+                            Both("<Row xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><Tags xsi:nil=\"true\"/></Row>"),
+                            Both("<Row><Tags/></Row>"));
+                    }
+                }
+                """).Should().Be(
+                    "<Row><Tags xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:nil=\"true\"/></Row>\n" +
+                    "<Row/>\n" +
+                    "null\n" +
+                    "null\n" +
+                    "count 0");
+        }
+
+        [TestMethod]
+        public void RequiredWrapperThatIsNotNillable_RefusesNil_AsReflectionDoes()
+        {
+            // A wrapper that must be present and is not nillable may not be marked nil (XML Schema Part 1, the
+            // validation rule for xsi:nil in 3.3.4): required says it is present, and IsNullable = false that it is
+            // never nil. A wrapper with no items is an empty list.
+            const string schema = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                  <xs:element name="Row">
+                    <xs:complexType>
+                      <xs:sequence>
+                        <xs:element name="Tags">
+                          <xs:complexType>
+                            <xs:sequence>
+                              <xs:element name="Tag" type="xs:string" minOccurs="0" maxOccurs="unbounded"/>
+                            </xs:sequence>
+                          </xs:complexType>
+                        </xs:element>
+                      </xs:sequence>
+                    </xs:complexType>
+                  </xs:element>
+                </xs:schema>
+                """;
+
+            var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "row.xsd");
+
+            diagnostics.Should().BeEmpty();
+            declared.Should().Equal(
+                "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
+                "  required System.Collections.Generic.List<string> Tags [" + S + ".XmlArrayAttribute(\"Tags\", IsNullable = false), " + S + ".XmlArrayItemAttribute(\"Tag\")]",
+                "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
+                "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
+            XmlSerializerXsdMappingTests.Execute(schema, "row.xsd", """
+                using CloudNimble.Text.Xml;
+                using XmlEssentials.Generated;
+
+                public static class Use
+                {
+                    private static string Read(System.Func<Row?> read)
+                    {
+                        try
+                        {
+                            return "count " + read()!.Tags.Count;
+                        }
+                        catch (XmlException ex)
+                        {
+                            return ex.Message;
+                        }
+                    }
+
+                    private static string Both(string document)
+                    {
+                        var context = new RowXmlContext(new XmlSerializerOptions { OmitXmlDeclaration = true });
+                        var generated = Read(() => XmlSerializer.Deserialize(document, context.Row));
+                        var reflected = Read(() => XmlSerializer.Deserialize<Row>(document, new XmlSerializerOptions { OmitXmlDeclaration = true }));
+                        return generated == reflected ? generated : generated + " | reflection: " + reflected;
+                    }
+
+                    public static string Run()
+                    {
+                        return string.Join("\n",
+                            Both("<Row xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><Tags xsi:nil=\"true\"/></Row>"),
+                            Both("<Row><Tags/></Row>"));
+                    }
+                }
+                """).Should().Be(
+                    "The member 'Tags' cannot be nil. Path: /Row/Tags | LineNumber: 1 | BytePositionInLine: 82.\n" +
+                    "count 0");
         }
 
         [TestMethod]
@@ -435,7 +576,7 @@ namespace CloudNimble.XmlEssentials.Tests
                 "Warning XMLESS018: The xs:attribute 'also' in 'Row' has both a name and a ref, so it is not generated. @ row.xsd(9,7)-(9,19) xs:attribute");
             declared.Should().Equal(
                 "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
-                "  required string Kept",
+                "  required string Kept [" + S + ".XmlElementAttribute(\"Kept\", IsNullable = false)]",
                 "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
                 "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
         }
@@ -469,7 +610,7 @@ namespace CloudNimble.XmlEssentials.Tests
                 "Warning XMLESS018: The element 'element' in no namespace in 'Row' is not an element of XML Schema, so it is not generated. @ row.xsd(8,9)-(8,16) element");
             declared.Should().Equal(
                 "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
-                "  required string Kept",
+                "  required string Kept [" + S + ".XmlElementAttribute(\"Kept\", IsNullable = false)]",
                 "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
                 "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
         }
@@ -573,7 +714,7 @@ namespace CloudNimble.XmlEssentials.Tests
             diagnostics.Should().Equal("Warning XMLESS018: The element 'maxLength' in no namespace in 'Code' is not an element of XML Schema, so it is not generated. @ row.xsd(3,7)-(3,16) maxLength");
             declared.Should().Equal(
                 "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
-                "  required string C",
+                "  required string C [" + S + ".XmlElementAttribute(\"C\", IsNullable = false)]",
                 "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
                 "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
         }
@@ -606,7 +747,7 @@ namespace CloudNimble.XmlEssentials.Tests
                 "Warning XMLESS018: The xs:element 'Empty' in 'Row' has minOccurs '', which is not a number, so it is not generated. @ row.xsd(6,50)-(6,59) minOccurs");
             declared.Should().Equal(
                 "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
-                "  required string Kept",
+                "  required string Kept [" + S + ".XmlElementAttribute(\"Kept\", IsNullable = false)]",
                 "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
                 "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
         }
@@ -789,7 +930,7 @@ namespace CloudNimble.XmlEssentials.Tests
             diagnostics.Should().Equal("Warning XMLESS018: The simple type 'Small' has a restriction with both a base and a simple type, so it is mapped as a string. @ row.xsd(2,5)-(2,19) xs:restriction");
             declared.Should().Equal(
                 "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
-                "  required string Count",
+                "  required string Count [" + S + ".XmlElementAttribute(\"Count\", IsNullable = false)]",
                 "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
                 "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
         }
@@ -860,7 +1001,7 @@ namespace CloudNimble.XmlEssentials.Tests
             diagnostics.Should().BeEmpty();
             declared.Should().Equal(
                 "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
-                "  required string Kept",
+                "  required string Kept [" + S + ".XmlElementAttribute(\"Kept\", IsNullable = false)]",
                 "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
                 "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
         }
@@ -895,7 +1036,7 @@ namespace CloudNimble.XmlEssentials.Tests
                 "  string? Plus [" + S + ".XmlElementAttribute(\"Plus\", IsNullable = false)]",
                 "  string? Minus [" + S + ".XmlElementAttribute(\"Minus\", IsNullable = false)]",
                 "  string? Spaced [" + S + ".XmlElementAttribute(\"Spaced\", IsNullable = false)]",
-                "  required string One",
+                "  required string One [" + S + ".XmlElementAttribute(\"One\", IsNullable = false)]",
                 "  required System.Collections.Generic.List<string> Two",
                 "  required System.Collections.Generic.List<string> Huge",
                 "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
@@ -929,8 +1070,8 @@ namespace CloudNimble.XmlEssentials.Tests
             declared.Should().Equal(
                 "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\", Namespace = \"urn:t\")]",
                 "  string? size [" + S + ".XmlAttributeAttribute(\"size\")]",
-                "  required string Count [" + S + ".XmlElementAttribute(\"Count\", Namespace = \"\")]",
-                "  required string Other [" + S + ".XmlElementAttribute(\"Other\", Namespace = \"\")]",
+                "  required string Count [" + S + ".XmlElementAttribute(\"Count\", Namespace = \"\", IsNullable = false)]",
+                "  required string Other [" + S + ".XmlElementAttribute(\"Other\", Namespace = \"\", IsNullable = false)]",
                 "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
                 "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
         }
@@ -961,7 +1102,7 @@ namespace CloudNimble.XmlEssentials.Tests
             diagnostics.Should().Equal("Warning XMLESS018: The type 'xsd:int' that 'Row' refers to has a prefix that no namespace declaration binds. It is mapped as a string. @ row.xsd(7,33)-(7,37) type");
             declared.Should().Equal(
                 "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
-                "  required string Count",
+                "  required string Count [" + S + ".XmlElementAttribute(\"Count\", IsNullable = false)]",
                 "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
                 "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
         }
@@ -992,7 +1133,7 @@ namespace CloudNimble.XmlEssentials.Tests
             diagnostics.Should().BeEmpty();
             declared.Should().Equal(
                 "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
-                "  required string Own",
+                "  required string Own [" + S + ".XmlElementAttribute(\"Own\", IsNullable = false)]",
                 "  required decimal BuiltIn",
                 "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
                 "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
@@ -1037,7 +1178,7 @@ namespace CloudNimble.XmlEssentials.Tests
                 "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
                 "  required int id [" + S + ".XmlAttributeAttribute(\"id\")]",
                 "  string? tag [" + S + ".XmlAttributeAttribute(\"tag\")]",
-                "  required string Name",
+                "  required string Name [" + S + ".XmlElementAttribute(\"Name\", IsNullable = false)]",
                 "  string? Note [" + S + ".XmlElementAttribute(\"Note\", IsNullable = false)]",
                 "class " + G + "RowXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Row>]",
                 "  " + S + ".XmlTypeInfo<" + G + "Row> Row");
@@ -1051,7 +1192,107 @@ namespace CloudNimble.XmlEssentials.Tests
                 "read 1,a,n,t\n" +
                 "The required member 'Name' is missing. Path: /Row | LineNumber: 1 | BytePositionInLine: 19.\n" +
                 "The required member 'id' is missing. Path: /Row | LineNumber: 1 | BytePositionInLine: 26.\n" +
-                "The required member 'Name' cannot be nil. Path: /Row/Name | LineNumber: 1 | BytePositionInLine: 89.");
+                "The member 'Name' cannot be nil. Path: /Row/Name | LineNumber: 1 | BytePositionInLine: 89.");
+        }
+
+        [TestMethod]
+        public void EveryShapeOfAnElementAndOfAWrapper_IsReadAndWrittenAsTheSchemaSays_ThroughTheContextAndReflection()
+        {
+            // minOccurs says whether the element must be present, which makes the member required, and nillable whether
+            // it may be nil, which IsNullable = false says it may not. Each row reads the element absent, empty, nil and
+            // with a value, then writes the member holding null and holding a value, through the generated context and
+            // through reflection, which must agree.
+            static string Element(string name, string occurs, string nillable) =>
+                "<xs:element name=\"" + name + "\"><xs:complexType><xs:sequence><xs:element name=\"Value\" type=\"xs:string\"" + occurs + nillable + "/></xs:sequence></xs:complexType></xs:element>";
+            static string Wrapper(string name, string occurs, string nillable) =>
+                "<xs:element name=\"" + name + "\"><xs:complexType><xs:sequence><xs:element name=\"Items\"" + occurs + nillable
+                + "><xs:complexType><xs:sequence><xs:element name=\"Item\" type=\"xs:string\" minOccurs=\"0\" maxOccurs=\"unbounded\"/></xs:sequence></xs:complexType></xs:element></xs:sequence></xs:complexType></xs:element>";
+            const string Optional = " minOccurs=\"0\"";
+            const string Nillable = " nillable=\"true\"";
+            var schema = "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">"
+                + Element("OptionalNillable", Optional, Nillable) + Element("RequiredNillable", "", Nillable) + Element("OptionalNeverNil", Optional, "") + Element("RequiredNeverNil", "", "")
+                + Wrapper("WrappedOptionalNillable", Optional, Nillable) + Wrapper("WrappedRequiredNillable", "", Nillable) + Wrapper("WrappedOptionalNeverNil", Optional, "") + Wrapper("WrappedRequiredNeverNil", "", "")
+                + "</xs:schema>";
+
+            var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "shapes.xsd");
+
+            diagnostics.Should().BeEmpty();
+            declared.Where(line => line.StartsWith("  ", StringComparison.Ordinal) && !line.Contains("XmlTypeInfo")).Should().Equal(
+                "  string? Value",
+                "  required string? Value",
+                "  string? Value [" + S + ".XmlElementAttribute(\"Value\", IsNullable = false)]",
+                "  required string Value [" + S + ".XmlElementAttribute(\"Value\", IsNullable = false)]",
+                "  System.Collections.Generic.List<string>? Items [" + S + ".XmlArrayAttribute(\"Items\"), " + S + ".XmlArrayItemAttribute(\"Item\")]",
+                "  required System.Collections.Generic.List<string>? Items [" + S + ".XmlArrayAttribute(\"Items\"), " + S + ".XmlArrayItemAttribute(\"Item\")]",
+                "  System.Collections.Generic.List<string>? Items [" + S + ".XmlArrayAttribute(\"Items\", IsNullable = false), " + S + ".XmlArrayItemAttribute(\"Item\")]",
+                "  required System.Collections.Generic.List<string> Items [" + S + ".XmlArrayAttribute(\"Items\", IsNullable = false), " + S + ".XmlArrayItemAttribute(\"Item\")]");
+            XmlSerializerXsdMappingTests.Execute(schema, "shapes.xsd", """
+                using System;
+                using System.Collections.Generic;
+                using CloudNimble.Text.Xml;
+                using CloudNimble.Text.Xml.Serialization;
+                using XmlEssentials.Generated;
+
+                public static class Use
+                {
+                    private const string Nil = " xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:nil=\"true\"";
+
+                    private static readonly XmlSerializerOptions Reflection = new() { OmitXmlDeclaration = true };
+
+                    private static string Try(Func<string> work)
+                    {
+                        try
+                        {
+                            return work();
+                        }
+                        catch (XmlException ex)
+                        {
+                            return ex.Message;
+                        }
+                    }
+
+                    private static string Both<T>(XmlTypeInfo<T> info, Func<XmlTypeInfo<T>?, string> work)
+                    {
+                        var generated = Try(() => work(info));
+                        var reflected = Try(() => work(null));
+                        return generated == reflected ? generated : generated + " | reflection: " + reflected;
+                    }
+
+                    private static string Row<T>(XmlTypeInfo<T> info, string member, string value, Func<T, string> show, T holdingNull, T holdingValue)
+                    {
+                        var root = typeof(T).Name;
+                        string Read(string body) => Both(info, i => show(i is null ? XmlSerializer.Deserialize<T>("<" + root + ">" + body + "</" + root + ">", Reflection)! : XmlSerializer.Deserialize("<" + root + ">" + body + "</" + root + ">", i)!));
+                        string Write(T item) => Both(info, i => i is null ? XmlSerializer.Serialize(item, Reflection) : XmlSerializer.Serialize(item, i));
+                        return root + ": " + string.Join(" | ", Read(""), Read("<" + member + "/>"), Read("<" + member + Nil + "/>"), Read("<" + member + ">" + value + "</" + member + ">"), Write(holdingNull), Write(holdingValue));
+                    }
+
+                    private static string Text(string? value) => value is null ? "null" : "'" + value + "'";
+
+                    private static string List(List<string>? items) => items is null ? "null" : "[" + string.Join(",", items) + "]";
+
+                    public static string Run()
+                    {
+                        var context = new ShapesXmlContext(new XmlSerializerOptions { OmitXmlDeclaration = true });
+                        return string.Join("\n",
+                            Row(context.OptionalNillable, "Value", "a", r => Text(r.Value), new OptionalNillable(), new OptionalNillable { Value = "a" }),
+                            Row(context.RequiredNillable, "Value", "a", r => Text(r.Value), new RequiredNillable { Value = null }, new RequiredNillable { Value = "a" }),
+                            Row(context.OptionalNeverNil, "Value", "a", r => Text(r.Value), new OptionalNeverNil(), new OptionalNeverNil { Value = "a" }),
+                            Row(context.RequiredNeverNil, "Value", "a", r => Text(r.Value), new RequiredNeverNil { Value = null! }, new RequiredNeverNil { Value = "a" }),
+                            Row(context.WrappedOptionalNillable, "Items", "<Item>a</Item>", r => List(r.Items), new WrappedOptionalNillable(), new WrappedOptionalNillable { Items = ["a"] }),
+                            Row(context.WrappedRequiredNillable, "Items", "<Item>a</Item>", r => List(r.Items), new WrappedRequiredNillable { Items = null }, new WrappedRequiredNillable { Items = ["a"] }),
+                            Row(context.WrappedOptionalNeverNil, "Items", "<Item>a</Item>", r => List(r.Items), new WrappedOptionalNeverNil(), new WrappedOptionalNeverNil { Items = ["a"] }),
+                            Row(context.WrappedRequiredNeverNil, "Items", "<Item>a</Item>", r => List(r.Items), new WrappedRequiredNeverNil { Items = null! }, new WrappedRequiredNeverNil { Items = ["a"] }));
+                    }
+                }
+                """).Should().Be(
+                "OptionalNillable: null | '' | null | 'a' | <OptionalNillable><Value" + Xsi + " xsi:nil=\"true\"/></OptionalNillable> | <OptionalNillable><Value>a</Value></OptionalNillable>\n" +
+                "RequiredNillable: The required member 'Value' is missing. Path: /RequiredNillable | LineNumber: 1 | BytePositionInLine: 38. | '' | null | 'a' | <RequiredNillable><Value" + Xsi + " xsi:nil=\"true\"/></RequiredNillable> | <RequiredNillable><Value>a</Value></RequiredNillable>\n" +
+                "OptionalNeverNil: null | '' | The member 'Value' cannot be nil. Path: /OptionalNeverNil/Value | LineNumber: 1 | BytePositionInLine: 96. | 'a' | <OptionalNeverNil/> | <OptionalNeverNil><Value>a</Value></OptionalNeverNil>\n" +
+                "RequiredNeverNil: The required member 'Value' is missing. Path: /RequiredNeverNil | LineNumber: 1 | BytePositionInLine: 38. | '' | The member 'Value' cannot be nil. Path: /RequiredNeverNil/Value | LineNumber: 1 | BytePositionInLine: 96. | 'a' | The required property or field 'Value' on type 'XmlEssentials.Generated.RequiredNeverNil' doesn't allow getting null values, because its element cannot be nil. Path: /RequiredNeverNil. | <RequiredNeverNil><Value>a</Value></RequiredNeverNil>\n" +
+                "WrappedOptionalNillable: null | [] | null | [a] | <WrappedOptionalNillable><Items" + Xsi + " xsi:nil=\"true\"/></WrappedOptionalNillable> | <WrappedOptionalNillable><Items><Item>a</Item></Items></WrappedOptionalNillable>\n" +
+                "WrappedRequiredNillable: The required member 'Items' is missing. Path: /WrappedRequiredNillable | LineNumber: 1 | BytePositionInLine: 52. | [] | null | [a] | <WrappedRequiredNillable><Items" + Xsi + " xsi:nil=\"true\"/></WrappedRequiredNillable> | <WrappedRequiredNillable><Items><Item>a</Item></Items></WrappedRequiredNillable>\n" +
+                "WrappedOptionalNeverNil: null | [] | The member 'Items' cannot be nil. Path: /WrappedOptionalNeverNil/Items | LineNumber: 1 | BytePositionInLine: 103. | [a] | <WrappedOptionalNeverNil/> | <WrappedOptionalNeverNil><Items><Item>a</Item></Items></WrappedOptionalNeverNil>\n" +
+                "WrappedRequiredNeverNil: The required member 'Items' is missing. Path: /WrappedRequiredNeverNil | LineNumber: 1 | BytePositionInLine: 52. | [] | The member 'Items' cannot be nil. Path: /WrappedRequiredNeverNil/Items | LineNumber: 1 | BytePositionInLine: 103. | [a] | The required property or field 'Items' on type 'XmlEssentials.Generated.WrappedRequiredNeverNil' doesn't allow getting null values, because its element cannot be nil. Path: /WrappedRequiredNeverNil. | <WrappedRequiredNeverNil><Items><Item>a</Item></Items></WrappedRequiredNeverNil>");
         }
 
         #endregion

@@ -2,6 +2,7 @@ using System;
 using System.Buffers;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using CloudNimble.Text.Xml;
 using CloudNimble.Text.Xml.Serialization;
@@ -166,6 +167,15 @@ namespace CloudNimble.XmlEssentials.Tests
             cdataWriter.Dispose();
             Encoding.UTF8.GetString(cdata.WrittenSpan).Should().Be("<n><![CDATA[a]]]]><![CDATA[>b]]></n>");
 
+            // A value is written as CDATA in the text its converter writes.
+            var typed = new ArrayBufferWriter<byte>();
+            var typedWriter = new Utf8XmlWriter(typed, new XmlWriterOptions { OmitXmlDeclaration = true });
+            typedWriter.WriteStartElement("n");
+            XmlMetadataServices.WriteCData(typedWriter, -9, info);
+            typedWriter.WriteEndElement();
+            typedWriter.Dispose();
+            Encoding.UTF8.GetString(typed.WrittenSpan).Should().Be("<n><![CDATA[-9]]></n>");
+
             var leaf = new ArrayBufferWriter<byte>();
             var leafWriter = new Utf8XmlWriter(leaf, new XmlWriterOptions { OmitXmlDeclaration = true });
             leafWriter.WriteStartElement("root");
@@ -183,6 +193,8 @@ namespace CloudNimble.XmlEssentials.Tests
             FluentActions.Invoking(() => XmlMetadataServices.WriteAttribute(null!, new XmlName("n"), 1, info)).Should().ThrowExactly<ArgumentNullException>();
             FluentActions.Invoking(() => XmlMetadataServices.WriteAttribute(live, new XmlName("n"), 1, null!)).Should().ThrowExactly<ArgumentNullException>();
             FluentActions.Invoking(() => XmlMetadataServices.WriteCData(null!, "x")).Should().ThrowExactly<ArgumentNullException>();
+            FluentActions.Invoking(() => XmlMetadataServices.WriteCData(null!, 1, info)).Should().ThrowExactly<ArgumentNullException>();
+            FluentActions.Invoking(() => XmlMetadataServices.WriteCData(live, 1, null!)).Should().ThrowExactly<ArgumentNullException>();
             FluentActions.Invoking(() => XmlMetadataServices.WriteLeafStart(null!, "<n>"u8)).Should().ThrowExactly<ArgumentNullException>();
             FluentActions.Invoking(() => XmlMetadataServices.WriteLeafEnd(null!, "</n>"u8)).Should().ThrowExactly<ArgumentNullException>();
             live.WriteEndElement();
@@ -292,6 +304,42 @@ namespace CloudNimble.XmlEssentials.Tests
             attribute.Type.Should().Be(typeof(int));
             attribute.TypeInfoPropertyName.Should().Be("N");
             attribute.GenerationMode.Should().Be(XmlSourceGenerationMode.Metadata);
+        }
+
+        [TestMethod]
+        public void XmlSourceGenerationOptionsAttribute_StartsWithEveryPropertyAtTheDefaultItDocuments()
+        {
+            // Every property the attribute declares, so one added later is held to its documented default too.
+            var attribute = new XmlSourceGenerationOptionsAttribute();
+
+            typeof(XmlSourceGenerationOptionsAttribute).GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                .OrderBy(property => property.Name, StringComparer.Ordinal)
+                .Select(property => property.Name + "=" + (property.GetValue(attribute)?.ToString() ?? "null"))
+                .Should().Equal(
+                    "AttributeNamingPolicy=Unspecified",
+                    "CharHandling=Character",
+                    "DefaultCollectionMapping=Unwrapped",
+                    "DefaultIgnoreCondition=Never",
+                    "DefaultNamespace=null",
+                    "DefaultPropertyMapping=Element",
+                    "ElementNamingPolicy=Unspecified",
+                    "EmitByteOrderMark=False",
+                    "EnumHandling=Name",
+                    "GenerationMode=Default",
+                    "IgnoreReadOnlyFields=False",
+                    "IgnoreReadOnlyProperties=False",
+                    "IncludeFields=False",
+                    "MaxDepth=0",
+                    "MemberOrder=PropertiesFirst",
+                    "OmitXmlDeclaration=False",
+                    "PreferredObjectCreationHandling=Replace",
+                    "PropertyNameCaseInsensitive=False",
+                    "PropertyNamingPolicy=Unspecified",
+                    "RespectNullableAnnotations=False",
+                    "UnknownTypeHandling=XmlElement",
+                    "UtcOffsetHandling=WriteOffset",
+                    "WriteIndented=False",
+                    "XmlVersion=Version10");
         }
 
         [TestMethod]

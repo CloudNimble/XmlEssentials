@@ -328,6 +328,8 @@ namespace CloudNimble.XmlEssentials.Tests
         [DataRow("[XmlRequired, XmlIgnore(Condition = XmlIgnoreCondition.WhenReading), XmlText] public Code? Name { get; set; }", DisplayName = "a converter on the type")]
         [DataRow("[XmlRequired, XmlIgnore(Condition = XmlIgnoreCondition.WhenReading), XmlMixed] public List<XmlMixedContentItem> Name { get; set; } = new();", DisplayName = "mixed content")]
         [DataRow("[XmlRequired, XmlIgnore(Condition = XmlIgnoreCondition.WhenReading), XmlElement(IsNullable = true)] public List<int> Name { get; set; } = new();", DisplayName = "IsNullable on a collection")]
+        [DataRow("[XmlRequired, XmlIgnore(Condition = XmlIgnoreCondition.WhenReading), XmlArray(IsNullable = true)] public List<int> Name { get; set; } = new();", DisplayName = "IsNullable on a wrapper")]
+        [DataRow("[XmlRequired, XmlIgnore(Condition = XmlIgnoreCondition.WhenReading), XmlArray(IsNullable = false)] public List<int> Name { get; set; } = new();", DisplayName = "IsNullable = false on a wrapper")]
         public async Task MembersWithASingleValueOrMixedContent_AreReported_WhenIgnoredWhenReading(string members)
         {
             // A converter makes a complex type one value, and a collection of mixed content items is what mixed content

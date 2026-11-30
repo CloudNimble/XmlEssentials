@@ -158,13 +158,12 @@ namespace CloudNimble.XmlEssentials.Tests
         }
 
         [TestMethod]
-        public void RequiredCatalog_MissingTitle_Throws()
+        public void RequiredCatalog_MissingTitle_Throws_AndANilTitleIsNull()
         {
             FluentActions.Invoking(() => XmlSerializer.Deserialize<RequiredCatalog>("<RequiredCatalog/>"))
                 .Should().ThrowExactly<XmlException>().Which.Message.Should().Be("The required member 'Title' is missing. Path: /RequiredCatalog | LineNumber: 1 | BytePositionInLine: 19.");
-            FluentActions.Invoking(() => XmlSerializer.Deserialize<RequiredCatalog>(
-                    "<RequiredCatalog><Title xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:nil=\"true\"/></RequiredCatalog>"))
-                .Should().ThrowExactly<XmlException>().Which.Message.Should().Be("The required member 'Title' cannot be nil. Path: /RequiredCatalog/Title | LineNumber: 1 | BytePositionInLine: 95.");
+            XmlSerializer.Deserialize<RequiredCatalog>("<RequiredCatalog><Title xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:nil=\"true\"/></RequiredCatalog>")!
+                .Title.Should().BeNull("a required member must be present, and one whose type can hold null may be nil");
         }
 
         [TestMethod]
@@ -276,6 +275,18 @@ namespace CloudNimble.XmlEssentials.Tests
             XmlSerializer.Serialize(new CDataMapped { Value = "a<b" }, Bare).Should().Be("<CDataMapped><![CDATA[a<b]]></CDataMapped>");
             XmlSerializer.Deserialize<CDataMapped>("<CDataMapped><![CDATA[a<b]]></CDataMapped>")!.Value.Should().Be("a<b");
             XmlSerializer.Deserialize<CDataMapped>("<CDataMapped>plain</CDataMapped>")!.Value.Should().Be("plain");
+        }
+
+        [TestMethod]
+        public void MemberThatNoTypeArgumentCanBe_IsNotSupported()
+        {
+            // A pointer, a function pointer and a ref struct are refused as a type with no converter is.
+            FluentActions.Invoking(() => XmlSerializer.Serialize(new PointerMember { Name = "a" }, Bare))
+                .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be("The type 'System.Int32*' is not supported.");
+            FluentActions.Invoking(() => XmlSerializer.Serialize(new FunctionPointerMember { Name = "a" }, Bare))
+                .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be("The type 'System.Void(System.Int32)' is not supported.");
+            FluentActions.Invoking(() => XmlSerializer.Deserialize<SpanMember>("<SpanMember/>", Bare))
+                .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be("The type 'System.Span`1[System.Int32]' is not supported.");
         }
 
         [TestMethod]

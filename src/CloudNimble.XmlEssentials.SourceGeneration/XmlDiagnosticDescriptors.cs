@@ -169,7 +169,8 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             isEnabledByDefault: true);
 
         /// <summary>
-        /// XMLESS019: a member whose type cannot be null sets <c>IsNullable</c> to <see langword="true"/>.
+        /// XMLESS019: a member whose type cannot be null sets <c>IsNullable</c> to <see langword="true"/>. Only an element
+        /// attribute can: <c>XmlArrayAttribute</c> counts only on a collection, which can always hold null.
         /// </summary>
         internal static readonly DiagnosticDescriptor NillableTypeCannotBeNull = new(
             id: "XMLESS019",
@@ -180,29 +181,32 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             isEnabledByDefault: true);
 
         /// <summary>
-        /// XMLESS020: <c>IsNullable</c> says what the member already does.
+        /// XMLESS020: the <c>IsNullable</c> of <c>XmlElementAttribute</c> or <c>XmlArrayAttribute</c> is never read, or says
+        /// what the member already does. The first argument names the attribute.
         /// </summary>
         internal static readonly DiagnosticDescriptor NillableHasNoEffect = new(
             id: "XMLESS020",
             title: "IsNullable has no effect",
-            messageFormat: "XmlElementAttribute.IsNullable on '{0}' has no effect, because {1}",
+            messageFormat: "{0}.IsNullable on '{1}' has no effect, because {2}",
             category: "XmlEssentials",
             defaultSeverity: DiagnosticSeverity.Warning,
             isEnabledByDefault: true);
 
         /// <summary>
-        /// XMLESS021: <c>IsNullable</c> and the rest of the member ask for different things when a null is written.
+        /// XMLESS021: the <c>IsNullable</c> of <c>XmlElementAttribute</c> or <c>XmlArrayAttribute</c> and the rest of the
+        /// member ask for different things when a null is written. The first argument names the attribute.
         /// </summary>
         internal static readonly DiagnosticDescriptor NillableConflictsWithIgnore = new(
             id: "XMLESS021",
             title: "IsNullable conflicts with how the member is written",
-            messageFormat: "XmlElementAttribute.IsNullable on '{0}' conflicts with how the member is written: {1}",
+            messageFormat: "{0}.IsNullable on '{1}' conflicts with how the member is written: {2}",
             category: "XmlEssentials",
             defaultSeverity: DiagnosticSeverity.Warning,
             isEnabledByDefault: true);
 
         /// <summary>
-        /// XMLESS022: the element attributes of a member set <c>IsNullable</c> to both values.
+        /// XMLESS022: the element attributes of a member set <c>IsNullable</c> to both values. A member has one
+        /// <c>XmlArrayAttribute</c>, and none beside an element attribute, so a wrapper cannot disagree.
         /// </summary>
         internal static readonly DiagnosticDescriptor NillableDisagrees = new(
             id: "XMLESS022",

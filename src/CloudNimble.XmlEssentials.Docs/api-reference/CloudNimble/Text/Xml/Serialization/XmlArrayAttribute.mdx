@@ -139,6 +139,7 @@ Wrapper missing: null
 - `[XmlPropertyName]` on the same member takes precedence over `ElementName`, and `[XmlPropertyOrder]` takes precedence over `Order`.
 - A member can't have both `[XmlArray]` and `[XmlElement]` or `[XmlElement<T>]`: the first says the items are in a wrapper element, the second that they're the member's own elements. The pair throws a `NotSupportedException` the first time the type is used, as it does in `System.Xml.Serialization`, and so does `[XmlArray]` together with `[XmlAttribute]`, `[XmlText]`, `[XmlCData]`, `[XmlMixed]`, or `[XmlExtensionData]`. Use `[XmlArrayItem]` to name the items in the wrapper.
 - A `null` wrapped collection is written as the wrapper marked `xsi:nil="true"`. It is left out when the ignore condition that applies to the member is `WhenWritingNull`, `WhenWritingNullReference`, or `WhenWritingDefault`.
+- `IsNullable = false` says the wrapper is never nil: a `null` collection is left out, a wrapper marked `xsi:nil="true"` is refused when it is read, and on a `required` member the writer refuses a `null`. `IsNullable = true` states the default. `required` or `[XmlRequired]` says the wrapper must be present, which is a separate question. See [Say whether an element may be nil](/guides/null-and-nil#say-whether-an-element-may-be-nil).
 - The attribute applies to collections. A dictionary is always written inside an element named after the member, without it.
 
 ## Constructors
@@ -217,6 +218,57 @@ converted by the element naming policy. The default is [`null`](https://learn.mi
 #### Remarks
 
 An [XmlPropertyNameAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlPropertyNameAttribute) on the same member takes precedence over this property.
+
+### <Icon icon="tag" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> IsNullable
+
+Gets or sets a value that indicates whether the wrapper element may be marked `xsi:nil="true"`, as
+`nillable` says on an element declaration of XML Schema.
+
+#### Syntax
+
+```csharp
+public bool IsNullable { get; set; }
+```
+
+#### Property Value
+
+Type: `bool`
+[`true`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool) if the wrapper may be nil; otherwise, [`false`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool). The property reads
+[`false`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool) until it is set, and only a value that is set counts.
+
+#### Examples
+
+```csharp
+public sealed class Order
+{
+    // Must be present, and may be nil: <Lines xsi:nil="true"/> is null, and <Lines/> is an empty list.
+    [XmlArray("Lines")]
+    public required List<string>? Lines { get; set; }
+
+    // Must be present, and is never nil: <Codes xsi:nil="true"/> is refused, and a null is refused when it is written.
+    [XmlArray("Codes", IsNullable = false)]
+    public required List<int> Codes { get; set; }
+
+    // May be absent, and is never nil: a null is left out, and <Notes xsi:nil="true"/> is refused.
+    [XmlArray("Notes", IsNullable = false)]
+    public List<string>? Notes { get; set; }
+}
+```
+
+#### Remarks
+
+Nil is about the value, and being required is about the element. A wrapper that does not set this property
+may be nil, whether or not it is required: `xsi:nil` is read as a null collection, and a null collection
+is written as the wrapper marked `xsi:nil` unless the ignore condition leaves it out. A wrapper with no
+items is an empty collection, never a null one. `required` and
+[XmlRequiredAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlRequiredAttribute) say only that the wrapper must be present.
+
+Set to [`false`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool), the wrapper is never nil: `xsi:nil` on it is an [XmlException](/api-reference/CloudNimble/Text/Xml/XmlException),
+and a null is left out, whatever the ignore condition. A member that is also required has no document for a
+null, which may be neither absent nor nil, so a null is an [XmlException](/api-reference/CloudNimble/Text/Xml/XmlException) when it is written.
+
+Set to [`true`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool), it states the default. The property counts only on a collection, as the rest
+of this attribute does.
 
 ### <Icon icon="tag" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> Namespace
 

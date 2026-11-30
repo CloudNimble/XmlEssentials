@@ -342,6 +342,25 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         }
 
         /// <summary>
+        /// Returns a named argument as a bool, or null when the attribute does not set it.
+        /// </summary>
+        /// <param name="attribute">The attribute.</param>
+        /// <param name="name">The name of the argument.</param>
+        /// <returns>The value, or null.</returns>
+        internal static bool? GetNullableBool(AttributeData attribute, string name)
+        {
+            foreach (var argument in attribute.NamedArguments)
+            {
+                if (argument.Key == name && argument.Value.Value is bool value)
+                {
+                    return value;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
         /// Returns a named argument as an int, or null when the attribute does not set it.
         /// </summary>
         /// <param name="attribute">The attribute.</param>
@@ -443,18 +462,24 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         }
 
         /// <summary>
-        /// Returns the value the element attributes of <paramref name="member"/> set <c>IsNullable</c> to, as the
-        /// runtime library reads it: only a value that is written counts.
+        /// Returns the value the attributes that name the element of <paramref name="member"/> set <c>IsNullable</c> to,
+        /// as the runtime library reads it: only a value that is written counts.
         /// </summary>
         /// <param name="member">The property or field.</param>
         /// <param name="known">The known types of the compilation.</param>
         /// <param name="conflict">Set to <see langword="true"/> when one attribute sets it to <see langword="true"/> and another to <see langword="false"/>.</param>
-        /// <returns>The value, or <see langword="null"/> when no element attribute of the member sets it.</returns>
+        /// <returns>The value, or <see langword="null"/> when no attribute of the member that counts sets it.</returns>
+        /// <remarks>
+        /// The attribute is <c>XmlArrayAttribute</c> on a collection it wraps (<see cref="WrapperOf"/>), and otherwise
+        /// the element attributes. A member with both is refused for its placements before either is read, so a wrapper's
+        /// value is never weighed against an element's.
+        /// </remarks>
         internal static bool? NillableIfSet(ISymbol member, KnownSymbols known, out bool conflict)
         {
             bool? value = null;
             conflict = false;
-            foreach (var attribute in GetAttributes(member, known.ElementAttribute))
+            var attributes = WrapperOf(member, known) is { } wrapper ? new List<AttributeData> { wrapper } : GetAttributes(member, known.ElementAttribute);
+            foreach (var attribute in attributes)
             {
                 foreach (var argument in attribute.NamedArguments)
                 {
@@ -470,6 +495,26 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             }
 
             return value;
+        }
+
+        /// <summary>
+        /// Returns the <c>XmlArrayAttribute</c> of <paramref name="member"/> when it wraps the member's items, as the runtime
+        /// library uses it: on a collection whose member names no converter of its own.
+        /// </summary>
+        /// <param name="member">The property or field.</param>
+        /// <param name="known">The known types of the compilation.</param>
+        /// <returns>The attribute, or <see langword="null"/> when the member has none or it says nothing about the member.</returns>
+        /// <remarks>
+        /// On any other member the runtime library passes the attribute over, its <c>IsNullable</c> with the rest.
+        /// </remarks>
+        internal static AttributeData? WrapperOf(ISymbol member, KnownSymbols known)
+        {
+            var type = member is IPropertySymbol property ? property.Type : ((IFieldSymbol)member).Type;
+            return GetAttribute(member, known.ArrayAttribute) is { } array
+                && TypeGraphWalker.TryCollectionElement(type, known, out _)
+                && GetAttribute(member, known.ConverterAttribute) is null
+                ? array
+                : null;
         }
 
         /// <summary>
@@ -495,10 +540,28 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// Returns the fully qualified C# type name for use in generated source.
         /// </summary>
         /// <param name="type">The type.</param>
-        /// <returns>The name, prefixed with <c>global::</c>.</returns>
+        /// <returns>The name, prefixed with <c>global::</c>; <c>object</c> for <see langword="dynamic"/>.</returns>
+        /// <remarks>
+        /// <see langword="dynamic"/> is <see cref="object"/> at run time and converts to it both ways, but <c>typeof(dynamic)</c>
+        /// does not compile (CS1962), so generated code names it <c>object</c>.
+        /// </remarks>
         internal static string FullName(ITypeSymbol type)
         {
-            return type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+            return type.TypeKind is TypeKind.Dynamic ? "object" : type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        }
+
+        /// <summary>
+        /// Returns where a diagnostic about <paramref name="symbol"/> is reported: its first declaration, or no location.
+        /// </summary>
+        /// <param name="symbol">A type or a member.</param>
+        /// <returns>The first of <see cref="ISymbol.Locations"/>, or <see cref="Location.None"/> when the symbol has none.</returns>
+        /// <remarks>
+        /// A symbol declared in source is in a file and one read from an assembly is in its metadata, but some have no
+        /// location at all, such as the elements of a tuple that a referenced assembly declares.
+        /// </remarks>
+        internal static Location LocationOf(ISymbol symbol)
+        {
+            return symbol.Locations.Length > 0 ? symbol.Locations[0] : Location.None;
         }
 
         /// <summary>

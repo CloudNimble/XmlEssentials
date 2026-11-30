@@ -168,12 +168,10 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         internal static InterceptorSpec? TransformInvocation(SyntaxNode node, SemanticModel semanticModel, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
-            if (node is not InvocationExpressionSyntax invocation
-                || invocation.Expression is not MemberAccessExpressionSyntax)
-            {
-                return null;
-            }
 
+            // The syntax predicate passes only an invocation of a member access named Serialize or Deserialize, so a
+            // method of XmlSerializer it binds to has that name.
+            var invocation = (InvocationExpressionSyntax)node;
             if (semanticModel.GetSymbolInfo(invocation, token).Symbol is not IMethodSymbol symbol)
             {
                 return null;
@@ -181,11 +179,6 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
 
             var known = KnownSymbols.Get(semanticModel.Compilation);
             if (!KnownSymbols.IsDefinition(symbol.ContainingType, known.Serializer))
-            {
-                return null;
-            }
-
-            if (symbol.Name is not "Serialize" and not "Deserialize")
             {
                 return null;
             }
@@ -208,7 +201,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             }
 
             // Roslyn returns no location only for a callee that is not a name, a member access or a member
-            // binding. The callee is a member access, as checked on entry, so there is always a location.
+            // binding. The callee is a member access, as the syntax predicate requires, so there is always a location.
             var location = semanticModel.GetInterceptableLocation(invocation, token)!;
 
             // An interceptor must have the parameter types, the ref kinds, and the return type of the method

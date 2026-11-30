@@ -77,12 +77,14 @@ namespace CloudNimble.XmlEssentials.Tests
                 }
                 """;
             var (_, diagnostics, _) = GeneratorTestHost.Run(source);
-            diagnostics.Where(d => d.Id.StartsWith("XMLESS", System.StringComparison.Ordinal)).Select(d => d.Id).Should().Equal("XMLESS001");
+            GeneratorTestHost.DescribeSourceDiagnostics(diagnostics).Should().Equal(
+                "Error XMLESS001: 'AppXmlContext' must be a partial class that inherits XmlSerializerContext @ (8,15)-(8,28) AppXmlContext");
         }
 
         [TestMethod]
-        public void SerializableThatNamesNoType_OrATypeThatDoesNotExist_IsLeftToTheCompiler()
+        public void SerializableThatNamesNoType_ATypeThatDoesNotExist_OrAClassDerivedFromIt_IsLeftToTheCompiler()
         {
+            // The attribute is sealed, so the compiler gives a class derived from it no base type, and it lists nothing.
             const string source = """
                 using CloudNimble.Text.Xml.Serialization;
 
@@ -91,19 +93,26 @@ namespace CloudNimble.XmlEssentials.Tests
                     public string? Name { get; set; }
                 }
 
+                public sealed class ListedAttribute : XmlSerializableAttribute<Person> { }
+
                 [XmlSerializable<Person>]
                 [XmlSerializable]
                 [XmlSerializable<Missing>]
+                [Listed]
                 internal partial class AppXmlContext : XmlSerializerContext
                 {
                 }
                 """;
             var (compilation, diagnostics, generated) = GeneratorTestHost.Run(source);
-            diagnostics.Where(d => d.Id.StartsWith("XMLESS", System.StringComparison.Ordinal)).Select(d => d.Id + ": " + d.GetMessage()).Should().Equal(
-                "XMLESS002: The type 'Missing' cannot be serialized by XmlEssentials");
-            compilation.GetDiagnostics().Where(d => d.Severity is DiagnosticSeverity.Error).Select(d => d.Id).Distinct().Should().Equal("CS0305", "CS0246");
+            GeneratorTestHost.DescribeSourceDiagnostics(diagnostics).Should().Equal(
+                "Error XMLESS002: The type 'Missing' cannot be serialized by XmlEssentials @ (11,1)-(11,25) XmlSerializable<Missing>");
+            compilation.GetDiagnostics().Where(d => d.Severity is DiagnosticSeverity.Error).Select(d => GeneratorTestHost.Describe(d)).Should().Equal(
+                "Error CS0509: 'ListedAttribute': cannot derive from sealed type 'XmlSerializableAttribute<Person>' @ (7,38)-(7,70) XmlSerializableAttribute<Person>",
+                "Error CS0305: Using the generic type 'XmlSerializableAttribute<T>' requires 1 type arguments @ (10,1)-(10,16) XmlSerializable",
+                "Error CS0246: The type or namespace name 'Missing' could not be found (are you missing a using directive or an assembly reference?) @ (11,17)-(11,24) Missing",
+                "Error CS0616: 'ListedAttribute' is not an attribute class @ (12,1)-(12,7) Listed");
             Declared(compilation, generated).Should().Equal(
-                "class AppXmlContext : XmlSerializerContext [CloudNimble.Text.Xml.Serialization.XmlSerializableAttribute<Person>, CloudNimble.Text.Xml.Serialization.XmlSerializableAttribute, CloudNimble.Text.Xml.Serialization.XmlSerializableAttribute<Missing>]",
+                "class AppXmlContext : XmlSerializerContext [CloudNimble.Text.Xml.Serialization.XmlSerializableAttribute<Person>, CloudNimble.Text.Xml.Serialization.XmlSerializableAttribute, CloudNimble.Text.Xml.Serialization.XmlSerializableAttribute<Missing>, ListedAttribute]",
                 "  CloudNimble.Text.Xml.Serialization.XmlTypeInfo<Person> Person");
         }
 
@@ -127,8 +136,8 @@ namespace CloudNimble.XmlEssentials.Tests
                 }
                 """;
             var (_, diagnostics, _) = GeneratorTestHost.Run(source);
-            diagnostics.Where(d => d.Id.StartsWith("XMLESS", System.StringComparison.Ordinal)).Select(d => d.Id + " " + d.Severity + ": " + d.GetMessage()).Should().Equal(
-                "XMLESS002 Error: The type 'nint' cannot be serialized by XmlEssentials");
+            GeneratorTestHost.DescribeSourceDiagnostics(diagnostics).Should().Equal(
+                "Error XMLESS002: The type 'nint' cannot be serialized by XmlEssentials @ (5,22)-(5,27) Items");
         }
 
         [TestMethod]
@@ -154,7 +163,13 @@ namespace CloudNimble.XmlEssentials.Tests
                 """;
             var (compilation, diagnostics, generated) = GeneratorTestHost.Run(source);
             diagnostics.Where(d => d.Id.StartsWith("XMLESS", System.StringComparison.Ordinal)).Should().BeEmpty();
-            compilation.GetDiagnostics().Where(d => d.Severity is DiagnosticSeverity.Error).Select(d => d.Id).Distinct().Should().Equal("CS0246");
+            compilation.GetDiagnostics().Where(d => d.Severity is DiagnosticSeverity.Error).Select(d => GeneratorTestHost.Describe(d)).Should().Equal(
+                "Error CS0246: The type or namespace name 'MissingAttribute' could not be found (are you missing a using directive or an assembly reference?) @ (3,1)-(3,8) Missing",
+                "Error CS0246: The type or namespace name 'Missing' could not be found (are you missing a using directive or an assembly reference?) @ (3,1)-(3,8) Missing",
+                "Error CS0246: The type or namespace name 'MissingAttribute' could not be found (are you missing a using directive or an assembly reference?) @ (6,5)-(6,12) Missing",
+                "Error CS0246: The type or namespace name 'Missing' could not be found (are you missing a using directive or an assembly reference?) @ (6,5)-(6,12) Missing",
+                "Error CS0246: The type or namespace name 'LostAttribute' could not be found (are you missing a using directive or an assembly reference?) @ (7,5)-(7,9) Lost",
+                "Error CS0246: The type or namespace name 'Lost' could not be found (are you missing a using directive or an assembly reference?) @ (7,5)-(7,9) Lost");
             Declared(compilation, generated).Should().Equal(
                 "class AppXmlContext : XmlSerializerContext [CloudNimble.Text.Xml.Serialization.XmlSerializableAttribute<Person>]",
                 "  CloudNimble.Text.Xml.Serialization.XmlTypeInfo<Person> Person");
@@ -178,8 +193,8 @@ namespace CloudNimble.XmlEssentials.Tests
                 }
                 """;
             var (_, diagnostics, _) = GeneratorTestHost.Run(source);
-            diagnostics.Where(d => d.Id.StartsWith("XMLESS", System.StringComparison.Ordinal)).Select(d => d.Id + ": " + d.GetMessage()).Should().Equal(
-                "XMLESS002: The type 'delegate*<void>' cannot be serialized by XmlEssentials");
+            GeneratorTestHost.DescribeSourceDiagnostics(diagnostics).Should().Equal(
+                "Error XMLESS002: The type 'delegate*<void>' cannot be serialized by XmlEssentials @ (4,27)-(4,33) OnDone");
         }
 
         [TestMethod]
@@ -199,8 +214,8 @@ namespace CloudNimble.XmlEssentials.Tests
                 internal partial record AppXmlContext;
                 """;
             var (_, diagnostics, generated) = GeneratorTestHost.Run(source);
-            diagnostics.Where(d => d.Id.StartsWith("XMLESS", System.StringComparison.Ordinal)).Select(d => d.Id + ": " + d.GetMessage()).Should().Equal(
-                "XMLESS001: 'AppXmlContext' must be a partial class that inherits XmlSerializerContext");
+            GeneratorTestHost.DescribeSourceDiagnostics(diagnostics).Should().Equal(
+                "Error XMLESS001: 'AppXmlContext' must be a partial class that inherits XmlSerializerContext @ (8,24)-(8,37) AppXmlContext");
             generated.Should().BeEmpty();
         }
 
@@ -227,7 +242,8 @@ namespace CloudNimble.XmlEssentials.Tests
                 }
                 """;
             var (_, diagnostics, _) = GeneratorTestHost.Run(source);
-            diagnostics.Where(d => d.Id.StartsWith("XMLESS", System.StringComparison.Ordinal)).Select(d => d.Id).Should().Equal("XMLESS003");
+            GeneratorTestHost.DescribeSourceDiagnostics(diagnostics).Should().Equal(
+                "Error XMLESS003: Member 'Person.Home' is mapped as an XML attribute @ (10,20)-(10,24) Home");
         }
 
         [TestMethod]
@@ -250,7 +266,8 @@ namespace CloudNimble.XmlEssentials.Tests
                 }
                 """;
             var (_, diagnostics, _) = GeneratorTestHost.Run(source);
-            diagnostics.Where(d => d.Id.StartsWith("XMLESS", System.StringComparison.Ordinal)).Select(d => d.Id).Should().Equal("XMLESS004");
+            GeneratorTestHost.DescribeSourceDiagnostics(diagnostics).Should().Equal(
+                "Error XMLESS004: The type 'Payload' has more than one [XmlText] or [XmlCData] @ (2,20)-(2,27) Payload");
         }
 
         [TestMethod]
@@ -340,12 +357,18 @@ namespace CloudNimble.XmlEssentials.Tests
                     public static string Run(Person person) => XmlSerializer.Serialize(person);
                 }
                 """;
-            var (_, diagnostics, generated) = GeneratorTestHost.Run(source);
+            var (compilation, diagnostics, generated) = GeneratorTestHost.Run(source);
             diagnostics.Where(d => d.Severity is DiagnosticSeverity.Error).Should().BeEmpty();
-            generated.SelectMany(tree => tree.GetRoot().DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.AttributeSyntax>())
-                .Select(attribute => attribute.Name.ToString())
-                .Where(name => name is "InterceptsLocation" or "global::System.Runtime.CompilerServices.InterceptsLocation" or "System.Runtime.CompilerServices.InterceptsLocation" or "InterceptsLocationAttribute" or "global::System.Runtime.CompilerServices.InterceptsLocationAttribute")
-                .Should().HaveCount(1, "the one call to XmlSerializer.Serialize in the source is the one call to intercept");
+
+            // The one call to XmlSerializer.Serialize in the source is the one call intercepted, at the location the
+            // compiler gives it.
+            var tree = compilation.SyntaxTrees.First();
+            var call = tree.GetRoot().DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.InvocationExpressionSyntax>().Single();
+            var intercepted = compilation.GetSemanticModel(tree).GetInterceptableLocation(call)!;
+            generated.SelectMany(generatedTree => generatedTree.GetRoot().DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.AttributeSyntax>())
+                .Where(attribute => attribute.Name.ToString() is "InterceptsLocation")
+                .Select(attribute => attribute.ToString())
+                .Should().Equal("InterceptsLocation(" + intercepted.Version + ", \"" + intercepted.Data + "\")");
         }
 
         [TestMethod]
@@ -365,7 +388,8 @@ namespace CloudNimble.XmlEssentials.Tests
                 }
                 """;
             var (_, diagnostics, _) = GeneratorTestHost.Run(source);
-            diagnostics.Where(d => d.Id.StartsWith("XMLESS", System.StringComparison.Ordinal)).Select(d => d.Id).Should().Equal("XMLESS002");
+            GeneratorTestHost.DescribeSourceDiagnostics(diagnostics).Should().Equal(
+                "Error XMLESS002: The type 'nint' cannot be serialized by XmlEssentials @ (4,25)-(4,31) Handle");
         }
 
         [TestMethod]
@@ -682,7 +706,8 @@ namespace CloudNimble.XmlEssentials.Tests
                 }
                 """;
             var (_, diagnostics, _) = GeneratorTestHost.Run(source);
-            diagnostics.Where(d => d.Id.StartsWith("XMLESS", System.StringComparison.Ordinal)).Select(d => d.Id).Should().Equal("XMLESS002");
+            GeneratorTestHost.DescribeSourceDiagnostics(diagnostics).Should().Equal(
+                "Error XMLESS002: The type 'nint' cannot be serialized by XmlEssentials @ (4,16)-(4,22) Handle");
         }
 
         [TestMethod]
@@ -728,8 +753,8 @@ namespace CloudNimble.XmlEssentials.Tests
                 }
                 """;
             var (_, diagnostics, _) = GeneratorTestHost.Run(source);
-            diagnostics.Where(d => d.Id.StartsWith("XMLESS", System.StringComparison.Ordinal)).Select(d => d.Id + ": " + d.GetMessage(System.Globalization.CultureInfo.InvariantCulture))
-                .Should().Equal("XMLESS002: The type 'nint' cannot be serialized by XmlEssentials");
+            GeneratorTestHost.DescribeSourceDiagnostics(diagnostics).Should().Equal(
+                "Error XMLESS002: The type 'nint' cannot be serialized by XmlEssentials @ (2,1)-(2,31) XmlSerializable<System.IntPtr>");
         }
 
         [TestMethod]
@@ -750,7 +775,8 @@ namespace CloudNimble.XmlEssentials.Tests
                 }
                 """;
             var (_, diagnostics, _) = GeneratorTestHost.Run(source);
-            diagnostics.Where(d => d.Id.StartsWith("XMLESS", System.StringComparison.Ordinal)).Select(d => d.Id).Should().Equal("XMLESS002");
+            GeneratorTestHost.DescribeSourceDiagnostics(diagnostics).Should().Equal(
+                "Error XMLESS002: The type 'Locked' cannot be serialized by XmlEssentials @ (2,20)-(2,26) Locked");
         }
 
         [TestMethod]
@@ -872,70 +898,8 @@ namespace CloudNimble.XmlEssentials.Tests
 
             var (_, diagnostics, _) = GeneratorTestHost.Run(source, [], null, interceptors: true, [MetadataReference.CreateFromImage(image.ToArray())]);
 
-            diagnostics.Where(d => d.Id.StartsWith("XMLESS", System.StringComparison.Ordinal))
-                .Select(d => (d.Id, d.GetMessage(System.Globalization.CultureInfo.InvariantCulture), d.Location.Kind))
-                .Should().Equal(("XMLESS002", "The type 'nint' cannot be serialized by XmlEssentials", LocationKind.None));
-        }
-
-        [TestMethod]
-        public void BclXmlIncludeOnATupleElementOfATypeInAReferencedAssembly_ReportsXMLESS007_WithNoLocation()
-        {
-            // A referenced assembly that declares its own System.ValueTuple, as the polyfills for old frameworks do, can
-            // carry the BCL [XmlInclude] on Item1 when it was made by a tool that does not check AttributeUsage. Such an
-            // assembly is made here by compiling against an assembly with the identity of the one that declares the BCL
-            // attribute, in which the attribute may go anywhere. A member of a compiled type has its metadata as its
-            // location, but the elements of a tuple a referenced assembly declares have no location at all, so the
-            // diagnostic for the element is reported with none.
-            var references = GeneratorTestHost.MetadataReferences().ToList();
-            var declaring = CSharpCompilation.Create("Probe", [], references)
-                .GetTypeByMetadataName("System.Xml.Serialization.XmlIncludeAttribute")!.ContainingAssembly.Identity;
-            var others = references.Where(reference => !string.Equals(Path.GetFileNameWithoutExtension(reference.Display), declaring.Name, System.StringComparison.OrdinalIgnoreCase)).ToList();
-            var standIn = CSharpCompilation.Create(
-                declaring.Name,
-                [CSharpSyntaxTree.ParseText(
-                    "[assembly: System.Reflection.AssemblyVersion(\"" + declaring.Version + "\")]\n"
-                    + "namespace System.Xml.Serialization { [System.AttributeUsage(System.AttributeTargets.All)] public sealed class XmlIncludeAttribute : System.Attribute { public XmlIncludeAttribute(System.Type? type) { } } }")],
-                others,
-                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable)
-                    .WithCryptoPublicKey(declaring.PublicKey)
-                    .WithPublicSign(true));
-            using var standInImage = new MemoryStream();
-            standIn.Emit(standInImage).Success.Should().BeTrue();
-            var library = CSharpCompilation.Create(
-                "Shipped",
-                [CSharpSyntaxTree.ParseText("""
-                    namespace System
-                    {
-                        public struct ValueTuple<T1, T2>
-                        {
-                            [System.Xml.Serialization.XmlInclude(typeof(int))]
-                            public T1 Item1;
-                            public T2 Item2;
-                            public ValueTuple(T1 item1, T2 item2) { Item1 = item1; Item2 = item2; }
-                        }
-                    }
-
-                    namespace Shipped { public sealed class Holder { public (string, int) Pair; } }
-                    """)],
-                [.. others, MetadataReference.CreateFromImage(standInImage.ToArray())],
-                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-            using var image = new MemoryStream();
-            library.Emit(image).Success.Should().BeTrue();
-            const string source = """
-                using CloudNimble.Text.Xml.Serialization;
-
-                [XmlSourceGenerationOptions(IncludeFields = true)]
-                [XmlSerializable<Shipped.Holder>]
-                internal partial class AppXmlContext : XmlSerializerContext
-                {
-                }
-                """;
-
-            var (_, diagnostics, _) = GeneratorTestHost.Run(source, [], null, interceptors: true, [MetadataReference.CreateFromImage(image.ToArray())]);
-
-            diagnostics.Where(d => d.Id.StartsWith("XMLESS", System.StringComparison.Ordinal))
-                .Select(d => (d.Id, d.GetMessage(System.Globalization.CultureInfo.InvariantCulture), d.Location.Kind))
-                .Should().Equal(("XMLESS007", "The type '(string, int)' uses XmlIncludeAttribute; use [XmlDerivedType] for known derived types", LocationKind.None));
+            GeneratorTestHost.DescribeSourceDiagnostics(diagnostics).Should().Equal(
+                "Error XMLESS002: The type 'nint' cannot be serialized by XmlEssentials @ None");
         }
 
         [TestMethod]
@@ -955,7 +919,8 @@ namespace CloudNimble.XmlEssentials.Tests
                 }
                 """;
             var (_, diagnostics, _) = GeneratorTestHost.Run(source);
-            diagnostics.Where(d => d.Id.StartsWith("XMLESS", System.StringComparison.Ordinal)).Select(d => d.Id).Should().Equal("XMLESS002");
+            GeneratorTestHost.DescribeSourceDiagnostics(diagnostics).Should().Equal(
+                "Error XMLESS002: The type 'nuint' cannot be serialized by XmlEssentials @ (4,26)-(4,32) Handle");
         }
 
         [TestMethod]
@@ -999,10 +964,13 @@ namespace CloudNimble.XmlEssentials.Tests
                 }
                 """;
             // The type is a type argument of the attribute, and the language does not allow an unbound one there.
-            // The generator still sees the attribute, reports the type, and generates nothing from it.
+            // The generator still sees the attribute, with the definition List<T> as its type argument, reports the
+            // type where it is listed, and generates nothing from it.
             var (compilation, diagnostics, _) = GeneratorTestHost.Run(source);
-            diagnostics.Where(d => d.Id.StartsWith("XMLESS", System.StringComparison.Ordinal)).Select(d => d.Id).Should().Equal("XMLESS002");
-            compilation.GetDiagnostics().Where(d => d.Severity is DiagnosticSeverity.Error).Select(d => d.Id + ": " + d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)).Should().Equal("CS7003: Unexpected use of an unbound generic name");
+            GeneratorTestHost.DescribeSourceDiagnostics(diagnostics).Should().Equal(
+                "Error XMLESS002: The type 'System.Collections.Generic.List<T>' cannot be serialized by XmlEssentials @ (2,1)-(2,51) XmlSerializable<System.Collections.Generic.List<>>");
+            compilation.GetDiagnostics().Where(d => d.Severity is DiagnosticSeverity.Error).Select(d => GeneratorTestHost.Describe(d)).Should().Equal(
+                "Error CS7003: Unexpected use of an unbound generic name @ (2,44)-(2,50) List<>");
         }
 
         [TestMethod]
@@ -1025,7 +993,8 @@ namespace CloudNimble.XmlEssentials.Tests
                 }
                 """;
             var (_, diagnostics, _) = GeneratorTestHost.Run(source);
-            diagnostics.Where(d => d.Id.StartsWith("XMLESS", System.StringComparison.Ordinal)).Select(d => d.Id).Should().Equal("XMLESS005");
+            GeneratorTestHost.DescribeSourceDiagnostics(diagnostics).Should().Equal(
+                "Error XMLESS005: The type 'Point' has more than one constructor that can bind its members @ (2,20)-(2,25) Point");
         }
 
         [TestMethod]
@@ -1077,7 +1046,8 @@ namespace CloudNimble.XmlEssentials.Tests
                 }
                 """;
             var (_, diagnostics, _) = GeneratorTestHost.Run(source);
-            diagnostics.Where(d => d.Id.StartsWith("XMLESS", System.StringComparison.Ordinal)).Select(d => d.Id).Should().Equal("XMLESS006");
+            GeneratorTestHost.DescribeSourceDiagnostics(diagnostics).Should().Equal(
+                "Error XMLESS006: The XML name '1name' on 'Person.Name' is not a valid XML Name @ (2,20)-(2,26) Person");
         }
 
         [TestMethod]
@@ -1098,7 +1068,8 @@ namespace CloudNimble.XmlEssentials.Tests
                 }
                 """;
             var (_, diagnostics, _) = GeneratorTestHost.Run(source);
-            diagnostics.Where(d => d.Id.StartsWith("XMLESS", System.StringComparison.Ordinal)).Select(d => d.Id).Should().Equal("XMLESS007");
+            GeneratorTestHost.DescribeSourceDiagnostics(diagnostics).Should().Equal(
+                "Error XMLESS007: The type 'Person' uses XmlIncludeAttribute; use [XmlDerivedType] for known derived types @ (3,20)-(3,26) Person");
         }
 
         [TestMethod]
@@ -1122,10 +1093,10 @@ namespace CloudNimble.XmlEssentials.Tests
                 """;
             var (_, diagnostics, _) = GeneratorTestHost.Run(source);
             diagnostics.Where(d => d.Id is "CS0592" || d.Id.StartsWith("XMLESS", System.StringComparison.Ordinal))
-                .Select(d => d.Id + ": " + d.GetMessage(System.Globalization.CultureInfo.InvariantCulture))
+                .Select(d => GeneratorTestHost.Describe(d))
                 .Should().Equal(
-                    "XMLESS007: The type 'Person' uses XmlIncludeAttribute; use [XmlDerivedType] for known derived types",
-                    "CS0592: Attribute 'System.Xml.Serialization.XmlInclude' is not valid on this declaration type. It is only valid on 'class, struct, method, interface' declarations.");
+                    "Error XMLESS007: The type 'Person' uses XmlIncludeAttribute; use [XmlDerivedType] for known derived types @ (5,19)-(5,23) Name",
+                    "Error CS0592: Attribute 'System.Xml.Serialization.XmlInclude' is not valid on this declaration type. It is only valid on 'class, struct, method, interface' declarations. @ (4,5)-(4,40) System.Xml.Serialization.XmlInclude");
         }
 
         [TestMethod]
@@ -1158,15 +1129,15 @@ namespace CloudNimble.XmlEssentials.Tests
                 """;
             var (_, diagnostics, _) = GeneratorTestHost.Run(source);
             diagnostics.Where(d => d.Id is "CS0592" || d.Id.StartsWith("XMLESS", System.StringComparison.Ordinal))
-                .Select(d => d.Id + ": " + d.GetMessage(System.Globalization.CultureInfo.InvariantCulture))
+                .Select(d => GeneratorTestHost.Describe(d))
                 .Should().Equal(
-                    "XMLESS007: The type 'Card' uses XmlIncludeAttribute; use [XmlDerivedType] for known derived types",
-                    "XMLESS007: The type 'Point' uses XmlIncludeAttribute; use [XmlDerivedType] for known derived types",
-                    "XMLESS007: The type 'IShape' uses XmlIncludeAttribute; use [XmlDerivedType] for known derived types",
-                    "CS0592: Attribute 'XmlInclude' is not valid on this declaration type. It is only valid on 'property, indexer, field' declarations.",
-                    "CS0592: Attribute 'XmlInclude' is not valid on this declaration type. It is only valid on 'property, indexer, field' declarations.",
-                    "CS0592: Attribute 'XmlInclude' is not valid on this declaration type. It is only valid on 'property, indexer, field' declarations.",
-                    "CS0592: Attribute 'XmlInclude' is not valid on this declaration type. It is only valid on 'property, indexer, field' declarations.");
+                    "Error XMLESS007: The type 'Card' uses XmlIncludeAttribute; use [XmlDerivedType] for known derived types @ (3,20)-(3,24) Card",
+                    "Error XMLESS007: The type 'Point' uses XmlIncludeAttribute; use [XmlDerivedType] for known derived types @ (6,14)-(6,19) Point",
+                    "Error XMLESS007: The type 'IShape' uses XmlIncludeAttribute; use [XmlDerivedType] for known derived types @ (9,17)-(9,23) IShape",
+                    "Error CS0592: Attribute 'XmlInclude' is not valid on this declaration type. It is only valid on 'property, indexer, field' declarations. @ (2,1)-(2,11) XmlInclude",
+                    "Error CS0592: Attribute 'XmlInclude' is not valid on this declaration type. It is only valid on 'property, indexer, field' declarations. @ (5,1)-(5,11) XmlInclude",
+                    "Error CS0592: Attribute 'XmlInclude' is not valid on this declaration type. It is only valid on 'property, indexer, field' declarations. @ (8,1)-(8,11) XmlInclude",
+                    "Error CS0592: Attribute 'XmlInclude' is not valid on this declaration type. It is only valid on 'property, indexer, field' declarations. @ (11,1)-(11,11) XmlInclude");
         }
 
         [TestMethod]
@@ -1192,7 +1163,8 @@ namespace CloudNimble.XmlEssentials.Tests
                 }
                 """;
             var (compilation, diagnostics, _) = GeneratorTestHost.Run(source);
-            diagnostics.Where(d => d.Id is "CS0592" || d.Id.StartsWith("XMLESS", System.StringComparison.Ordinal)).Select(d => d.Id).Should().Equal("CS0592");
+            diagnostics.Where(d => d.Id is "CS0592" || d.Id.StartsWith("XMLESS", System.StringComparison.Ordinal)).Select(d => GeneratorTestHost.Describe(d)).Should().Equal(
+                "Error CS0592: Attribute 'XmlDerivedType<>' is not valid on this declaration type. It is only valid on 'class, interface' declarations. @ (6,5)-(6,26) XmlDerivedType<Plain>");
             compilation.GetTypeByMetadataName("AppXmlContext")!.GetMembers().Select(member => member.Name).Where(name => name.StartsWith("__Serialize_", System.StringComparison.Ordinal))
                 .Should().Equal("__Serialize_Plain");
         }
@@ -1246,7 +1218,8 @@ namespace CloudNimble.XmlEssentials.Tests
                 }
                 """;
             var (_, diagnostics, _) = GeneratorTestHost.Run(source);
-            diagnostics.Where(d => d.Id.StartsWith("XMLESS", System.StringComparison.Ordinal)).Select(d => d.Id).Should().Equal("XMLESS005");
+            GeneratorTestHost.DescribeSourceDiagnostics(diagnostics).Should().Equal(
+                "Error XMLESS005: The type 'Person' has more than one constructor that can bind its members @ (2,20)-(2,26) Person");
         }
 
         [TestMethod]
@@ -1271,81 +1244,6 @@ namespace CloudNimble.XmlEssentials.Tests
             attrWriter.WriteEndElement();
             attrWriter.Dispose();
             System.Text.Encoding.UTF8.GetString(attrBuffer.WrittenSpan).Should().Be("<e n=\"3\"/>");
-        }
-
-        [TestMethod]
-        public void XmlSerializableAttribute_StoresTheType()
-        {
-            var attribute = new XmlSerializableAttribute<int> { TypeInfoPropertyName = "N", GenerationMode = XmlSourceGenerationMode.Metadata };
-            attribute.Type.Should().Be(typeof(int));
-            attribute.TypeInfoPropertyName.Should().Be("N");
-            attribute.GenerationMode.Should().Be(XmlSourceGenerationMode.Metadata);
-        }
-
-        [TestMethod]
-        public void XmlSourceGenerationOptionsAttribute_KeepsEveryValueItIsGivenAndStartsUnset()
-        {
-            var attribute = new XmlSourceGenerationOptionsAttribute
-            {
-                WriteIndented = true,
-                OmitXmlDeclaration = true,
-                EmitByteOrderMark = true,
-                IncludeFields = true,
-                IgnoreReadOnlyFields = true,
-                IgnoreReadOnlyProperties = true,
-                PropertyNameCaseInsensitive = true,
-                PreferredObjectCreationHandling = XmlObjectCreationHandling.Populate,
-                RespectNullableAnnotations = true,
-                UnknownTypeHandling = XmlUnknownTypeHandling.XmlNode,
-                MaxDepth = 8,
-                DefaultNamespace = "urn:x",
-                PropertyNamingPolicy = XmlKnownNamingPolicy.CamelCase,
-                ElementNamingPolicy = XmlKnownNamingPolicy.SnakeCaseLower,
-                AttributeNamingPolicy = XmlKnownNamingPolicy.KebabCaseLower,
-                DefaultIgnoreCondition = XmlIgnoreCondition.WhenWritingNull,
-                DefaultPropertyMapping = XmlPropertyMapping.Attribute,
-                EnumHandling = XmlEnumHandling.Integer,
-                XmlVersion = XmlVersion.Version11,
-                GenerationMode = XmlSourceGenerationMode.Serialization,
-            };
-            attribute.Should().BeEquivalentTo(new
-            {
-                WriteIndented = true,
-                OmitXmlDeclaration = true,
-                EmitByteOrderMark = true,
-                IncludeFields = true,
-                IgnoreReadOnlyFields = true,
-                IgnoreReadOnlyProperties = true,
-                PropertyNameCaseInsensitive = true,
-                PreferredObjectCreationHandling = XmlObjectCreationHandling.Populate,
-                RespectNullableAnnotations = true,
-                UnknownTypeHandling = XmlUnknownTypeHandling.XmlNode,
-                MaxDepth = 8,
-                DefaultNamespace = "urn:x",
-                PropertyNamingPolicy = XmlKnownNamingPolicy.CamelCase,
-                ElementNamingPolicy = XmlKnownNamingPolicy.SnakeCaseLower,
-                AttributeNamingPolicy = XmlKnownNamingPolicy.KebabCaseLower,
-                DefaultIgnoreCondition = XmlIgnoreCondition.WhenWritingNull,
-                DefaultPropertyMapping = XmlPropertyMapping.Attribute,
-                EnumHandling = XmlEnumHandling.Integer,
-                XmlVersion = XmlVersion.Version11,
-                GenerationMode = XmlSourceGenerationMode.Serialization,
-            });
-            new XmlSourceGenerationOptionsAttribute().Should().BeEquivalentTo(new
-            {
-                WriteIndented = false,
-                OmitXmlDeclaration = false,
-                EmitByteOrderMark = false,
-                IncludeFields = false,
-                IgnoreReadOnlyFields = false,
-                IgnoreReadOnlyProperties = false,
-                PropertyNameCaseInsensitive = false,
-                PreferredObjectCreationHandling = XmlObjectCreationHandling.Replace,
-                RespectNullableAnnotations = false,
-                UnknownTypeHandling = XmlUnknownTypeHandling.XmlElement,
-                MaxDepth = 0,
-                DefaultNamespace = (string?)null,
-            });
         }
 
         [TestMethod]
@@ -1652,15 +1550,15 @@ namespace CloudNimble.XmlEssentials.Tests
         }
 
         [TestMethod]
-        [DataRow("public sealed class Odd { public Odd(string Name, int extra) { this.Name = Name; } public string Name { get; } }", "XMLESS002", DisplayName = "no constructor can be called: one parameter is not a member and has no default")]
-        [DataRow("public sealed class Odd { [XmlConstructor] public Odd(string Name) { this.Name = Name; } [XmlConstructor] public Odd(string Name, int Age) { this.Name = Name; this.Age = Age; } public string Name { get; } public int Age { get; } }", "XMLESS005", DisplayName = "two marked constructors")]
-        [DataRow("public sealed class Odd { public Odd(string Name) { this.Name = Name; } public Odd(int Age) { this.Age = Age; } public string? Name { get; } public int Age { get; } }", "XMLESS005", DisplayName = "two constructors that bind as many members")]
-        [DataRow("public sealed class Odd { public Odd(string Name) { this.Name = Name; } public Odd(string Name, int Age) { this.Name = Name; this.Age = Age; } public string? Name { get; } public int Age { get; } }", "XMLESS005", DisplayName = "two constructors with parameters of different sizes and no parameterless one")]
-        public void GeneratedContext_ConstructorThatCannotBeChosenOrCalled_IsReported(string type, string expectedId)
+        [DataRow("public sealed class Odd { public Odd(string Name, int extra) { this.Name = Name; } public string Name { get; } }", "Error XMLESS002: The type 'Odd' cannot be serialized by XmlEssentials @ (2,20)-(2,23) Odd", DisplayName = "no constructor can be called: one parameter is not a member and has no default")]
+        [DataRow("public sealed class Odd { [XmlConstructor] public Odd(string Name) { this.Name = Name; } [XmlConstructor] public Odd(string Name, int Age) { this.Name = Name; this.Age = Age; } public string Name { get; } public int Age { get; } }", "Error XMLESS005: The type 'Odd' has more than one constructor that can bind its members @ (2,20)-(2,23) Odd", DisplayName = "two marked constructors")]
+        [DataRow("public sealed class Odd { public Odd(string Name) { this.Name = Name; } public Odd(int Age) { this.Age = Age; } public string? Name { get; } public int Age { get; } }", "Error XMLESS005: The type 'Odd' has more than one constructor that can bind its members @ (2,20)-(2,23) Odd", DisplayName = "two constructors that bind as many members")]
+        [DataRow("public sealed class Odd { public Odd(string Name) { this.Name = Name; } public Odd(string Name, int Age) { this.Name = Name; this.Age = Age; } public string? Name { get; } public int Age { get; } }", "Error XMLESS005: The type 'Odd' has more than one constructor that can bind its members @ (2,20)-(2,23) Odd", DisplayName = "two constructors with parameters of different sizes and no parameterless one")]
+        public void GeneratedContext_ConstructorThatCannotBeChosenOrCalled_IsReported(string type, string expected)
         {
             var source = "using CloudNimble.Text.Xml;\nusing CloudNimble.Text.Xml.Serialization;\n" + type + "\n[XmlSerializable<Odd>]\ninternal partial class AppXmlContext : XmlSerializerContext\n{\n}\n";
             var (_, diagnostics, _) = GeneratorTestHost.Run(source);
-            diagnostics.Where(d => d.Id.StartsWith("XMLESS", System.StringComparison.Ordinal)).Select(d => d.Id).Should().Equal(expectedId);
+            GeneratorTestHost.DescribeSourceDiagnostics(diagnostics).Should().Equal(expected);
         }
 
         [TestMethod]
@@ -1721,10 +1619,10 @@ namespace CloudNimble.XmlEssentials.Tests
                             Try(() => Show(XmlSerializer.Deserialize($"<Holder><Name{Nil}></Name><Age{Nil}></Age><Price{Nil}></Price><Count>9</Count></Holder>", AppXmlContext.Default.Holder)!)),
                             Try(() => Show(XmlSerializer.Deserialize("<Holder><Name/><Tags/></Holder>", AppXmlContext.Default.Holder)!)),
                             Try(() => Show(XmlSerializer.Deserialize($"<Holder><Count{Nil}/></Holder>", AppXmlContext.Default.Holder)!)),
-                            Try(() => XmlSerializer.Deserialize($"<Strict><Name{Nil}/></Strict>", AppXmlContext.Default.Strict)!.Name));
+                            Try(() => XmlSerializer.Deserialize($"<Strict><Name{Nil}/></Strict>", AppXmlContext.Default.Strict)!.Name ?? "null"));
                     }
                 }
-                """").Should().Be("null,null,null,4,null,[a;null;]|null,null,null,9,null,[]|,3,1,4,null,[]|The element is nil but type 'System.Int32' is not nillable. Path: /Holder/Count | LineNumber: 1 | BytePositionInLine: 86.|The required member 'Name' cannot be nil. Path: /Strict/Name | LineNumber: 1 | BytePositionInLine: 85.");
+                """").Should().Be("null,null,null,4,null,[a;null;]|null,null,null,9,null,[]|,3,1,4,null,[]|The element is nil but type 'System.Int32' is not nillable. Path: /Holder/Count | LineNumber: 1 | BytePositionInLine: 86.|null");
         }
 
         [TestMethod]

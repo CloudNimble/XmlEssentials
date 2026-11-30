@@ -17,8 +17,8 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         #region Public Methods
 
         /// <summary>
-        /// Parses a context type from one [XmlSerializable] syntax node. Returns null when the node is not a class.
-        /// Diagnostics for a non-partial context are added to <paramref name="diagnostics"/>.
+        /// Parses a context type from one [XmlSerializable] class or record declaration. Returns null, and adds
+        /// XMLESS001 to <paramref name="diagnostics"/>, when it is not a partial class that inherits the context.
         /// </summary>
         /// <param name="targetSymbol">The symbol the attribute is applied to.</param>
         /// <param name="targetNode">The declaration the attribute is applied to.</param>
@@ -29,10 +29,9 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         internal static INamedTypeSymbol? GetContextType(ISymbol targetSymbol, SyntaxNode targetNode, KnownSymbols known, List<Diagnostic> diagnostics, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (targetSymbol is not INamedTypeSymbol type)
-            {
-                return null;
-            }
+
+            // The provider's predicate passes only a class or record declaration, whose declared symbol is a named type.
+            var type = (INamedTypeSymbol)targetSymbol;
 
             var syntax = targetNode as ClassDeclarationSyntax;
             var isPartial = syntax is not null && syntax.Modifiers.Any(SyntaxKind.PartialKeyword);
@@ -58,7 +57,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             var options = ReadOptions(optionsAttr);
             var generationMode = optionsAttr is null ? GenerationMode.Default : (GenerationMode)SymbolHelpers.GetInt(optionsAttr, AttributeArgumentNames.GenerationMode, (int)GenerationMode.Default);
             var rootModes = new Dictionary<string, GenerationMode>();
-            var roots = new List<(ITypeSymbol Type, string PropertyName)>();
+            var roots = new List<(ITypeSymbol Type, string PropertyName, Location Listed)>();
             var names = new HashSet<string>();
             foreach (var attribute in type.GetAttributes())
             {
@@ -69,11 +68,11 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
 
                 // The type is the attribute's type argument, so it may be any closed type: an array or a
                 // collection is listed like any other. One without a name of its own is named after its parts.
-                var target = attribute.AttributeClass is { TypeArguments.Length: 1 } attributeClass ? attributeClass.TypeArguments[0] : null;
-                if (target is null)
-                {
-                    continue;
-                }
+                // The attribute matched is XmlSerializableAttribute<T> itself, which has its one type argument even
+                // when it is unbound or does not resolve: the attribute is sealed, and the compiler gives a class that
+                // derives from it no base type (CS0509), and a name with another number of arguments is an error type
+                // that is not the attribute (CS0305).
+                var target = attribute.AttributeClass!.TypeArguments[0];
 
                 var propertyName = SymbolHelpers.GetString(attribute, AttributeArgumentNames.TypeInfoPropertyName);
                 if (string.IsNullOrEmpty(propertyName))
@@ -93,7 +92,10 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                     rootModes[SymbolHelpers.FullName(SymbolHelpers.UnwrapNullable(target))] = mode;
                 }
 
-                roots.Add((target, propertyName!));
+                // A type that cannot be generated is reported where it is listed. The context is a class declared in
+                // source, so each of its attributes is applied in source and has the syntax it is applied with.
+                var application = attribute.ApplicationSyntaxReference!;
+                roots.Add((target, propertyName!, Location.Create(application.SyntaxTree, application.Span)));
             }
 
             var walked = TypeGraphWalker.Walk(roots, options, emitSerialization: true, diagnostics, known, type.ContainingAssembly);

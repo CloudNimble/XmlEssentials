@@ -215,7 +215,7 @@ namespace CloudNimble.XmlEssentials.Tests
                 "  warm",
                 "  cold",
                 "class " + G + "Shape [" + S + ".XmlRootAttribute(\"shape\", Namespace = \"urn:pages\"), " + S + ".XmlPolymorphicAttribute(DiscriminatorPlacement = CloudNimble.Text.Xml.XmlDiscriminatorPlacement.XsiType), " + S + ".XmlDerivedTypeAttribute<" + G + "Circle>(\"Circle\"), " + S + ".XmlDerivedTypeAttribute<" + G + "Square>(\"Square\")]",
-                "  required string Name",
+                "  required string Name [" + S + ".XmlElementAttribute(\"Name\", IsNullable = false)]",
                 "class " + G + "Circle : Shape [" + S + ".XmlRootAttribute(\"circle\", Namespace = \"urn:pages\")]",
                 "  required int Radius",
                 "class " + G + "Square : Shape [" + S + ".XmlRootAttribute(\"square\", Namespace = \"urn:pages\")]",
@@ -353,7 +353,7 @@ namespace CloudNimble.XmlEssentials.Tests
                 "  System.Collections.Generic.List<string> Left",
                 "  " + S + ".XmlExtensionData? Extra [" + S + ".XmlExtensionDataAttribute]",
                 "class " + G + "Address [" + S + ".XmlRootAttribute(\"Address\")]",
-                "  required string City",
+                "  required string City [" + S + ".XmlElementAttribute(\"City\", IsNullable = false)]",
                 "class " + G + "BoxXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Box>, " + S + ".XmlSerializableAttribute<" + G + "Address>, " + S + ".XmlSerializableAttribute<" + S + ".XmlNamedValue>]",
                 "  " + S + ".XmlTypeInfo<" + G + "Box> Box",
                 "  " + S + ".XmlTypeInfo<" + G + "Address> Address",
@@ -419,16 +419,16 @@ namespace CloudNimble.XmlEssentials.Tests
             diagnostics.Should().BeEmpty();
             declared.Should().Equal(
                 "class " + G + "Order_Line [" + S + ".XmlRootAttribute(\"Line\", Namespace = \"urn:f\")]",
-                "  required string Sku [" + S + ".XmlElementAttribute(\"Sku\", Namespace = \"\")]",
+                "  required string Sku [" + S + ".XmlElementAttribute(\"Sku\", Namespace = \"\", IsNullable = false)]",
                 "class " + G + "Order [" + S + ".XmlRootAttribute(\"Order\", Namespace = \"urn:f\")]",
                 "  string? code [" + S + ".XmlAttributeAttribute(\"code\", Namespace = \"urn:f\")]",
                 "  string? mark [" + S + ".XmlAttributeAttribute(\"mark\", Namespace = \"urn:f\")]",
                 "  string? plain [" + S + ".XmlAttributeAttribute(\"plain\")]",
                 "  required int Id [" + S + ".XmlElementAttribute(\"Id\", Namespace = \"\")]",
                 "  required System.Collections.Generic.List<" + G + "Order_Line> Line [" + S + ".XmlElementAttribute(\"Line\", Namespace = \"\")]",
-                "  required System.Collections.Generic.List<string> Tags [" + S + ".XmlArrayAttribute(\"Tags\", Namespace = \"\"), " + S + ".XmlArrayItemAttribute(\"Tag\", Namespace = \"\")]",
-                "  required string Note [" + S + ".XmlElementAttribute(\"Note\", Namespace = \"urn:f\")]",
-                "  required string Q [" + S + ".XmlElementAttribute(\"Q\", Namespace = \"urn:f\")]",
+                "  required System.Collections.Generic.List<string> Tags [" + S + ".XmlArrayAttribute(\"Tags\", Namespace = \"\", IsNullable = false), " + S + ".XmlArrayItemAttribute(\"Tag\", Namespace = \"\")]",
+                "  required string Note [" + S + ".XmlElementAttribute(\"Note\", Namespace = \"urn:f\", IsNullable = false)]",
+                "  required string Q [" + S + ".XmlElementAttribute(\"Q\", Namespace = \"urn:f\", IsNullable = false)]",
                 "  required object Item [" + S + ".XmlElementAttribute<System.String>(\"A\", Namespace = \"\"), " + S + ".XmlElementAttribute<System.Int32>(\"B\", Namespace = \"urn:f\")]",
                 "class " + G + "FormsXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Order_Line>, " + S + ".XmlSerializableAttribute<" + G + "Order>]",
                 "  " + S + ".XmlTypeInfo<" + G + "Order_Line> Order_Line",
@@ -655,8 +655,8 @@ namespace CloudNimble.XmlEssentials.Tests
                 "class " + G + "Bag [" + S + ".XmlRootAttribute(\"Bag\")]",
                 "  System.Collections.Generic.List<string> Entry",
                 "  required System.Collections.Generic.List<int> Row",
-                "  required System.Collections.Generic.List<string> Tags [" + S + ".XmlArrayAttribute(\"Tags\"), " + S + ".XmlArrayItemAttribute(\"Tag\")]",
-                "  required System.Collections.Generic.List<int> Marks [" + S + ".XmlArrayAttribute(\"Marks\"), " + S + ".XmlArrayItemAttribute(\"Mark\")]",
+                "  required System.Collections.Generic.List<string> Tags [" + S + ".XmlArrayAttribute(\"Tags\", IsNullable = false), " + S + ".XmlArrayItemAttribute(\"Tag\")]",
+                "  required System.Collections.Generic.List<int> Marks [" + S + ".XmlArrayAttribute(\"Marks\", IsNullable = false), " + S + ".XmlArrayItemAttribute(\"Mark\")]",
                 "class " + G + "BagXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Bag>]",
                 "  " + S + ".XmlTypeInfo<" + G + "Bag> Bag");
         }
@@ -708,7 +708,7 @@ namespace CloudNimble.XmlEssentials.Tests
                 "class " + G + "Drawing [" + S + ".XmlRootAttribute(\"Drawing\")]",
                 "  required " + G + "Polygon Item [" + S + ".XmlElementAttribute<" + G + "Square>(\"square\"), " + S + ".XmlElementAttribute<" + G + "Triangle>(\"triangle\")]",
                 "class " + G + "Shape [" + S + ".XmlRootAttribute(\"Shape\"), " + XsiType + ", " + S + ".XmlDerivedTypeAttribute<" + G + "Polygon>(\"Polygon\"), " + S + ".XmlDerivedTypeAttribute<" + G + "Square>(\"Square\"), " + S + ".XmlDerivedTypeAttribute<" + G + "Triangle>(\"Triangle\")]",
-                "  required string Name",
+                "  required string Name [" + S + ".XmlElementAttribute(\"Name\", IsNullable = false)]",
                 "class " + G + "Polygon : Shape [" + S + ".XmlRootAttribute(\"Polygon\"), " + XsiType + ", " + S + ".XmlDerivedTypeAttribute<" + G + "Square>(\"Square\"), " + S + ".XmlDerivedTypeAttribute<" + G + "Triangle>(\"Triangle\")]",
                 "  required int Sides",
                 "class " + G + "Square : Polygon [" + S + ".XmlRootAttribute(\"Square\")]",
@@ -769,9 +769,9 @@ namespace CloudNimble.XmlEssentials.Tests
                 "class " + G + "Payment [" + S + ".XmlRootAttribute(\"Payment\")]",
                 "  required object Item [" + S + ".XmlElementAttribute<" + G + "Card>(\"card\"), " + S + ".XmlElementAttribute<" + G + "Transfer>(\"transfer\")]",
                 "class " + G + "Card [" + S + ".XmlRootAttribute(\"Card\")]",
-                "  required string Number",
+                "  required string Number [" + S + ".XmlElementAttribute(\"Number\", IsNullable = false)]",
                 "class " + G + "Transfer [" + S + ".XmlRootAttribute(\"Transfer\")]",
-                "  required string Iban",
+                "  required string Iban [" + S + ".XmlElementAttribute(\"Iban\", IsNullable = false)]",
                 "class " + G + "PaymentXmlContext : XmlSerializerContext [" + string.Join(", ", new[] { "Payment", "Card", "Transfer" }.Select(name => S + ".XmlSerializableAttribute<" + G + name + ">")) + "]",
                 "  " + S + ".XmlTypeInfo<" + G + "Payment> Payment",
                 "  " + S + ".XmlTypeInfo<" + G + "Card> Card",
@@ -995,8 +995,8 @@ namespace CloudNimble.XmlEssentials.Tests
             declared.Should().Equal(
                 "class " + G + "Shop [" + S + ".XmlRootAttribute(\"Shop\")]",
                 "  required int id [" + S + ".XmlAttributeAttribute(\"id\")]",
-                "  required string Street",
-                "  required string City",
+                "  required string Street [" + S + ".XmlElementAttribute(\"Street\", IsNullable = false)]",
+                "  required string City [" + S + ".XmlElementAttribute(\"City\", IsNullable = false)]",
                 "class " + G + "ShopXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Shop>]",
                 "  " + S + ".XmlTypeInfo<" + G + "Shop> Shop");
         }
@@ -1280,7 +1280,7 @@ namespace CloudNimble.XmlEssentials.Tests
                 "class " + G + "Order [" + S + ".XmlRootAttribute(\"Order\")]",
                 "  required object Item [" + S + ".XmlElementAttribute<System.String>(\"Card\"), " + S + ".XmlElementAttribute<System.Int32>(\"Cash\")]",
                 "class " + G + "Ship [" + S + ".XmlRootAttribute(\"Ship\")]",
-                "  required string City",
+                "  required string City [" + S + ".XmlElementAttribute(\"City\", IsNullable = false)]",
                 "  string? Zip [" + S + ".XmlElementAttribute(\"Zip\", IsNullable = false)]",
                 "class " + G + "GroupsXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Order>, " + S + ".XmlSerializableAttribute<" + G + "Ship>]",
                 "  " + S + ".XmlTypeInfo<" + G + "Order> Order",
@@ -1325,7 +1325,7 @@ namespace CloudNimble.XmlEssentials.Tests
             diagnostics.Should().BeEmpty();
             declared.Should().Equal(
                 "class " + G + "Shape [" + S + ".XmlRootAttribute(\"Shape\")]",
-                "  required string Name",
+                "  required string Name [" + S + ".XmlElementAttribute(\"Name\", IsNullable = false)]",
                 "class " + G + "Box_Sized : Shape [" + S + ".XmlRootAttribute(\"Sized\")]",
                 "  required int Size",
                 "class " + G + "Box [" + S + ".XmlRootAttribute(\"Box\")]",
@@ -1390,7 +1390,7 @@ namespace CloudNimble.XmlEssentials.Tests
             diagnostics.Should().BeEmpty();
             declared.Should().Equal(
                 "class " + G + "Shape [" + S + ".XmlRootAttribute(\"shape\")]",
-                "  required string Name",
+                "  required string Name [" + S + ".XmlElementAttribute(\"Name\", IsNullable = false)]",
                 "class " + G + "blob : Shape [" + S + ".XmlRootAttribute(\"blob\")]",
                 "  required int Size",
                 "class " + G + "Canvas [" + S + ".XmlRootAttribute(\"Canvas\")]",

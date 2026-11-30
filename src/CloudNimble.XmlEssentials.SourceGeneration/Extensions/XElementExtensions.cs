@@ -1,4 +1,3 @@
-using System.Text;
 using CloudNimble.XmlEssentials.SourceGeneration;
 
 namespace System.Xml.Linq
@@ -30,39 +29,18 @@ namespace System.Xml.Linq
 
         /// <summary>
         /// Returns the node a diagnostic about the value of an attribute of <paramref name="element"/> points at: the
-        /// attribute that has <paramref name="localName"/> and no namespace, or the element when it has none.
+        /// attribute that has <paramref name="localName"/> and no namespace.
         /// </summary>
         /// <param name="element">The element.</param>
         /// <param name="localName">The local name of the attribute.</param>
-        /// <returns>The attribute, or the element.</returns>
+        /// <returns>The attribute.</returns>
         /// <remarks>
-        /// A reference that names nothing is reported and removed as its file is read, so a diagnostic about what it
-        /// names finds the attribute. Given one with no such attribute, the diagnostic points at the element.
+        /// A diagnostic about the value of an attribute is made by code that has read that value with
+        /// <see cref="Attr"/>, so the element has the attribute.
         /// </remarks>
-        internal static XObject AttributeOrSelf(this XElement element, string localName)
+        internal static XObject AttributeNode(this XElement element, string localName)
         {
-            return (XObject?)element.Attribute(localName) ?? element;
-        }
-
-        /// <summary>
-        /// Returns the text of <paramref name="element"/> itself: its text and CDATA sections, in document order,
-        /// and none of the text of the elements inside it.
-        /// </summary>
-        /// <param name="element">The element.</param>
-        /// <returns>The text, or an empty string when the element holds none.</returns>
-        internal static string DirectText(this XElement element)
-        {
-            var text = new StringBuilder();
-            foreach (var node in element.Nodes())
-            {
-                // XCData derives from XText, so a CDATA section is read as the text it holds.
-                if (node is XText part)
-                {
-                    text.Append(part.Value);
-                }
-            }
-
-            return text.ToString();
+            return element.Attribute(localName)!;
         }
 
         /// <summary>
@@ -86,6 +64,33 @@ namespace System.Xml.Linq
         internal static bool IsXsdReference(this XElement element, string attribute)
         {
             return element.TryResolveQName(attribute, out var namespaceName) && namespaceName == XsdParser.Xs;
+        }
+
+        /// <summary>
+        /// Returns whether the whitespace in <paramref name="element"/> is to be kept as it is written.
+        /// </summary>
+        /// <param name="element">The element.</param>
+        /// <returns>
+        /// <see langword="true"/> when the nearest <c>xml:space</c> on the element or an element around it is
+        /// <c>preserve</c>; <see langword="false"/> when it is <c>default</c> or there is none.
+        /// </returns>
+        /// <remarks>
+        /// <c>xml:space</c> applies to the content of the element it is on and of every element inside it, unless
+        /// one of those has an <c>xml:space</c> of its own (XML 1.0, 2.10). The reader refuses a document whose
+        /// value is neither <c>default</c> nor <c>preserve</c> once the whitespace around it is removed, so the
+        /// value is compared without that whitespace, as the reader compared it.
+        /// </remarks>
+        internal static bool PreservesSpace(this XElement element)
+        {
+            for (var current = element; current is not null; current = current.Parent)
+            {
+                if (current.Attribute(XNamespace.Xml + "space") is { } space)
+                {
+                    return space.Value.Trim(' ', '\t', '\r', '\n') == "preserve";
+                }
+            }
+
+            return false;
         }
 
         #endregion

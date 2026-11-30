@@ -26,11 +26,12 @@ Specifies that a member is serialized as a child element of type *T*. This class
 
 ## Usage
 
-Apply `[XmlElement]` to a property or field to say that it is a child element and, optionally, to set the element's name, namespace, or order. A member is an element by default, so you need the attribute in three cases:
+Apply `[XmlElement]` to a property or field to say that it is a child element and, optionally, to set the element's name, namespace, or order. A member is an element by default, so you need the attribute in four cases:
 
 - To name the element, as an alternative to `[XmlPropertyName]`.
 - To keep one member as an element when `XmlSerializerOptions.DefaultPropertyMapping` is `XmlPropertyMapping.Attribute`.
 - To set `Namespace` or `Order`.
+- To say that the element is never nil, with `IsNullable = false`.
 
 ```csharp
 [XmlElement("unit-price")]
@@ -69,6 +70,23 @@ The code produces the following output:
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/12_SerializeCollections.cs)
 
+`IsNullable` is about the value of the element, and `required` is about the element itself, so the two combine freely:
+
+```csharp
+public sealed class Shipment
+{
+    // May be absent, and is never nil: <Carrier xsi:nil="true"/> is refused, and a null is left out.
+    [XmlElement(IsNullable = false)]
+    public string? Carrier { get; set; }
+
+    // Must be present, and is never nil: the writer refuses a null.
+    [XmlElement(IsNullable = false)]
+    public required string TrackingNumber { get; set; }
+}
+```
+
+See [Say whether an element may be nil](/guides/null-and-nil#say-whether-an-element-may-be-nil).
+
 ## Type Parameters
 
 - `T` - The type that is serialized with the element name.
@@ -77,6 +95,7 @@ The code produces the following output:
 
 - `[XmlPropertyName]` on the same member takes precedence over `ElementName`, and `[XmlPropertyOrder]` takes precedence over `Order`.
 - A name set here isn't converted by a naming policy.
+- `IsNullable` says whether the element may be marked `xsi:nil="true"`, as `nillable` does in XML Schema. An element whose member can hold `null` may be nil by default, so `IsNullable = true` states the default and `IsNullable = false` is the setting that changes something: `xsi:nil` on the element is refused when it is read, and a `null` is left out when it is written, or refused when the member is also required. Whether the element must be present is a separate question, which `required` or `[XmlRequired]` answers. See [Say whether an element may be nil](/guides/null-and-nil#say-whether-an-element-may-be-nil).
 - `Order` follows the rules of `[XmlPropertyOrder]`: members are written from the lowest order to the highest, and a member that sets no order is placed as if it set `0`. A negative order is written before the members that set none.
 - A member can't be both an element and something else. `[XmlElement]` or `[XmlElement<T>]` together with `[XmlAttribute]`, `[XmlText]`, `[XmlCData]`, `[XmlMixed]`, `[XmlArray]`, or `[XmlExtensionData]` throws a `NotSupportedException` the first time the type is used. `[XmlArrayItem]` goes with it.
 - Several `[XmlElement<T>]` on one member make a choice of elements: each element name stands for a type, a value is written under the element of its type, and an element is read as the type of its name. On a collection, each item is written under the element of its own type. A value of the member's own type is written under the member's name. When two elements hold the same type, declare the member as `XmlNamedValue`, or a collection of it, so each value carries the name of its element. See [Polymorphism](/guides/polymorphism).
@@ -265,34 +284,43 @@ public bool IsNullable { get; set; }
 #### Property Value
 
 Type: `bool`
-[`true`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool) if the element may be nil; otherwise, [`false`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool). The default is [`false`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool).
+[`true`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool) if the element may be nil; otherwise, [`false`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool). The property reads
+[`false`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool) until it is set, and only a value that is set counts.
 
 #### Examples
 
 ```csharp
 public sealed class Order
 {
+    // May be absent, and may be nil: the default for a type that can hold null.
+    public string? Note { get; set; }
+
     // Must be present, and may be nil: <Shipped xsi:nil="true"/> is null.
-    [XmlElement(IsNullable = true)]
     public required DateTime? Shipped { get; set; }
 
     // May be absent, and is never nil: a null is left out, and <Discount xsi:nil="true"/> is refused.
     [XmlElement(IsNullable = false)]
     public decimal? Discount { get; set; }
+
+    // Must be present, and is never nil: <Name xsi:nil="true"/> is refused, and so is a null when it is written.
+    [XmlElement(IsNullable = false)]
+    public required string Name { get; set; }
 }
 ```
 
 #### Remarks
 
-The value counts only when it is set. A member that does not set it follows the rules for every member:
-a member whose type can hold null reads `xsi:nil` as null and writes null as `xsi:nil`, and a
-`required` member, or one marked [XmlRequiredAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlRequiredAttribute), refuses `xsi:nil`.
+Nil is about the value, and being required is about the element. A member that does not set this property,
+required or not, may be nil when its type can hold null (a reference type, [Nullable`1](https://learn.microsoft.com/dotnet/api/system.nullable-1) or a
+collection): `xsi:nil` is read as null, and a null is written as `xsi:nil` unless the ignore
+condition leaves it out. An empty element is never null: `&lt;Name/&gt;` is the empty string.
+`required` and [XmlRequiredAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlRequiredAttribute) say only that the element must be present.
 
-Set to [`true`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool), a required member accepts `xsi:nil` and is null, and a null is written as
-`xsi:nil`: the element must be present and may be nil. The member's type must be able to hold null.
+Set to [`false`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool), the element is never nil: `xsi:nil` on it is an [XmlException](/api-reference/CloudNimble/Text/Xml/XmlException),
+and a null is left out, whatever the ignore condition. A member that is also required has no document for a
+null, which may be neither absent nor nil, so a null is an [XmlException](/api-reference/CloudNimble/Text/Xml/XmlException) when it is written.
 
-Set to [`false`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool), the member refuses `xsi:nil` with an [XmlException](/api-reference/CloudNimble/Text/Xml/XmlException), and a
-null is left out, whatever the ignore condition: the element has a value whenever it is present.
+Set to [`true`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool), it states the default, and the member's type must be able to hold null.
 
 A member with more than one `XmlElementAttribute`1` takes the value from every one that sets it,
 and they must agree.

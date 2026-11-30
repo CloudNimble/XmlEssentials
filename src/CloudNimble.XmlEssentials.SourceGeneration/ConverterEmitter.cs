@@ -109,9 +109,16 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             if (member.IsText)
             {
                 var inner = EmitPresenceCheck(builder, indent, member, access);
-                if (member.IsCData)
+                if (member.IsCData && member.Kind is ScalarKind.String)
                 {
-                    builder.Append(inner).Append("XmlMetadataServices.WriteCData(writer, ").Append(member.Kind is ScalarKind.String ? access : access + ".ToString()").AppendLine(");");
+                    builder.Append(inner).Append("XmlMetadataServices.WriteCData(writer, ").Append(access).AppendLine(");");
+                }
+                else if (member.IsCData)
+                {
+                    // The section holds the text the member's converter writes, as the reflection resolver writes it,
+                    // so it is the schema form whatever the culture and reads back as the same value.
+                    builder.Append(inner).Append("XmlMetadataServices.WriteCData<").Append(member.ClrTypeName).Append(">(writer, ").Append(access)
+                        .Append(", __GetInfo<").Append(member.ClrTypeName).AppendLine(">(options));");
                 }
                 else
                 {
@@ -178,7 +185,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             builder.Append(body).Append(WriteScalar(access, member.Type)).AppendLine(";");
             EmitEndElement(builder, body, member.LocalName, member.NamespaceUri, leaf);
             EmitCloseCheck(builder, indent, body);
-            if (member.IsNillable)
+            if (member.IsNillable || member.NeverNil)
             {
                 EmitNull(builder, indent, member);
             }
@@ -193,12 +200,14 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <param name="access">The expression that reads the member.</param>
         /// <returns>The indent for the statements that write the member: deeper when a block was opened.</returns>
         /// <remarks>
-        /// A member that can be null is written when it is not null. A value type is written unless the
-        /// ignore condition is <c>WhenWritingDefault</c> and it holds its default, as the reflection resolver has it.
+        /// A member that can be null is written when it is not null: one the type says is nillable, and one whose
+        /// element is never nil, which a schema may give a type that is not annotated as nullable. A value type is
+        /// written unless the ignore condition is <c>WhenWritingDefault</c> and it holds its default, as the
+        /// reflection resolver has it.
         /// </remarks>
         internal static string EmitPresenceCheck(StringBuilder builder, string indent, MemberSpec member, string access)
         {
-            if (member.IsNillable)
+            if (member.IsNillable || member.NeverNil)
             {
                 builder.Append(indent).Append("if (").Append(access).AppendLine(" is not null)");
                 builder.Append(indent).AppendLine("{");
@@ -242,14 +251,32 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <param name="indent">The indent of the member's statements.</param>
         /// <param name="member">The member.</param>
         /// <remarks>
-        /// As the reflection resolver has it: nothing when the member is ignored when it is null, and
-        /// otherwise the element, marked <c>xsi:nil</c>, which is how XML writes null.
+        /// As the reflection resolver has it: an element that is never nil leaves a null out, or refuses it when the
+        /// member is required, whatever the ignore condition; any other member writes nothing when it is ignored when it
+        /// is null, and otherwise the element, marked <c>xsi:nil</c>, which is how XML writes null.
         /// </remarks>
         internal static void EmitNull(StringBuilder builder, string indent, MemberSpec member)
         {
-            if (member.IgnoreCondition is MemberIgnoreCondition.WhenWritingDefault or MemberIgnoreCondition.WhenWritingNull || member.NeverNil)
+            if (member.NeverNil)
             {
-                // A null is left out: by the ignore condition, or because the element is never nil.
+                // A required member may be neither absent nor nil, so no document has a form for its null. A constructor
+                // parameter with no default makes the member required while the options say so.
+                var refusal = member.IsRequired ? "else" : member.ParameterIsRequired ? "else if (options.RespectRequiredConstructorParameters)" : null;
+                if (refusal is not null)
+                {
+                    builder.Append(indent).AppendLine(refusal);
+                    builder.Append(indent).AppendLine("{");
+                    builder.Append(indent).Append("    throw XmlMetadataServices.CreateException(\"The required property or field '").Append(Escape(member.ClrName)).Append("' on type '\" + typeof(").Append(member.NeverNilOwner)
+                        .AppendLine(") + \"' doesn't allow getting null values, because its element cannot be nil.\");");
+                    builder.Append(indent).AppendLine("}");
+                }
+
+                return;
+            }
+
+            if (member.IgnoreCondition is MemberIgnoreCondition.WhenWritingDefault or MemberIgnoreCondition.WhenWritingNull)
+            {
+                // A null is left out by the ignore condition.
                 return;
             }
 

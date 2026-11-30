@@ -148,9 +148,9 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 var identifier = Naming.Identifier(member.ClrName);
                 var source = "__Property(\"" + member.ClrName + "\", static (" + typeName + " obj) => obj." + identifier + ", static (obj, value) => obj." + identifier + " = value"
                     + (attributes.Length > 0 ? ", " + attributes : "") + ")";
-                // Every collection member a schema gives is a List<T> the parser named, never an array. Extension
-                // data is not a list of items, whatever its type.
-                if (member.IsCollection && !member.IsExtensionData)
+                // Every collection member a schema gives is a List<T> the parser named, never an array. The one
+                // extension-data member the parser makes (XsdParser.EnsureExtensionData) is not a collection.
+                if (member.IsCollection)
                 {
                     source = "XmlMetadataServices.CreateCollectionPropertyInfo<" + typeName + ", " + member.Type.Name + ", " + member.ItemTypeName + ">(" + source + "!)";
                 }
@@ -573,7 +573,9 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <returns><see langword="true"/> when its metadata is emitted.</returns>
         internal static bool IsSerializable(IPropertySymbol property, KnownSymbols known)
         {
-            if (property.IsStatic || property.IsIndexer || property.GetMethod is null || property.ExplicitInterfaceImplementations.Length > 0)
+            // A member whose type no generated code can name is reported as XMLESS002 and left out (TypeGraphWalker.FindUnrepresentable).
+            if (property.IsStatic || property.IsIndexer || property.GetMethod is null || property.ExplicitInterfaceImplementations.Length > 0
+                || TypeGraphWalker.FindUnrepresentable(property.Type) is not null)
             {
                 return false;
             }
@@ -591,7 +593,8 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <returns><see langword="true"/> when its metadata is emitted.</returns>
         internal static bool IsSerializable(IFieldSymbol field, KnownSymbols known)
         {
-            if (field.IsStatic || field.IsConst || field.IsImplicitlyDeclared || field.AssociatedSymbol is not null)
+            if (field.IsStatic || field.IsConst || field.IsImplicitlyDeclared || field.AssociatedSymbol is not null
+                || TypeGraphWalker.FindUnrepresentable(field.Type) is not null)
             {
                 return false;
             }

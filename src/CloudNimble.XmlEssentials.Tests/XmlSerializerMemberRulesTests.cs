@@ -175,6 +175,19 @@ namespace CloudNimble.XmlEssentials.Tests
         }
 
         [TestMethod]
+        public void RequiredWrappedCollection_ReadsNilAsNull_AndAnEmptyWrapperAsAnEmptyCollection()
+        {
+            // Required says the wrapper is present, and says nothing about nil: a wrapper that sets no IsNullable may be
+            // nil, which is a null collection. A wrapper with no items is a collection with no items, not a null one.
+            var codes = XmlSerializer.Deserialize<RequiredWrappedOrder>("<RequiredWrappedOrder><Codes " + Nil + "/><Lines/></RequiredWrappedOrder>", Bare)!;
+            var lines = XmlSerializer.Deserialize<RequiredWrappedOrder>("<RequiredWrappedOrder><Codes/><Lines " + Nil + "/></RequiredWrappedOrder>", Bare)!;
+            var read = XmlSerializer.Deserialize<RequiredWrappedOrder>("<RequiredWrappedOrder><Codes/><Lines/></RequiredWrappedOrder>", Bare)!;
+
+            ((codes.Codes is null) + "," + codes.Lines.Count + "|" + lines.Codes!.Count + "," + (lines.Lines is null) + "|" + read.Codes!.Count + "," + read.Lines.Count)
+                .Should().Be("True,0|0,True|0,0");
+        }
+
+        [TestMethod]
         public void SiblingType_InTheDocument_IsAnXmlError()
         {
             FluentActions.Invoking(() => XmlSerializer.Deserialize<Book>("<Dvd><Title>x</Title></Dvd>"))

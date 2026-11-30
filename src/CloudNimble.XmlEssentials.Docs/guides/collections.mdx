@@ -225,9 +225,12 @@ Wrapper missing: null
 
 When the XML has no element for a collection member, the serializer doesn't touch the member. It keeps whatever the type's initializer or constructor gave it. `Playlist.Tracks` is initialized to an empty list, so an unwrapped empty list reads back as empty. If the property had no initializer, it would read back as `null`.
 
-One option changes the `null` row for a wrapped collection:
+Two settings change the `null` row for a wrapped collection:
 
 - With an ignore condition of `WhenWritingNull`, `WhenWritingNullReference`, or `WhenWritingDefault`, on the member or as `DefaultIgnoreCondition`, a `null` wrapped collection is left out.
+- With `[XmlArray(IsNullable = false)]`, the wrapper is never nil: a `null` collection is left out, and a wrapper marked `xsi:nil="true"` is refused when it is read. On a `required` member, the collection can't be `null`, and the writer refuses one.
+
+`required` and `IsNullable` answer separate questions about the wrapper: whether it must be present, and whether it may be nil. See [Say whether an element may be nil](/guides/null-and-nil#say-whether-an-element-may-be-nil).
 
 A `null` item inside a collection is written as an element marked `xsi:nil="true"` and reads back as `null`.
 

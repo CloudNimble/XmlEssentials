@@ -90,18 +90,12 @@ namespace CloudNimble.Text.Xml.Serialization
         internal readonly bool NeverStored;
 
         /// <summary>
-        /// Whether the member's element is never nil, because <see cref="XmlElementAttribute.IsNullable"/> was set to
-        /// <see langword="false"/>. A null is then left out when the member is written. Set once, while the type is bound.
+        /// Whether the member's element is never nil, because <see cref="XmlElementAttribute.IsNullable"/> or
+        /// <see cref="XmlArrayAttribute.IsNullable"/> was set to <see langword="false"/>. <c>xsi:nil</c> on it is then
+        /// refused when it is read, and a null is left out when it is written, unless
+        /// <see cref="RequiredNullWriteError"/> refuses it. Set once, while the type is bound.
         /// </summary>
         internal bool NeverNil;
-
-        /// <summary>
-        /// The message of the exception thrown when the member's element is marked <c>xsi:nil</c>, or null when it may be.
-        /// Set once, while the type is bound: a required member may be nil only when
-        /// <see cref="XmlElementAttribute.IsNullable"/> was set to <see langword="true"/>, and any other member unless it
-        /// was set to <see langword="false"/>.
-        /// </summary>
-        internal string? NilReadError;
 
         /// <summary>
         /// The message of the exception thrown when the document gives null for the member, or null when the member
@@ -141,6 +135,14 @@ namespace CloudNimble.Text.Xml.Serialization
         /// whole element in one step when it is the next thing in the document. Set once, when the member is made.
         /// </summary>
         internal bool ReadsWholeLeaf;
+
+        /// <summary>
+        /// The message of the exception thrown when the member holds null as it is written, because the member is
+        /// required and its element is never nil, so no document has a form for the null: the element may be neither
+        /// absent nor nil. Null for any other member, and for a collection with no wrapper, whose null has no element
+        /// either way. Set once, while the type is bound.
+        /// </summary>
+        internal string? RequiredNullWriteError;
 
         /// <summary>
         /// For an element member with no namespace: the namespaces of the other element members that have its
@@ -354,7 +356,7 @@ namespace CloudNimble.Text.Xml.Serialization
         /// <param name="reader">The reader, on the member's start tag.</param>
         /// <param name="instance">The instance to set the member on, or null when values are held.</param>
         /// <param name="values">The held values, one slot per member, or null when the instance exists.</param>
-        /// <exception cref="XmlException">The member is required and the element is nil.</exception>
+        /// <exception cref="XmlException">The member's element is never nil and is marked nil.</exception>
         internal abstract void Read(ref Utf8XmlReader reader, object? instance, object?[]? values);
 
         /// <summary>
@@ -404,7 +406,7 @@ namespace CloudNimble.Text.Xml.Serialization
         /// </summary>
         /// <param name="instance">The instance to set the member on, or null when values are held.</param>
         /// <param name="values">The held values, one slot per member, or null when the instance exists.</param>
-        /// <exception cref="XmlException">The member is required or does not accept null.</exception>
+        /// <exception cref="XmlException">The member's element is never nil, or the member does not accept null.</exception>
         internal abstract void ReadNil(object? instance, object?[]? values);
 
         /// <summary>
@@ -413,7 +415,7 @@ namespace CloudNimble.Text.Xml.Serialization
         /// <param name="instance">The instance to set the member on, or null when values are held.</param>
         /// <param name="values">The held values, one slot per member, or null when the instance exists.</param>
         /// <param name="value">The value, of the member's type.</param>
-        /// <exception cref="XmlException">The member is required or does not accept null, and the value is null.</exception>
+        /// <exception cref="XmlException">The member's element is never nil, or the member does not accept null, and the value is null.</exception>
         internal abstract void StoreValue(object? instance, object?[]? values, object? value);
 
         /// <summary>

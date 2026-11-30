@@ -108,11 +108,10 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
 
                 var included = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { file.Path };
                 ResolveIncludes(root, file, byFileName, parsed, included, run, diagnostics);
-                var ns = string.IsNullOrWhiteSpace(file.NamespaceName)
-                    ? "XmlEssentials.Generated"
-                    : file.NamespaceName;
+                // XsdGenerator gives every file a namespace: its metadata, the root namespace, or XmlEssentials.Generated.
+                var ns = file.NamespaceName;
                 var contextName = string.IsNullOrWhiteSpace(file.ContextName)
-                    ? Naming.ToPascal(Sanitize(Path.GetFileNameWithoutExtension(file.Path))) + "XmlContext"
+                    ? Naming.ToUpperFirst(Sanitize(Path.GetFileNameWithoutExtension(file.Path))) + "XmlContext"
                     : file.ContextName;
                 if (!classNamesByNamespace.TryGetValue(ns, out var classNames))
                 {
@@ -168,7 +167,8 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             var pending = new List<XElement>();
             foreach (var child in components)
             {
-                if (child.Name.NamespaceName != Xs || child.Name.LocalName is not "include" and not "import")
+                // Each component is an element of XML Schema: RemoveInvalidConstructs removed the others.
+                if (child.Name.LocalName is not "include" and not "import")
                 {
                     continue;
                 }
@@ -183,14 +183,14 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 var schemaLocation = location!;
                 if (schemaLocation.IndexOf("://", StringComparison.Ordinal) >= 0)
                 {
-                    diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.SchemaResolution, child.AttributeOrSelf("schemaLocation").GetLocation(), "Schema include/import '" + schemaLocation + "' is not an AdditionalFile."));
+                    diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.SchemaResolution, child.AttributeNode("schemaLocation").GetLocation(), "Schema include/import '" + schemaLocation + "' is not an AdditionalFile."));
                     continue;
                 }
 
                 var name = Path.GetFileName(schemaLocation.Replace('/', Path.DirectorySeparatorChar));
                 if (!byFileName.TryGetValue(name, out var other) || !parsed.TryGetValue(other.Path, out var otherRoot))
                 {
-                    diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.SchemaResolution, child.AttributeOrSelf("schemaLocation").GetLocation(), "Schema include/import '" + schemaLocation + "' is not an AdditionalFile."));
+                    diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.SchemaResolution, child.AttributeNode("schemaLocation").GetLocation(), "Schema include/import '" + schemaLocation + "' is not an AdditionalFile."));
                     continue;
                 }
 
@@ -276,8 +276,10 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// </returns>
         internal static (XObject Node, string Message)? InvalidConstruct(XElement child, XElement parent, string owner, string fileName)
         {
+            // The parent is the xs:schema document element or an element RemoveInvalidConstructs kept and went into,
+            // so it is an element of XML Schema.
             var label = "xs:" + child.Name.LocalName;
-            var isGlobal = parent.Name.NamespaceName == Xs && parent.Name.LocalName is "schema" or "redefine";
+            var isGlobal = parent.Name.LocalName is "schema" or "redefine";
             var name = child.Attr("name");
             var hasName = !string.IsNullOrWhiteSpace(name);
             var hasRef = !string.IsNullOrWhiteSpace(child.Attr("ref"));
@@ -298,13 +300,19 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 return (child, "The " + label + " in '" + owner + "' has no ref, so it is not generated.");
             }
 
-            if (child.Name.LocalName is "extension" or "restriction" && parent.Name.NamespaceName == Xs && parent.Name.LocalName is "complexContent" or "simpleContent"
+            // A ref is a QName, and one with nothing after its prefix names no declaration.
+            if (!isGlobal && hasRef && string.IsNullOrWhiteSpace(LocalName(child.Attr("ref")!)))
+            {
+                return (child.AttributeNode("ref"), "The " + label + " in '" + owner + "' has ref '" + child.Attr("ref") + "', which has no local name, so it is not generated.");
+            }
+
+            if (child.Name.LocalName is "extension" or "restriction" && parent.Name.LocalName is "complexContent" or "simpleContent"
                 && string.IsNullOrWhiteSpace(child.Attr("base")))
             {
                 return (child, "The " + label + " in '" + owner + "' has no base, so its members are not generated.");
             }
 
-            if (child.Name.LocalName == "restriction" && parent.Name.NamespaceName == Xs && parent.Name.LocalName == "simpleType")
+            if (child.Name.LocalName == "restriction" && parent.Name.LocalName == "simpleType")
             {
                 var hasBase = !string.IsNullOrWhiteSpace(child.Attr("base"));
                 var hasSimpleType = child.Elements().Any(static nested => nested.Name.NamespaceName == Xs && nested.Name.LocalName == "simpleType");
@@ -326,13 +334,13 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             var max = 1m;
             if (minOccurs is not null && !TryOccurs(minOccurs, out min))
             {
-                return (child.AttributeOrSelf("minOccurs"), subject + " has minOccurs '" + minOccurs + "', which is not a number, so it is not generated.");
+                return (child.AttributeNode("minOccurs"), subject + " has minOccurs '" + minOccurs + "', which is not a number, so it is not generated.");
             }
 
             var unbounded = maxOccurs?.Trim() == "unbounded";
             if (maxOccurs is not null && !unbounded && !TryOccurs(maxOccurs, out max))
             {
-                return (child.AttributeOrSelf("maxOccurs"), subject + " has maxOccurs '" + maxOccurs + "', which is not a number or 'unbounded', so it is not generated.");
+                return (child.AttributeNode("maxOccurs"), subject + " has maxOccurs '" + maxOccurs + "', which is not a number or 'unbounded', so it is not generated.");
             }
 
             // The two values disagree with each other, and one of them may be the default, so the element is the place.
@@ -406,7 +414,8 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         {
             foreach (var child in children)
             {
-                if (child.Name.NamespaceName != Xs || child.Name.LocalName == "annotation" || !typesChecked.Add(child))
+                // Each child is an element of XML Schema: RemoveInvalidConstructs removed the others.
+                if (child.Name.LocalName == "annotation" || !typesChecked.Add(child))
                 {
                     continue;
                 }
@@ -421,14 +430,14 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
 
                     if (child.HasUndeclaredPrefix(attribute))
                     {
-                        bind.Warn(child.AttributeOrSelf(attribute), "The type '" + qname.Trim() + "' that '" + owner + "' refers to has a prefix that no namespace declaration binds. It is mapped as a string.");
+                        bind.Warn(child.AttributeNode(attribute), "The type '" + qname.Trim() + "' that '" + owner + "' refers to has a prefix that no namespace declaration binds. It is mapped as a string.");
                         continue;
                     }
 
                     var local = LocalName(qname);
                     if (child.IsXsdReference(attribute) ? XsdBuiltInTypes.ClrTypeOf(local) is null : !bind.ComplexTypes.ContainsKey(local) && !bind.SimpleTypes.ContainsKey(local) && local != "guid")
                     {
-                        bind.Warn(child.AttributeOrSelf(attribute), "The type '" + qname.Trim() + "' that '" + owner + "' refers to is not " + (child.IsXsdReference(attribute) ? "a type of XML Schema" : "in the schema") + ". It is mapped as a string.");
+                        bind.Warn(child.AttributeNode(attribute), "The type '" + qname.Trim() + "' that '" + owner + "' refers to is not " + (child.IsXsdReference(attribute) ? "a type of XML Schema" : "in the schema") + ". It is mapped as a string.");
                     }
                 }
 
@@ -489,13 +498,9 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             var enumerations = new List<(string Key, List<string> Value, XElement Declaration)>();
             var globalElements = new List<XElement>();
             var components = run.ComponentsOf(root);
+            // Each component is an element of XML Schema: RemoveInvalidConstructs removed the others.
             foreach (var child in components)
             {
-                if (child.Name.NamespaceName != Xs)
-                {
-                    continue;
-                }
-
                 if (child.Name.LocalName is "redefine" or "notation")
                 {
                     bind.Note(child, "Schema '" + fileName + "' contains xs:" + child.Name.LocalName + ", which is ignored.");
@@ -542,7 +547,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                     // reported, and the first is the one generated.
                     if (bind.ComplexTypes.ContainsKey(name))
                     {
-                        bind.Report(XmlDiagnosticDescriptors.GeneratedNameCollision, child.AttributeOrSelf("name"), Sanitize(name));
+                        bind.Report(XmlDiagnosticDescriptors.GeneratedNameCollision, child.AttributeNode("name"), Sanitize(name));
                         continue;
                     }
 
@@ -646,7 +651,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                     shared = bind.WrittenClasses.TryGetValue(enumName, out var written) && ReferenceEquals(written.Declaration, pair.Declaration);
                     if (!shared)
                     {
-                        bind.Report(XmlDiagnosticDescriptors.GeneratedNameCollision, pair.Declaration.AttributeOrSelf("name"), enumName);
+                        bind.Report(XmlDiagnosticDescriptors.GeneratedNameCollision, pair.Declaration.AttributeNode("name"), enumName);
                         continue;
                     }
                 }
@@ -673,7 +678,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
 
                 if (!Naming.IsXmlName(elementName!))
                 {
-                    bind.Report(XmlDiagnosticDescriptors.GeneratedInvalidXmlName, element.AttributeOrSelf("name"), elementName!);
+                    bind.Report(XmlDiagnosticDescriptors.GeneratedInvalidXmlName, element.AttributeNode("name"), elementName!);
                     continue;
                 }
 
@@ -698,7 +703,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 {
                     if (!bind.WrittenClasses.TryGetValue(className, out var written) || !ReferenceEquals(written.Declaration, complex))
                     {
-                        bind.Report(XmlDiagnosticDescriptors.GeneratedNameCollision, element.AttributeOrSelf("name"), className);
+                        bind.Report(XmlDiagnosticDescriptors.GeneratedNameCollision, element.AttributeNode("name"), className);
                         continue;
                     }
 
@@ -836,7 +841,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                     || !ReferenceEquals(written.Declaration, complex))
                 {
                     // Another class of this name exists: one for an element, or one written for another definition.
-                    bind.Report(XmlDiagnosticDescriptors.GeneratedNameCollision, complex.AttributeOrSelf("name"), className);
+                    bind.Report(XmlDiagnosticDescriptors.GeneratedNameCollision, complex.AttributeNode("name"), className);
                 }
                 else
                 {
@@ -994,7 +999,10 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                     && member.Xsd is not ({ Choices: not null } or { IsUnqualified: true } or { ItemNamespace: not null });
             }
 
-            bind.TypeSpecs.Add(new TypeSpec(clrName, className, TypeSpecKind.Object, false, true, fastPath, new EquatableArray<MemberSpec>(all.ToArray()))
+            // A required element that is never nil has no form for a null. The metadata describes every member, the
+            // inherited ones too, on this class, so this class is the one the refusal names.
+            var described = all.ConvertAll(member => member.NeverNil ? member with { NeverNilOwner = clrName } : member);
+            bind.TypeSpecs.Add(new TypeSpec(clrName, className, TypeSpecKind.Object, false, true, fastPath, new EquatableArray<MemberSpec>(described.ToArray()))
             {
                 Metadata = MetadataBuilder.BuildFromMembers(clrName, all, isAbstract),
                 FastPath = fastPath,
@@ -1042,17 +1050,17 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <returns>The name of the base type, or null when the type derives from no complex type of the schema.</returns>
         internal static string? NamedComplexBase(XElement complex, XsdBindContext bind)
         {
+            // Each child is an element of XML Schema: RemoveInvalidConstructs removed the others.
             foreach (var content in complex.Elements())
             {
-                if (content.Name.NamespaceName != Xs || content.Name.LocalName is not ("complexContent" or "simpleContent"))
+                if (content.Name.LocalName is not ("complexContent" or "simpleContent"))
                 {
                     continue;
                 }
 
                 foreach (var derivation in content.Elements())
                 {
-                    if (derivation.Name.NamespaceName == Xs
-                        && derivation.Name.LocalName is "extension" or "restriction"
+                    if (derivation.Name.LocalName is "extension" or "restriction"
                         && NamedComplexType(derivation, "base", bind) is { } baseName)
                     {
                         return baseName;
@@ -1080,9 +1088,10 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             var members = new List<MemberSpec>();
             var mixed = IsTrue(complex.Attr("mixed"));
             XElement? content = complex;
+            // Each child is an element of XML Schema: RemoveInvalidConstructs removed the others.
             foreach (var child in complex.Elements())
             {
-                if (child.Name.NamespaceName != Xs || child.Name.LocalName is not ("complexContent" or "simpleContent"))
+                if (child.Name.LocalName is not ("complexContent" or "simpleContent"))
                 {
                     continue;
                 }
@@ -1090,7 +1099,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 mixed |= IsTrue(child.Attr("mixed"));
                 foreach (var derivation in child.Elements())
                 {
-                    if (derivation.Name.NamespaceName != Xs || derivation.Name.LocalName is not ("extension" or "restriction"))
+                    if (derivation.Name.LocalName is not ("extension" or "restriction"))
                     {
                         continue;
                     }
@@ -1119,7 +1128,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                         }
                         else if (child.Name.LocalName == "complexContent" && !isNamedComplex && !(derivation.IsXsdReference("base") && baseName == "anyType"))
                         {
-                            bind.Warn(derivation.AttributeOrSelf("base"), "The base type '" + baseName + "' of '" + owner + "' is not a complex type of the schema, so its members are not generated.");
+                            bind.Warn(derivation.AttributeNode("base"), "The base type '" + baseName + "' of '" + owner + "' is not a complex type of the schema, so its members are not generated.");
                         }
                     }
                 }
@@ -1165,13 +1174,10 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         internal static bool BindAttributes(XElement content, string owner, XsdBindContext bind, List<MemberSpec> members)
         {
             var bound = new List<MemberSpec>();
+
+            // Each child is an element of XML Schema: RemoveInvalidConstructs removed the others.
             foreach (var child in content.Elements())
             {
-                if (child.Name.NamespaceName != Xs)
-                {
-                    continue;
-                }
-
                 if (child.Name.LocalName == "attribute")
                 {
                     BindAttribute(child, bind, bound);
@@ -1201,7 +1207,8 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         {
             foreach (var child in content.Elements())
             {
-                if (child.Name.NamespaceName != Xs || child.Name.LocalName is "annotation" or "complexContent" or "simpleContent")
+                // Each child is an element of XML Schema: RemoveInvalidConstructs removed the others.
+                if (child.Name.LocalName is "annotation" or "complexContent" or "simpleContent")
                 {
                     continue;
                 }
@@ -1254,8 +1261,9 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// </remarks>
         internal static void BindCompositor(XElement compositor, string owner, XsdBindContext bind, List<MemberSpec> members, bool optional, bool repeating, HashSet<string> groups)
         {
-            // A choice of one element is that element.
-            var isChoice = compositor.Name.LocalName == "choice" && compositor.Elements().Count(static particle => particle.Name.NamespaceName == Xs && particle.Name.LocalName != "annotation") > 1;
+            // A choice of one element is that element. RemoveInvalidConstructs removed every element of another
+            // namespace from a compositor as the file was read, so each particle is an element of XML Schema.
+            var isChoice = compositor.Name.LocalName == "choice" && compositor.Elements().Count(static particle => particle.Name.LocalName != "annotation") > 1;
             var repeats = Repeats(compositor);
             optional |= MayBeAbsent(compositor);
             if (!repeating && (isChoice || repeats) && TryBindAsOneMember(compositor, owner, bind, members, optional, repeats))
@@ -1272,10 +1280,10 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             if (repeats)
             {
                 // One element that repeats is a list, and a list keeps its order.
-                var particles = compositor.Elements().Where(static particle => particle.Name.NamespaceName == Xs && particle.Name.LocalName != "annotation").ToList();
+                var particles = compositor.Elements().Where(static particle => particle.Name.LocalName != "annotation").ToList();
                 if (!repeating && !(particles.Count == 1 && particles[0].Name.LocalName == "element"))
                 {
-                    bind.Warn(compositor.AttributeOrSelf("maxOccurs"), "A repeating xs:" + compositor.Name.LocalName + " in '" + owner + "' is mapped as members that each repeat, because it holds a wildcard or one element name with two types. The order between them is not kept.");
+                    bind.Warn(compositor.AttributeNode("maxOccurs"), "A repeating xs:" + compositor.Name.LocalName + " in '" + owner + "' is mapped as members that each repeat, because it holds a wildcard or one element name with two types. The order between them is not kept.");
                 }
 
                 repeating = true;
@@ -1283,7 +1291,8 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
 
             foreach (var particle in compositor.Elements())
             {
-                if (particle.Name.NamespaceName != Xs || particle.Name.LocalName == "annotation")
+                // Each particle is an element of XML Schema: RemoveInvalidConstructs removed the others.
+                if (particle.Name.LocalName == "annotation")
                 {
                     continue;
                 }
@@ -1394,7 +1403,8 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         {
             foreach (var particle in compositor.Elements())
             {
-                if (particle.Name.NamespaceName != Xs || particle.Name.LocalName == "annotation")
+                // Each particle is an element of XML Schema: RemoveInvalidConstructs removed the others.
+                if (particle.Name.LocalName == "annotation")
                 {
                     continue;
                 }
@@ -1426,10 +1436,11 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 }
 
                 // A reference to a named group stands for the particles of the group. Anything else (a wildcard)
-                // has no element name to stand for a type.
+                // has no element name to stand for a type. A group reference has a ref: one with none is reported
+                // and removed as the file is read (InvalidConstruct), and nothing puts elements in the tree later.
                 if (particle.Name.LocalName != "group"
-                    || !bind.Groups.TryGetValue(LocalName(particle.Attr("ref") ?? ""), out var group)
-                    || !groups.Add(LocalName(particle.Attr("ref") ?? "")))
+                    || !bind.Groups.TryGetValue(LocalName(particle.Attr("ref")!), out var group)
+                    || !groups.Add(LocalName(particle.Attr("ref")!)))
                 {
                     return false;
                 }
@@ -1439,7 +1450,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                     return false;
                 }
 
-                groups.Remove(LocalName(particle.Attr("ref") ?? ""));
+                groups.Remove(LocalName(particle.Attr("ref")!));
             }
 
             return true;
@@ -1595,10 +1606,11 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <param name="groups">The named groups being bound.</param>
         internal static void BindGroup(XElement reference, string owner, XsdBindContext bind, List<MemberSpec> members, bool optional, bool repeating, HashSet<string> groups)
         {
-            var name = LocalName(reference.Attr("ref") ?? "");
+            // A reference with no ref is reported and removed as the file is read (InvalidConstruct).
+            var name = LocalName(reference.Attr("ref")!);
             if (!bind.Groups.TryGetValue(name, out var group))
             {
-                bind.Warn(reference.AttributeOrSelf("ref"), "The group '" + name + "' that '" + owner + "' refers to is not in the schema, so its elements are not generated.");
+                bind.Warn(reference.AttributeNode("ref"), "The group '" + name + "' that '" + owner + "' refers to is not in the schema, so its elements are not generated.");
                 return;
             }
 
@@ -1612,7 +1624,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             {
                 if (!repeating)
                 {
-                    bind.Warn(reference.AttributeOrSelf("maxOccurs"), "A repeating xs:group in '" + owner + "' is mapped as members that each repeat. The order between them is not kept.");
+                    bind.Warn(reference.AttributeNode("maxOccurs"), "A repeating xs:group in '" + owner + "' is mapped as members that each repeat. The order between them is not kept.");
                 }
 
                 repeating = true;
@@ -1620,7 +1632,8 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
 
             foreach (var compositor in group.Elements())
             {
-                if (compositor.Name.NamespaceName == Xs && compositor.Name.LocalName is "sequence" or "choice" or "all")
+                // Each child is an element of XML Schema: RemoveInvalidConstructs removed the others.
+                if (compositor.Name.LocalName is "sequence" or "choice" or "all")
                 {
                     BindCompositor(compositor, owner, bind, members, optional, repeating, groups);
                 }
@@ -1639,10 +1652,11 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <param name="groups">The named groups being bound.</param>
         internal static void BindAttributeGroup(XElement reference, string owner, XsdBindContext bind, List<MemberSpec> members, HashSet<string> groups)
         {
-            var name = LocalName(reference.Attr("ref") ?? "");
+            // A reference with no ref is reported and removed as the file is read (InvalidConstruct).
+            var name = LocalName(reference.Attr("ref")!);
             if (!bind.AttributeGroups.TryGetValue(name, out var group))
             {
-                bind.Warn(reference.AttributeOrSelf("ref"), "The attribute group '" + name + "' that '" + owner + "' refers to is not in the schema, so its attributes are not generated.");
+                bind.Warn(reference.AttributeNode("ref"), "The attribute group '" + name + "' that '" + owner + "' refers to is not in the schema, so its attributes are not generated.");
                 return;
             }
 
@@ -1651,13 +1665,9 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 return;
             }
 
+            // Each child is an element of XML Schema: RemoveInvalidConstructs removed the others.
             foreach (var child in group.Elements())
             {
-                if (child.Name.NamespaceName != Xs)
-                {
-                    continue;
-                }
-
                 if (child.Name.LocalName == "attribute")
                 {
                     BindAttribute(child, bind, members);
@@ -1688,7 +1698,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         {
             if (particle.Attr("substitutionGroup") is { Length: > 0 })
             {
-                bind.Note(particle.AttributeOrSelf("substitutionGroup"), "substitutionGroup is ignored; use [XmlDerivedType] on the generated type.");
+                bind.Note(particle.AttributeNode("substitutionGroup"), "substitutionGroup is ignored; use [XmlDerivedType] on the generated type.");
             }
 
             if (!TryResolveElement(particle, owner, bind, out var name, out var declaration, out var isReference))
@@ -1743,11 +1753,12 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 && !(item.Attr("ref") is { } itemRef && bind.Substitutes.ContainsKey(LocalName(itemRef)))
                 && TryResolveElement(item, owner + "_" + name, bind, out var itemName, out var itemDeclaration, out var itemIsReference))
             {
-                // An element that holds nothing but one repeating element is the wrapper of a collection. The list is
-                // null when the wrapper may be absent or nil, and required when it must be there.
+                // An element that holds nothing but one repeating element is the wrapper of a collection. As for any
+                // element, required says it must be there and nillable that it may be nil: the list is null when the
+                // wrapper may be absent or nil, and a wrapper that is not nillable is never nil, which leaves a null
+                // out when it may be absent and refuses one when it must be there.
                 var itemClr = ResolveElementType(itemDeclaration, itemIsReference, Sanitize(owner + "_" + name), itemName, bind);
                 details.ItemNamespace = ElementNamespace(item, itemIsReference, bind);
-                var wrapperCanBeNull = optional || nillable;
                 members.Add(new MemberSpec(
                     ident,
                     TypeRef.FromName("global::System.Collections.Generic.List<" + itemClr + ">", false),
@@ -1760,14 +1771,15 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                     true,
                     itemName,
                     TypeRef.FromName(itemClr, false),
-                    wrapperCanBeNull,
-                    !wrapperCanBeNull,
+                    optional || nillable,
+                    !optional,
                     true,
-                    wrapperCanBeNull && !nillable ? MemberIgnoreCondition.WhenWritingNull : MemberIgnoreCondition.FromOptions,
+                    MemberIgnoreCondition.FromOptions,
                     null,
                     false,
                     false)
                 {
+                    NeverNil = !nillable,
                     Xsd = details,
                 });
                 return;
@@ -1799,14 +1811,15 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             }
 
             // The member is null exactly when the schema allows the element to be absent or nil (XML Schema Part 1,
-            // 3.9.4 and 3.3.4). An element that must be present is required: never null when it cannot be nil, and
-            // null for nil when it is nillable. Only nillable="true" allows xsi:nil, so an element that may be absent
-            // and is not nillable is never nil: its null is left out, and xsi:nil on it is refused.
+            // 3.9.4 and 3.3.4). An element that must be present is required, and required says nothing about nil.
+            // Only nillable="true" allows xsi:nil, so an element that is not nillable is never nil, whenever its type
+            // can hold null: xsi:nil on it is refused, and a null is left out when it may be absent and refused when
+            // it must be there.
             var isValue = IsValueClr(clrType) || IsEnumClr(clrType, bind.TypeSpecs);
             var canBeNull = nillable || optional;
             members.Add(new MemberSpec(ident, TypeRef.FromName(clrType, isValue && canBeNull), name, elementNamespace ?? "", false, false, false, false, false, name, TypeRef.None, canBeNull, !optional, true, MemberIgnoreCondition.FromOptions, null, false, false)
             {
-                NeverNil = !nillable && optional,
+                NeverNil = !nillable && (!isValue || canBeNull),
                 Xsd = details,
             });
         }
@@ -1892,9 +1905,12 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             declaration = particle;
             isReference = false;
             name = particle.Attr("name") ?? "";
-            if (string.IsNullOrWhiteSpace(name) && particle.Attr("ref") is { Length: > 0 } elementRef)
+
+            // A local element has a name or a ref whose local name is not empty, never both and never neither:
+            // InvalidConstruct removed, and reported, any other.
+            if (string.IsNullOrWhiteSpace(name))
             {
-                name = LocalName(elementRef);
+                name = LocalName(particle.Attr("ref")!);
                 isReference = true;
                 if (bind.GlobalElements.TryGetValue(name, out var global))
                 {
@@ -1902,20 +1918,13 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 }
                 else
                 {
-                    bind.Warn(particle.AttributeOrSelf("ref"), "The element '" + name + "' that '" + owner + "' refers to is not in the schema. It is mapped as a string.");
+                    bind.Warn(particle.AttributeNode("ref"), "The element '" + name + "' that '" + owner + "' refers to is not in the schema. It is mapped as a string.");
                 }
-
-
-            }
-
-            if (string.IsNullOrWhiteSpace(name))
-            {
-                return false;
             }
 
             if (!Naming.IsXmlName(name))
             {
-                bind.Report(XmlDiagnosticDescriptors.GeneratedInvalidXmlName, particle.AttributeOrSelf(isReference ? "ref" : "name"), name);
+                bind.Report(XmlDiagnosticDescriptors.GeneratedInvalidXmlName, particle.AttributeNode(isReference ? "ref" : "name"), name);
                 return false;
             }
 
@@ -1958,15 +1967,16 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 }
                 else
                 {
-                    bind.Report(XmlDiagnosticDescriptors.GeneratedNameCollision, declaration.AttributeOrSelf("name"), nestedName);
+                    bind.Report(XmlDiagnosticDescriptors.GeneratedNameCollision, declaration.AttributeNode("name"), nestedName);
                 }
 
                 return "global::" + bind.Namespace + "." + nestedName;
             }
 
+            // Each child is an element of XML Schema: RemoveInvalidConstructs removed the others.
             foreach (var nested in declaration.Elements())
             {
-                if (nested.Name.NamespaceName == Xs && nested.Name.LocalName == "simpleType")
+                if (nested.Name.LocalName == "simpleType")
                 {
                     return MapSimpleType(nested, bind, new HashSet<string>(StringComparer.Ordinal));
                 }
@@ -1995,8 +2005,12 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             // An attribute declared in a complex type is in no namespace unless its form is qualified. A global
             // attribute is in the target namespace, and so is a reference to one.
             var attributeNamespace = (attribute.Attr("form") is { } form ? form == "qualified" : bind.AttributesQualified) ? bind.TargetNamespace : "";
-            if (string.IsNullOrWhiteSpace(name) && attribute.Attr("ref") is { Length: > 0 } attributeRef)
+
+            // A local attribute has a name or a ref whose local name is not empty, never both and never neither:
+            // InvalidConstruct removed, and reported, any other.
+            if (string.IsNullOrWhiteSpace(name))
             {
+                var attributeRef = attribute.Attr("ref")!;
                 name = LocalName(attributeRef);
                 isReference = true;
                 attributeNamespace = bind.TargetNamespace;
@@ -2011,18 +2025,13 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 }
                 else
                 {
-                    bind.Warn(attribute.AttributeOrSelf("ref"), "The attribute '" + name + "' that a ref names is not in the schema. It is mapped as a string.");
+                    bind.Warn(attribute.AttributeNode("ref"), "The attribute '" + name + "' that a ref names is not in the schema. It is mapped as a string.");
                 }
-            }
-
-            if (string.IsNullOrWhiteSpace(name))
-            {
-                return;
             }
 
             if (!Naming.IsXmlName(name!))
             {
-                bind.Report(XmlDiagnosticDescriptors.GeneratedInvalidXmlName, attribute.AttributeOrSelf(isReference ? "ref" : "name"), name!);
+                bind.Report(XmlDiagnosticDescriptors.GeneratedInvalidXmlName, attribute.AttributeNode(isReference ? "ref" : "name"), name!);
                 return;
             }
 
@@ -2033,9 +2042,10 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             }
             else
             {
+                // Each child is an element of XML Schema: RemoveInvalidConstructs removed the others.
                 foreach (var nested in declaration.Elements())
                 {
-                    if (nested.Name.NamespaceName == Xs && nested.Name.LocalName == "simpleType")
+                    if (nested.Name.LocalName == "simpleType")
                     {
                         clrType = MapSimpleType(nested, bind, new HashSet<string>(StringComparer.Ordinal));
                     }
@@ -2199,9 +2209,10 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <returns>The <c>xs:complexType</c> child, or null.</returns>
         internal static XElement? InlineComplexType(XElement element)
         {
+            // Each child is an element of XML Schema: RemoveInvalidConstructs removed the others.
             foreach (var nested in element.Elements())
             {
-                if (nested.Name.NamespaceName == Xs && nested.Name.LocalName == "complexType")
+                if (nested.Name.LocalName == "complexType")
                 {
                     return nested;
                 }
@@ -2225,15 +2236,16 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 return null;
             }
 
+            // Each child is an element of XML Schema: RemoveInvalidConstructs removed the others.
             XElement? group = null;
             foreach (var child in complex.Elements())
             {
-                if (child.Name.NamespaceName == Xs && child.Name.LocalName == "annotation")
+                if (child.Name.LocalName == "annotation")
                 {
                     continue;
                 }
 
-                if (group is not null || child.Name.NamespaceName != Xs || child.Name.LocalName is not ("sequence" or "choice"))
+                if (group is not null || child.Name.LocalName is not ("sequence" or "choice"))
                 {
                     return null;
                 }
@@ -2244,12 +2256,12 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             XElement? item = null;
             foreach (var particle in group?.Elements() ?? [])
             {
-                if (particle.Name.NamespaceName == Xs && particle.Name.LocalName == "annotation")
+                if (particle.Name.LocalName == "annotation")
                 {
                     continue;
                 }
 
-                if (item is not null || particle.Name.NamespaceName != Xs || particle.Name.LocalName != "element")
+                if (item is not null || particle.Name.LocalName != "element")
                 {
                     return null;
                 }
@@ -2268,9 +2280,15 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <returns><see langword="true"/> when <c>maxOccurs</c> is <c>unbounded</c> or more than one.</returns>
         internal static bool Repeats(XElement particle)
         {
-            // Every value left here is unbounded or a number: any other is removed, and reported, first.
             var maxOccurs = particle.Attr("maxOccurs") ?? "1";
-            return maxOccurs.Trim() == "unbounded" || (TryOccurs(maxOccurs, out var max) && max > 1);
+            if (maxOccurs.Trim() == "unbounded")
+            {
+                return true;
+            }
+
+            // Every other value left here is a number: InvalidConstruct removed, and reported, any that is not.
+            _ = TryOccurs(maxOccurs, out var max);
+            return max > 1;
         }
 
         /// <summary>
@@ -2395,9 +2413,10 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <returns>The CLR type of what the type restricts, or <c>string</c> for a list or a union.</returns>
         internal static string MapSimpleType(XElement simpleType, XsdBindContext bind, HashSet<string> simpleTypes)
         {
+            // Each child is an element of XML Schema: RemoveInvalidConstructs removed the others.
             foreach (var child in simpleType.Elements())
             {
-                if (child.Name.NamespaceName != Xs || child.Name.LocalName != "restriction")
+                if (child.Name.LocalName != "restriction")
                 {
                     continue;
                 }
@@ -2409,7 +2428,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                     return MapXsdType(child, "base", bind, simpleTypes);
                 }
 
-                return MapSimpleType(child.Elements().First(static nested => nested.Name.NamespaceName == Xs && nested.Name.LocalName == "simpleType"), bind, simpleTypes);
+                return MapSimpleType(child.Elements().First(static nested => nested.Name.LocalName == "simpleType"), bind, simpleTypes);
             }
 
             return "string";
@@ -2483,10 +2502,18 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         }
 
         /// <summary>
-        /// Reads xs:documentation text.
+        /// Reads the documentation of a declaration: the text of the first <c>xs:documentation</c> in its
+        /// annotation that holds more than whitespace.
         /// </summary>
         /// <param name="element">The annotated element.</param>
-        /// <returns>The documentation, or null.</returns>
+        /// <returns>The documentation, or null when no <c>xs:documentation</c> of the declaration has words.</returns>
+        /// <remarks>
+        /// The text is that of the documentation and every element inside it, in document order, so the words of
+        /// mixed content such as <c>&lt;b&gt;</c> or an XHTML paragraph are kept. Under <c>xml:space="preserve"</c>,
+        /// on the documentation or an element around it, the author asked for the whitespace to be kept, and the
+        /// text is returned as it is, line breaks and indentation included. Otherwise its ends are trimmed and each
+        /// line break is a space, so the text is one line.
+        /// </remarks>
         internal static string? ReadDocumentation(XElement element)
         {
             foreach (var child in element.Elements())
@@ -2498,9 +2525,9 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
 
                 foreach (var doc in child.Elements())
                 {
-                    if (doc.Name.LocalName == "documentation" && doc.DirectText() is var text && !string.IsNullOrWhiteSpace(text))
+                    if (doc.Name.LocalName == "documentation" && doc.Value is var text && !string.IsNullOrWhiteSpace(text))
                     {
-                        return text.Trim();
+                        return doc.PreservesSpace() ? text : text.Trim().Replace('\r', ' ').Replace('\n', ' ');
                     }
                 }
             }
@@ -2515,9 +2542,10 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <returns>The document element.</returns>
         /// <exception cref="XmlException">The text is not a well-formed document, or it contains a DTD.</exception>
         /// <remarks>
-        /// A DTD is refused and nothing outside the text is resolved. Comments, processing instructions and
-        /// whitespace that is not significant are left out, because nothing in a schema reads them. Line
-        /// information is kept on each element.
+        /// A DTD is refused and nothing outside the text is resolved. Comments and processing instructions are
+        /// left out, because nothing in a schema reads them. Text that is only whitespace is kept: the content of
+        /// <c>xs:documentation</c> is mixed, and the whitespace between two of its elements separates their words.
+        /// The rest of the parser reads elements and attributes only. Line information is kept on each element.
         /// </remarks>
         internal static XElement ReadDocument(string xml)
         {
@@ -2527,7 +2555,6 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 XmlResolver = null,
                 IgnoreComments = true,
                 IgnoreProcessingInstructions = true,
-                IgnoreWhitespace = true,
             };
             using var reader = XmlReader.Create(new StringReader(xml), settings);
 
@@ -2598,7 +2625,11 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             if (!string.IsNullOrWhiteSpace(documentation))
             {
                 builder.AppendLine("    /// <summary>");
-                builder.Append("    /// ").Append(EscapeXmlDoc(documentation!)).AppendLine();
+                foreach (var line in EscapeXmlDoc(documentation!).Split('\n'))
+                {
+                    builder.Append("    /// ").Append(line).AppendLine();
+                }
+
                 builder.AppendLine("    /// </summary>");
             }
 
@@ -2688,12 +2719,13 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             }
             else if (member.IsCollection && member.IsWrapped)
             {
-                attributes.Add(new XsdAttributeSyntax("XmlArray").Argument(member.LocalName).Namespace(elementNamespace));
-                attributes.Add(new XsdAttributeSyntax("XmlArrayItem").Argument(member.ItemLocalName).Namespace(member.Xsd?.ItemNamespace));
+                attributes.Add(new XsdAttributeSyntax("XmlArray").Argument(member.LocalName).Namespace(elementNamespace).NeverNil(member.NeverNil));
+                // The parser makes a wrapped list in one place (BindParticle), and gives it the details of its schema.
+                attributes.Add(new XsdAttributeSyntax("XmlArrayItem").Argument(member.ItemLocalName).Namespace(member.Xsd!.ItemNamespace));
             }
-            else if (member.LocalName != member.ClrName || elementNamespace is not null || Nillable(member) is not null)
+            else if (member.LocalName != member.ClrName || elementNamespace is not null || member.NeverNil)
             {
-                attributes.Add(new XsdAttributeSyntax("XmlElement").Argument(member.LocalName).Namespace(elementNamespace).Nillable(Nillable(member)));
+                attributes.Add(new XsdAttributeSyntax("XmlElement").Argument(member.LocalName).Namespace(elementNamespace).NeverNil(member.NeverNil));
             }
 
             if (member.IgnoreCondition is MemberIgnoreCondition.WhenWritingNull)
@@ -2704,20 +2736,6 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             }
 
             return attributes;
-        }
-
-        /// <summary>
-        /// Returns what <c>IsNullable</c> says on the element attribute of a member, where the schema decides it.
-        /// </summary>
-        /// <param name="member">The member of an element.</param>
-        /// <returns>
-        /// <see langword="true"/> for an element that must be present and is nillable, which is required and may be
-        /// nil; <see langword="false"/> for one that may be absent and is not nillable, which is never nil;
-        /// otherwise <see langword="null"/>, because the rules for every member already say what the schema says.
-        /// </returns>
-        internal static bool? Nillable(MemberSpec member)
-        {
-            return member.NeverNil ? false : member.IsRequired && member.IsNillable ? true : null;
         }
 
         /// <summary>
@@ -2767,13 +2785,23 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         }
 
         /// <summary>
-        /// Escapes text for an XML documentation summary.
+        /// Escapes text for an XML documentation comment, whose lines are the lines of the text.
         /// </summary>
         /// <param name="text">The text.</param>
-        /// <returns>The escaped text.</returns>
+        /// <returns>
+        /// The text as XML content, in which a line feed is the only character that ends a line of C#. The caller
+        /// writes each line after <c>///</c>.
+        /// </returns>
+        /// <remarks>
+        /// C# also ends a line at a carriage return, U+0085, U+2028 and U+2029 (C# specification, Line terminators),
+        /// which XML 1.0 allows in text and does not treat as line breaks. Written as they are, the rest of the line
+        /// would be code and the comment would not be closed, so each is written as a character reference and the
+        /// documentation comment holds the same character.
+        /// </remarks>
         internal static string EscapeXmlDoc(string text)
         {
-            return text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\r", " ").Replace("\n", " ");
+            return text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;")
+                .Replace("\r", "&#xD;").Replace("\x0085", "&#x85;").Replace("\x2028", "&#x2028;").Replace("\x2029", "&#x2029;");
         }
 
         #endregion

@@ -2,7 +2,8 @@ namespace CloudNimble.Text.Xml
 {
 
     /// <summary>
-    /// Uppercases the first character of a name.
+    /// Pascal-cases a name as <c>System.Text.Json.JsonNamingPolicy.PascalCase</c> does: the words are joined with no
+    /// separator, each with its first letter uppercase and the others lowercase.
     /// </summary>
     internal sealed class XmlPascalCaseNamingPolicy : XmlNamingPolicy
     {
@@ -12,7 +13,7 @@ namespace CloudNimble.Text.Xml
         /// <inheritdoc />
         public override string ConvertName(string name)
         {
-            return ToPascal(name);
+            return ToSeparated(name, null, XmlWordCasing.Pascal);
         }
 
         #endregion

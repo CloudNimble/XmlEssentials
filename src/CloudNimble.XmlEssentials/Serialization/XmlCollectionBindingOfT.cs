@@ -29,6 +29,13 @@ namespace CloudNimble.Text.Xml.Serialization
         private readonly bool _isArray;
 
         /// <summary>
+        /// Whether each item is written by a converter that writes it whole, such as one a caller supplies, rather
+        /// than by the object converter. Such a converter is handed every item, as System.Text.Json hands one to a
+        /// converter that writes a value, so <see cref="XmlReferenceHandler.IgnoreCycles"/> does not cut it.
+        /// </summary>
+        private readonly bool _itemHasOwnConverter;
+
+        /// <summary>
         /// The type info each item is read and written with, or null for mixed content, whose items are read and
         /// written by the member that holds them.
         /// </summary>
@@ -65,6 +72,7 @@ namespace CloudNimble.Text.Xml.Serialization
             _create = _isArray || _acceptsList ? null : XmlCollectionShape.CreateCollectionFactory<TElement>(collectionType);
             _itemInfo = itemTypeInfo as XmlTypeInfo<TElement>;
             _itemValueConverter = _itemInfo?.Converter as XmlValueConverter<TElement>;
+            _itemHasOwnConverter = _itemInfo is XmlConverterTypeInfo<TElement>;
         }
 
         /// <summary>
@@ -85,6 +93,7 @@ namespace CloudNimble.Text.Xml.Serialization
             _isArray = true;
             _itemInfo = itemTypeInfo as XmlTypeInfo<TElement>;
             _itemValueConverter = _itemInfo?.Converter as XmlValueConverter<TElement>;
+            _itemHasOwnConverter = _itemInfo is XmlConverterTypeInfo<TElement>;
         }
 
         #endregion
@@ -176,6 +185,13 @@ namespace CloudNimble.Text.Xml.Serialization
         /// <param name="options">The serializer options.</param>
         internal void WriteItem(Utf8XmlWriter writer, TElement item, XmlBoundProperty property, XmlSerializerOptions options)
         {
+            if (!_itemHasOwnConverter && XmlConverterHelpers.ClosesCycle(item, options))
+            {
+                // An item reached from inside itself is written as a null item is, before a derived type could name
+                // its element or a discriminator mark it.
+                item = default!;
+            }
+
             if (!XmlConverterHelpers.IsNull(item) && _itemValueConverter is not null && writer.CurrentDepth > 0)
             {
                 var openTag = Wrapped ? ItemLeafOpenTag : property.LeafOpenTag;

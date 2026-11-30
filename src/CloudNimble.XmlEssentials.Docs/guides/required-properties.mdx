@@ -5,7 +5,7 @@ description: "Learn how to make XmlSerializer reject XML that lacks a required m
 icon: "asterisk"
 ---
 
-By default, [`XmlSerializer`](/api-reference/CloudNimble/Text/Xml/XmlSerializer) accepts XML that doesn't match the target type exactly. A member with no element keeps its default value, and an element with no member is skipped. This article shows how to tighten both: how to mark members as required, and how to reject content the type doesn't map. Requirements apply to deserialization only. They don't change what is written.
+By default, [`XmlSerializer`](/api-reference/CloudNimble/Text/Xml/XmlSerializer) accepts XML that doesn't match the target type exactly. A member with no element keeps its default value, and an element with no member is skipped. This article shows how to tighten both: how to mark members as required, and how to reject content the type doesn't map. Requirements are checked when a document is read. They change what is written in one case only: a member that is required and [never nil](#required-is-about-the-element-not-the-value) can't hold `null`, and the writer refuses one.
 
 ## Mark members as required
 
@@ -17,6 +17,7 @@ There are two ways to require a member, the same two that System.Text.Json offer
 ```csharp Registration.cs
 public sealed class Registration
 {
+    [XmlElement(IsNullable = false)]
     public required string Email { get; set; }
 
     [XmlRequired]
@@ -69,20 +70,29 @@ A required member can be an element, an XML attribute, or element text. A requir
 XML can say three different things about a value that isn't there. A required member treats them differently:
 
 - The element is missing: an error, as shown above.
-- The element is present and marked `xsi:nil="true"`: an error. A required member can't be nil.
+- The element is present and marked `xsi:nil="true"`: accepted, and the value is `null`, unless the member is [never nil](#required-is-about-the-element-not-the-value).
 - The element is present and empty: accepted. For a `string`, the value is the empty string.
 
 ```csharp Program.cs
-const string nil = """
+const string nilPlan = """
+    <Registration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+      <Email>ada@contoso.example</Email>
+      <Plan xsi:nil="true" />
+    </Registration>
+    """;
+const string nilEmail = """
     <Registration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
       <Email xsi:nil="true" />
       <Plan>pro</Plan>
     </Registration>
     """;
 
+Registration? noPlan = XmlSerializer.Deserialize<Registration>(nilPlan);
+output.WriteLine($"Plan is null: {noPlan!.Plan is null}");
+
 try
 {
-    XmlSerializer.Deserialize<Registration>(nil);
+    XmlSerializer.Deserialize<Registration>(nilEmail);
 }
 catch (XmlException ex)
 {
@@ -96,21 +106,116 @@ output.WriteLine($"Email is empty: {empty!.Email.Length == 0}");
 The code produces the following output:
 
 ```text
-The required member 'Email' cannot be nil. Path: /Registration/Email | LineNumber: 2 | BytePositionInLine: 27.
+Plan is null: True
+The member 'Email' cannot be nil. Path: /Registration/Email | LineNumber: 2 | BytePositionInLine: 27.
 Email is empty: True
 ```
 
-"Required" means the member must be in the XML with a value. It doesn't validate the value. To reject an empty string, check it in your own code after deserializing. For how `null` is written and read in general, see [Handle null values](/guides/null-and-nil).
+`Plan` is required and may be nil, so its nil element is read as `null`. `Email` is required and sets `IsNullable = false`, so its nil element is refused.
 
-When the element must be present but may be nil, as an element that XML Schema declares with `minOccurs="1"` and `nillable="true"`, mark the member `[XmlElement(IsNullable = true)]` and give it a type that can be `null`. A document must still have the element, and `<Email xsi:nil="true"/>` reads as `null`:
+"Required" means the element must be in the XML. It doesn't say whether the element may be nil, and it doesn't validate the value. To reject an empty string, check it in your own code after deserializing. For how `null` is written and read in general, see [Handle null values](/guides/null-and-nil).
 
-```csharp
-public sealed class Registration
+## Required is about the element, not the value
+
+Two questions about an element have separate answers:
+
+- **Must the element be present?** That is about the element, and `required` or `[XmlRequired]` says yes.
+- **May the element be nil?** That is about its value. An element whose member can hold `null` (a reference type, a `T?`, or a collection) may be nil, unless the member sets `IsNullable = false` on `[XmlElement]` or, for a collection in a wrapper, on `[XmlArray]`. See [Say whether an element may be nil](/guides/null-and-nil#say-whether-an-element-may-be-nil).
+
+This is the separation System.Text.Json makes: a `required` property must be in the JSON, and it may still hold `null`. XML Schema makes it with `minOccurs` and `nillable`. `IsNullable` counts only when you write it, and `IsNullable = true` states the default.
+
+| | May be absent? | May be nil? | How it is written in C# |
+| --- | --- | --- | --- |
+| Not required, nillable | Yes | Yes | Nothing; the default |
+| Required, nillable | No | Yes | `required` or `[XmlRequired]` |
+| Not required, never nil | Yes | No | `IsNullable = false` |
+| Required, never nil | No | No | `required` and `IsNullable = false` |
+
+When a document is read:
+
+- An absent required member is refused with an `XmlException`: `The required member 'Name' is missing.`
+- A nil element on a member that is never nil is refused with an `XmlException`: `The member 'Name' cannot be nil.`
+- A nil element on a required member that may be nil reads as `null`.
+
+When an object is written, a member that holds `null`:
+
+- Is written with `xsi:nil="true"` when it may be nil, unless its ignore condition leaves it out.
+- Is left out when it is never nil and isn't required.
+- Is refused when it is required and never nil, because the document must have the element and the element can't be nil.
+
+### An element
+
+```csharp Shipment.cs
+public sealed class Shipment
 {
-    [XmlElement(IsNullable = true)]
-    public required string? Email { get; set; }
+    // May be absent, and may be nil.
+    public string? Note { get; set; }
+
+    // Must be present, and may be nil.
+    public required DateTime? Delivered { get; set; }
+
+    // May be absent, and is never nil.
+    [XmlElement(IsNullable = false)]
+    public string? Carrier { get; set; }
+
+    // Must be present, and is never nil.
+    [XmlElement(IsNullable = false)]
+    public required string TrackingNumber { get; set; }
 }
 ```
+
+The following document is read. `Note` and `Carrier` are absent, and `Delivered` is nil, so all three are `null`:
+
+```xml
+<Shipment xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <Delivered xsi:nil="true"/>
+  <TrackingNumber>1Z999</TrackingNumber>
+</Shipment>
+```
+
+A document without `<Delivered>` or `<TrackingNumber>` is refused as missing a required member. A document with `<Carrier xsi:nil="true"/>` or `<TrackingNumber xsi:nil="true"/>` is refused as nil on a member that can't be nil. `<TrackingNumber/>` is accepted, and its value is the empty string.
+
+### A collection in a wrapper
+
+On a collection with an `[XmlArray]` wrapper, `required` says the wrapper element must be present, and `IsNullable` says whether the wrapper may be nil:
+
+```csharp Release.cs
+public sealed class Release
+{
+    // May be absent, and may be nil.
+    [XmlArray]
+    public List<string>? Tracks { get; set; }
+
+    // Must be present, and may be nil.
+    [XmlArray]
+    public required List<string>? Credits { get; set; }
+
+    // May be absent, and is never nil.
+    [XmlArray(IsNullable = false)]
+    public List<string>? Tags { get; set; }
+
+    // Must be present, and is never nil.
+    [XmlArray(IsNullable = false)]
+    public required List<string> Discs { get; set; }
+}
+```
+
+The following document is read. `Tracks` and `Tags` are absent and stay `null`, `Credits` is nil and is `null`, and `Discs` is an empty list:
+
+```xml
+<Release xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <Credits xsi:nil="true"/>
+  <Discs/>
+</Release>
+```
+
+A document without `<Credits>` or `<Discs>` is refused as missing a required member. A document with `<Tags xsi:nil="true"/>` or `<Discs xsi:nil="true"/>` is refused as nil on a member that can't be nil. `<Tracks xsi:nil="true"/>` is accepted and reads as `null`.
+
+### Attributes and text
+
+An XML attribute and the text of an element have no nil: an attribute is present or absent. `required` applies to them, and `IsNullable` doesn't.
+
+The C# `?` annotation doesn't make a member required or never nil. It counts only when `RespectNullableAnnotations` is on, with the meaning it has in System.Text.Json. See [Respect nullable annotations](/guides/null-and-nil#respect-nullable-annotations).
 
 ## A required member must be read
 

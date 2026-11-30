@@ -6,8 +6,8 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
 {
 
     /// <summary>
-    /// Reports an <c>XmlElementAttribute.IsNullable</c> that the runtime library refuses, ignores, or cannot honour
-    /// together with the rest of the member's attributes.
+    /// Reports an <c>IsNullable</c> of <c>XmlElementAttribute</c> or <c>XmlArrayAttribute</c> that the runtime library
+    /// refuses, ignores, or cannot honour together with the rest of the member's attributes.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -19,9 +19,11 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
     /// reports it.
     /// </para>
     /// <para>
-    /// The rules are those of the runtime binder: a required member may be nil only when <c>IsNullable</c> is
-    /// <see langword="true"/>, and any other member unless it is <see langword="false"/>, which also leaves a null
-    /// out. Nothing here is reported by the generators as well.
+    /// The rules are those of the runtime binder. Required is about the element and nil about the value: a member whose
+    /// type can hold null may be nil unless <c>IsNullable</c> is <see langword="false"/>, which also leaves a null out,
+    /// or, on a required member, refuses it when it is written. <see langword="true"/> states that default. The
+    /// <c>IsNullable</c> of <c>XmlArrayAttribute</c> counts only on a collection the attribute wraps
+    /// (<see cref="SymbolHelpers.WrapperOf"/>). Nothing here is reported by the generators as well.
     /// </para>
     /// </remarks>
     [DiagnosticAnalyzer(LanguageNames.CSharp)]
@@ -76,53 +78,64 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// </returns>
         internal static Diagnostic? Check(ISymbol member, KnownSymbols known)
         {
+            const string WrapperName = "XmlArrayAttribute";
             var value = SymbolHelpers.NillableIfSet(member, known, out var conflict);
-            if (value is null)
+            var wraps = SymbolHelpers.WrapperOf(member, known) is not null;
+
+            // An [XmlArray] that wraps nothing is passed over, IsNullable with it, so it is read here on its own.
+            var passedOver = !wraps
+                && SymbolHelpers.GetAttribute(member, known.ArrayAttribute) is { } array
+                && SymbolHelpers.GetNullableBool(array, AttributeArgumentNames.IsNullable) is not null;
+            if (value is null && !passedOver)
             {
                 return null;
             }
 
+            var attribute = wraps || value is null ? WrapperName : "XmlElementAttribute";
             var name = member.ContainingType.ToDisplayString() + "." + member.Name;
             var location = member.Locations[0];
             if (!SymbolHelpers.IsMapped(member, known))
             {
                 // Nothing the binder does with IsNullable happens to a member it does not map.
-                return Diagnostic.Create(XmlDiagnosticDescriptors.NillableHasNoEffect, location, name, "the member is never read or written");
+                return Diagnostic.Create(XmlDiagnosticDescriptors.NillableHasNoEffect, location, attribute, name, "the member is never read or written");
             }
 
             if (MemberPlacementAnalyzer.IsRefused(member, known))
             {
                 // The binder refuses the member before it reads IsNullable, and MemberPlacementAnalyzer says why. An
-                // element attribute, the only one with IsNullable, beside an attribute or text is such a member.
+                // element attribute or a wrapper beside an attribute, text, or each other is such a member.
                 return null;
+            }
+
+            if (value is null)
+            {
+                return Diagnostic.Create(XmlDiagnosticDescriptors.NillableHasNoEffect, location, WrapperName, name, "the member is not a collection that the attribute wraps");
             }
 
             if (conflict)
             {
+                // Only element attributes can disagree: a member has one XmlArrayAttribute, and none beside an element.
                 return Diagnostic.Create(XmlDiagnosticDescriptors.NillableDisagrees, location, name);
             }
 
             var type = member is IPropertySymbol property ? property.Type : ((IFieldSymbol)member).Type;
-            var ignore = SymbolHelpers.IgnoreCondition(member, type, known);
             var canHoldNull = !type.IsValueType
                 || type.OriginalDefinition.SpecialType is SpecialType.System_Nullable_T
                 || TypeGraphWalker.TryCollectionElement(type, known, out _);
             if (!canHoldNull)
             {
+                // A collection can hold null, so only an element attribute reaches here.
                 return value.Value
                     ? Diagnostic.Create(XmlDiagnosticDescriptors.NillableTypeCannotBeNull, location, name, type.ToDisplayString())
-                    : Diagnostic.Create(XmlDiagnosticDescriptors.NillableHasNoEffect, location, name, "its type '" + type.ToDisplayString() + "' cannot be null");
+                    : Diagnostic.Create(XmlDiagnosticDescriptors.NillableHasNoEffect, location, attribute, name, "its type '" + type.ToDisplayString() + "' cannot be null");
             }
 
-            var isRequired = member is IPropertySymbol { IsRequired: true } or IFieldSymbol { IsRequired: true }
-                || SymbolHelpers.GetAttribute(member, known.RequiredAttribute) is not null;
-            return (value.Value, isRequired, ignore) switch
-            {
-                (false, true, _) => Diagnostic.Create(XmlDiagnosticDescriptors.NillableConflictsWithIgnore, location, name, "a null is left out, because the element is never nil, and the document then misses a required member"),
-                (false, false, MemberIgnoreCondition.Never) =>Diagnostic.Create(XmlDiagnosticDescriptors.NillableConflictsWithIgnore, location, name, "its ignore condition is Never, and a null is left out, because the element is never nil"),
-                (true, true, MemberIgnoreCondition.WhenWritingDefault or MemberIgnoreCondition.WhenWritingNull) =>Diagnostic.Create(XmlDiagnosticDescriptors.NillableConflictsWithIgnore, location, name, "its ignore condition leaves a null out, and the document then misses a required member"),
-                _ => null,
-            };
+            // A required member that is never nil has no document for a null, and the writer refuses one; that is what
+            // the member says, so it is not reported. A member that sets true states the default.
+            var isRequired = RequiredMemberAnalyzer.IsRequired(member, known);
+            return !value.Value && !isRequired && SymbolHelpers.IgnoreCondition(member, type, known) is MemberIgnoreCondition.Never
+                ? Diagnostic.Create(XmlDiagnosticDescriptors.NillableConflictsWithIgnore, location, attribute, name, "its ignore condition is Never, and a null is left out, because the element is never nil")
+                : null;
         }
 
         #endregion

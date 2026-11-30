@@ -11,10 +11,11 @@ namespace CloudNimble.XmlEssentials.Tests
 {
 
     /// <summary>
-    /// What an explicitly written <see cref="XmlElementAttribute.IsNullable"/> does: a required member marked nillable
-    /// accepts <c>xsi:nil</c> and is written as nil, and a member marked not nillable refuses <c>xsi:nil</c> and leaves a
-    /// null out. These are the rows of an element declaration in XML Schema Part 1: <c>nillable</c> decides whether
-    /// <c>xsi:nil</c> is valid, and <c>minOccurs</c> whether the element may be absent.
+    /// What an explicitly written <see cref="XmlElementAttribute.IsNullable"/> does: <see langword="true"/> states the
+    /// default, so a required member marked nillable accepts <c>xsi:nil</c> and is written as nil as one that says nothing
+    /// is, and a member marked not nillable refuses <c>xsi:nil</c> and leaves a null out. These are the rows of an element
+    /// declaration in XML Schema Part 1: <c>nillable</c> decides whether <c>xsi:nil</c> is valid, and <c>minOccurs</c>
+    /// whether the element may be absent.
     /// </summary>
     [TestClass]
     public class XmlSerializerNilRulesTests
@@ -46,6 +47,8 @@ namespace CloudNimble.XmlEssentials.Tests
         public void IsNullable_IsFalseUntilSet()
         {
             (new XmlElementAttribute().IsNullable + "," + new XmlElementAttribute { IsNullable = true }.IsNullable + "," + new XmlElementAttribute<int> { IsNullable = false }.IsNullable)
+                .Should().Be("False,True,False");
+            (new XmlArrayAttribute().IsNullable + "," + new XmlArrayAttribute { IsNullable = true }.IsNullable + "," + new XmlArrayAttribute("Items") { IsNullable = false }.IsNullable)
                 .Should().Be("False,True,False");
         }
 
@@ -125,6 +128,18 @@ namespace CloudNimble.XmlEssentials.Tests
             (properties[0].IsNillable + "," + properties[1].IsNillable).Should().Be("False,False");
             var required = Bare.GetTypeInfo<NillableRequiredShipment>().Properties;
             (required[0].IsNillable + "," + required[0].IsRequired + "," + required[1].IsNillable + "," + required[1].IsRequired).Should().Be("True,True,True,True");
+            var wrappers = Bare.GetTypeInfo<WrappedNilCaseRequired>().Properties[0].IsNillable + "," + Bare.GetTypeInfo<WrappedNilCaseRequiredNeverNil>().Properties[0].IsNillable;
+            wrappers.Should().Be("True,False");
+        }
+
+        [TestMethod]
+        public void WrapperAttribute_OnAMemberThatIsNotACollection_SaysNothingAboutNil()
+        {
+            // XmlArray names the element of a collection only; on any other member it is passed over, IsNullable with it.
+            const string NilValue = "<WrapperOnAScalar><Value xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:nil=\"true\"/></WrapperOnAScalar>";
+            var read = XmlSerializer.Deserialize<WrapperOnAScalar>(NilValue, Bare)!;
+            ((read.Value ?? "null") + "," + Bare.GetTypeInfo<WrapperOnAScalar>().Properties[0].IsNillable + "\n" + XmlSerializer.Serialize(new WrapperOnAScalar(), Bare))
+                .Should().Be("null,True\n<WrapperOnAScalar><Value xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:nil=\"true\"/></WrapperOnAScalar>");
         }
 
         #endregion
