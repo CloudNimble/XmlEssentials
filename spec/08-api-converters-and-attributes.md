@@ -185,7 +185,7 @@ public class XmlElementAttribute : Attribute
     public string? ElementName { get; set; }
     public string? Namespace { get; set; }
     public int Order { get; set; } // reads 0 when unset; unset is placed as 0 (K36)
-    public bool IsNullable { get; set; }
+    public bool IsNullable { get; set; } // reads false when unset; counts only when set; false = never nil (09)
     public virtual Type? Type { get; }
 }
 
@@ -204,6 +204,7 @@ public sealed class XmlArrayAttribute : Attribute
     public XmlArrayAttribute();
     public XmlArrayAttribute(string elementName);
     public string? ElementName { get; set; }
+    public bool IsNullable { get; set; } // as XmlElementAttribute.IsNullable, for the wrapper of a collection (09)
     public string? Namespace { get; set; }
     public int Order { get; set; } // reads 0 when unset; unset is placed as 0 (K36)
 }

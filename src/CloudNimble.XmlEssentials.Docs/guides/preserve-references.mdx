@@ -180,7 +180,7 @@ Value types and the collections themselves have no identifier. A list that two m
 
 ## Ignore cycles
 
-`XmlReferenceHandler.IgnoreCycles` writes no identifiers. When the serializer reaches an object from inside that same object, it writes nil in its place and goes no deeper.
+`XmlReferenceHandler.IgnoreCycles` writes no identifiers. When the serializer reaches an object from inside that same object, it writes a `null` in its place and goes no deeper.
 
 ```csharp Program.cs
 var tyler = new Employee { Name = "Tyler Stein" };
@@ -221,7 +221,9 @@ True
 
 The document is plain XML that any consumer can read, and it is no longer the same graph: the report's `Manager` is `null` after a round trip.
 
-Only a cycle is written as nil. An object that two members share, or that is in a list twice, is written in full each time, as System.Text.Json writes it. In the `Project` example above, `Owner` and `Reviewer` would both hold the whole employee, and the document would read back as two separate objects. To keep them as one object, use `Preserve`.
+The dropped object is written exactly as a `null` in the same place would be, as System.Text.Json does. With `DefaultIgnoreCondition = XmlIgnoreCondition.WhenWritingNull`, the report's `Manager` element is left out instead of marked nil, and so is a member marked `[XmlElement(IsNullable = false)]`. With `RespectNullableAnnotations = true`, a member declared as `Employee` rather than `Employee?` throws `XmlException`, because the cycle would leave it `null`. An item of a list and a value of a dictionary are always marked nil.
+
+Only a cycle is written as null. An object that two members share, or that is in a list twice, is written in full each time, as System.Text.Json writes it. In the `Project` example above, `Owner` and `Reviewer` would both hold the whole employee, and the document would read back as two separate objects. To keep them as one object, use `Preserve`.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/17_PreserveReferences.cs)
 
@@ -229,10 +231,10 @@ Only a cycle is written as nil. An object that two members share, or that is in 
 
 | | No handler (default) | `Preserve` | `IgnoreCycles` |
 | --- | --- | --- | --- |
-| A cycle | `XmlException` at `MaxDepth` | Written once, then referenced | The object that closes the cycle is written as nil |
+| A cycle | `XmlException` at `MaxDepth` | Written once, then referenced | The object that closes the cycle is written as null |
 | A shared object in two members or two list items | Written twice | Written once, then referenced | Written twice |
 | Round trip gives back the same graph | No | Yes | No |
-| Extra markup | None | `id` and `ref` attributes | `xsi:nil` where a cycle closes |
+| Extra markup | None | `id` and `ref` attributes | `xsi:nil` where a cycle closes, unless the member leaves a null out |
 | Readable by a consumer that doesn't know XmlEssentials | Yes | Only if it resolves `id` and `ref` itself | Yes |
 
 ## Use a custom resolver

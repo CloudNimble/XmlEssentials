@@ -22,6 +22,14 @@ namespace CloudNimble.Text.Xml.Serialization
 
         private readonly XmlConverter<TValue>? _converter;
         private readonly Func<TDeclaring, TValue> _get;
+
+        /// <summary>
+        /// Whether the member's value is written by a converter that writes it whole, such as one a caller supplies,
+        /// rather than by the object converter. Such a converter is handed every value, as System.Text.Json hands
+        /// one to a converter that writes a value, so <see cref="XmlReferenceHandler.IgnoreCycles"/> does not cut it.
+        /// </summary>
+        private readonly bool _hasOwnConverter;
+
         private XmlHeldBox<TValue>? _held;
         private readonly XmlIgnoreCondition _ignore;
         private readonly bool _isScalar;
@@ -77,6 +85,7 @@ namespace CloudNimble.Text.Xml.Serialization
             _typed = typeInfo as XmlTypeInfo<TValue>;
             _converter = _typed?.Converter;
             _valueConverter = _converter as XmlValueConverter<TValue>;
+            _hasOwnConverter = _typed is XmlConverterTypeInfo<TValue>;
             _get = get;
             _set = set;
             _unbox = unbox;
@@ -209,13 +218,13 @@ namespace CloudNimble.Text.Xml.Serialization
         /// <param name="instance">The instance to set the member on, or null when values are held.</param>
         /// <param name="values">The held values, or null when the instance exists.</param>
         /// <param name="value">The value, which is null for an element marked nil.</param>
-        /// <exception cref="XmlException">The member is required, or does not accept null, and the value is null.</exception>
+        /// <exception cref="XmlException">The member's element is never nil, or the member does not accept null, and the value is null.</exception>
         /// <exception cref="InvalidOperationException">The member is populated, has no setter, and the value is null.</exception>
         internal void StoreChecked(object? instance, object?[]? values, TValue? value)
         {
-            if (IsRequired && XmlConverterHelpers.IsNull(value))
+            if (NeverNil && XmlConverterHelpers.IsNull(value))
             {
-                throw XmlException.Create($"The required member '{Info.Name.LocalName}' cannot be nil.");
+                throw XmlException.Create($"The member '{Info.Name.LocalName}' cannot be nil.");
             }
 
             if (NullReadError is not null && XmlConverterHelpers.IsNull(value))
@@ -417,6 +426,26 @@ namespace CloudNimble.Text.Xml.Serialization
             }
 
             var value = _get((TDeclaring)instance);
+            if (!_hasOwnConverter && XmlConverterHelpers.ClosesCycle(value, options))
+            {
+                // An object reached from inside itself is written as a null member is, so every rule below that
+                // decides what a null becomes applies to it.
+                value = default;
+            }
+
+            if (NeverNil && XmlConverterHelpers.IsNull(value))
+            {
+                if (RequiredNullWriteError is not null)
+                {
+                    // A required member may not be absent, and this one may not be nil either: no document has a
+                    // form for its null, so it is refused rather than written as one the reader refuses.
+                    throw XmlException.Create(RequiredNullWriteError);
+                }
+
+                // An element that is never nil has no form for null, so a null is left out, and is not refused.
+                return;
+            }
+
             if (NullWriteError is not null && XmlConverterHelpers.IsNull(value) && _ignore is not (XmlIgnoreCondition.WhenWritingNull or XmlIgnoreCondition.WhenWritingDefault))
             {
                 // A null the ignore condition leaves out is not written, so it is not refused either.
@@ -464,7 +493,8 @@ namespace CloudNimble.Text.Xml.Serialization
             {
                 if (IsCData)
                 {
-                    XmlConverterHelpers.WriteCDataSections(writer, value as string ?? value.ToString()!);
+                    // The section holds the text the member's converter writes, as it would without [XmlCData].
+                    XmlConverterHelpers.WriteCData(writer, _converter!, value, options);
                     return;
                 }
 

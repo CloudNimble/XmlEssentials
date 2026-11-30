@@ -12,7 +12,7 @@ Read [benchmarks](15-benchmarks.md) for serializer-column rules. Reader/writer b
 - Official [dotnet/runtime](https://github.com/dotnet/runtime) source at a tagged release (`v11.0.0` while TFMs are net10/net11). **Not** reflection, ILSpy, or decompilation.
 - STJ toolbox: spans, `SearchValues`, `Utf8Formatter` / `IUtf8SpanFormattable`, `Ascii.FromUtf16`, `ArrayPool`, `IBufferWriter.GetMemory` / `Advance`. No string concat on the hot path.
 - CloudNimble C# layout ([AGENTS.md](../AGENTS.md)): block namespaces, internals not `private`, no nested types, XML docs on internals.
-- Coverage: **100% line and 100% branch** fail gate on `CloudNimble.XmlEssentials.dll`. After a hot-path change, run tests **and** `coverage-gate.cs` before declaring a win.
+- Coverage: Tests **100% line and 100% branch**, Tests.SourceGeneration **100% line and 100% branch**, Samples **97.5% line and 93% branch**. After a hot-path change, run tests **and** `dotcov check` on each named report before declaring a win ([testing](14-testing.md#coverage-files-and-the-gate)).
 - Do not commit until asked. Do not special-case a benchmark payload (no `if (prefix is "p")`).
 - Report reader/writer benches as a markdown table: **Method, Category, Mean, Ratio, Allocated, Alloc ratio**. Integer nanoseconds and integer bytes. `Allocated` `-` from BenchmarkDotNet is **0 B**.
 
@@ -85,11 +85,14 @@ What **did** work:
 After **each** behavioral or hot-path change:
 
 ```bash
-dotnet test src/CloudNimble.XmlEssentials.slnx -c Release --coverage --coverage-output-format cobertura --coverage-output artifacts/coverage/coverage.cobertura.xml
-dotnet run src/coverage-gate.cs -- artifacts/coverage/coverage.cobertura.xml
-dotnet run -c Release --project src/CloudNimble.XmlEssentials.Performance -f net11.0 -- --filter *Utf8XmlWriterBenchmarks*
+# from /src
+pwsh ../scripts/collect-coverage.ps1
+pwsh ../scripts/check-coverage.ps1
+dotnet run -c Release --project CloudNimble.XmlEssentials.Performance -f net11.0 -- --filter *Utf8XmlWriterBenchmarks*
 # or *Utf8XmlReaderBenchmarks* / --filter *
 ```
+
+A hot-path change also runs the net10.0 Tests file and both Samples files at 100/100. Full command list: [testing](14-testing.md#commands-from-src).
 
 If line coverage drops, add internals tests for the new branch **before** more speed work. If a bench regresses, revert the last trick; do not stack a second trick on a regression.
 
@@ -511,7 +514,7 @@ Bugs that surfaced while proving the above, all fixed with tests. The first two 
 - DOM getters: parsed values on their own and disagreed with the reader (whitespace, `+`, dates).
 - Typed values: `DateTime` accepted any culture-invariant date (`March 5, 2020`); durations accepted `PT1D`.
 
-Coverage is 100% line and 100% branch (7288 lines, 4590 branches after PR 6; 5786 and 3376 after PR 5; 4427 and 2890 after PR 4), with no test that exists only to reach a branch. `coverage-gate.cs` now fails below 100% branch coverage (it used to allow 80%).
+Coverage is 100% line and 100% branch (7288 lines, 4590 branches after PR 6; 5786 and 3376 after PR 5; 4427 and 2890 after PR 4), with no test that exists only to reach a branch. The gate has failed below 100% branch since PR 4 (it used to allow 80%). The fail gate is `dotcov check` on each named report.
 
 ## Backlog (do these next)
 
@@ -582,7 +585,7 @@ The remaining object-graph columns (first call, source-generated context) come w
 | Serializer hot path | `XmlSerializer.cs`, `Serialization/XmlTypeInfoOfT.cs`, `Serialization/XmlValueConverterOfT.cs`, `Serialization/XmlConverterHelpers.cs`, `Serialization/XmlWriterCache.cs`, `Serialization/XmlEnumConverterOfT.cs`, `XmlStreamBuffer.cs`, `Serialization/XmlObjectConverterOfT.cs`, `Serialization/XmlBoundPropertyOfT.cs`, `Serialization/XmlCollectionBindingOfT.cs`, `Serialization/XmlDictionaryConverterOfT.cs`, `Serialization/XmlPolymorphism.cs` |
 | Benches | `Utf8XmlWriterBenchmarks.cs`, `Utf8XmlReaderBenchmarks.cs`, `XmlDocumentBenchmarks.cs`, `RealDocumentBenchmarks.cs`, `XmlSerializerBenchmarks.cs`, `XmlSerializerSequenceBenchmarks.cs`, `XmlSerializerObjectBenchmarks.cs`, `XmlSerializerGraphBenchmarks.cs`, `Utf8XmlWriterStyleBenchmarks.cs`, `Utf8XmlReaderFlowBenchmarks.cs`, `XmlNodeBenchmarks.cs`, `XmlSerializerFeatureBenchmarks.cs`, `XmlSerializerSourceGenBenchmarks.cs`, `XmlSerializerObjectSequenceBenchmarks.cs`, `Models/`, `Program.cs` |
 | Allocations | `Utf8XmlWriterAllocationTests.cs`, `Utf8XmlReaderAllocationTests.cs`, `XmlDocumentAllocationTests.cs`, `XmlSerializerAllocationTests.cs` |
-| Coverage | `src/coverage-gate.cs`, `artifacts/coverage/coverage.cobertura.xml` |
+| Coverage | named `artifacts/coverage/$(MSBuildProjectName)-$(TargetFramework).cobertura.xml`, `dotnet dotcov check` |
 
 ## What not to do
 

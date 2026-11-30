@@ -15,12 +15,7 @@ namespace CloudNimble.Text.Xml.Serialization
     /// <c>new AppXmlContext(options)</c>, that instance is used as it is and takes precedence over this attribute.
     /// </para>
     /// <para>
-    /// The source generator reads <see cref="AttributeNamingPolicy"/>, <see cref="DefaultIgnoreCondition"/>,
-    /// <see cref="DefaultNamespace"/>, <see cref="DefaultPropertyMapping"/>, <see cref="ElementNamingPolicy"/>,
-    /// <see cref="GenerationMode"/>, <see cref="IncludeFields"/>,
-    /// <see cref="OmitXmlDeclaration"/>, <see cref="PreferredObjectCreationHandling"/>, <see cref="PropertyNamingPolicy"/>,
-    /// <see cref="RespectNullableAnnotations"/>, <see cref="UnknownTypeHandling"/>, and <see cref="WriteIndented"/>.
-    /// It does not read the other properties.
+    /// The source generator reads every property of this attribute.
     /// </para>
     /// <para>
     /// This attribute is analogous to <c>JsonSourceGenerationOptionsAttribute</c> in <c>System.Text.Json</c>.

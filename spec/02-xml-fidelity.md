@@ -10,7 +10,7 @@ Normative citations: [XML 1.0 Fifth Edition](https://www.w3.org/TR/xml/), [XML 1
 
 1. **W3C XML.** XML 1.0 Fifth Edition, XML 1.1 Second Edition, Namespaces in XML 1.0 and 1.1, XML Schema Part 2 (datatypes). These win.
 2. **BCL in .NET 11.** `System.Xml.XmlReader`, `XmlWriter`, and `XmlException` are the living record of how .NET developers expect XML issues to be handled when the W3C documents are silent (limits, option names, UTF-8-only stacks, how an error is reported to the caller).
-3. **This spec.** It records the subset we implement and every deliberate departure. When it disagrees with (1), it is wrong and is corrected here. A departure from (1) or (2) is listed under [Departures](#departures) with the reason.
+3. **This spec.** It records the subset we implement and every deliberate departure. When it disagrees with (1), it is wrong and is corrected here. A construct the specifications allow and this library refuses (a DTD, an entity it does not predefine, an encoding other than UTF-8) is listed under [Rejected constructs](#rejected-constructs-errors-not-silent-skip); any other departure from (1) or (2) is stated, with the reason, in the section it concerns.
 
 Recorded corrections (so they are not silently reversed):
 

@@ -10,7 +10,11 @@ namespace CloudNimble.Text.Xml.Serialization
     /// A member that carries more than one <see cref="XmlElementAttribute{T}"/> holds a choice of elements: each
     /// element name stands for a type. A value is written under the element of its type, and an element is read
     /// as the type of its name. On a collection, each item is written under the element of its own type, in the
-    /// order of the collection. A value of the member's own type is written under the member's name.
+    /// order of the collection. A value of the member's own type is written under the member's name. A member with
+    /// this attribute and an <see cref="XmlAttributeAttribute"/>, <see cref="XmlTextAttribute"/>,
+    /// <see cref="XmlCDataAttribute"/>, <see cref="XmlArrayAttribute"/> or <see cref="XmlMixedAttribute"/> makes the
+    /// serializer throw a <see cref="NotSupportedException"/> when the type is first used.
+    /// <see cref="XmlArrayItemAttribute"/> goes with it.
     /// </remarks>
     [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field, AllowMultiple = true)]
     public class XmlElementAttribute : Attribute
@@ -31,15 +35,59 @@ namespace CloudNimble.Text.Xml.Serialization
         public string? ElementName { get; set; }
 
         /// <summary>
-        /// Gets or sets a value that indicates whether the member is nillable.
+        /// Gets or sets a value that indicates whether the element may be marked <c>xsi:nil="true"</c>, as
+        /// <c>nillable</c> says on an element declaration of XML Schema.
         /// </summary>
         /// <value>
-        /// <see langword="true"/> if the member is nillable; otherwise, <see langword="false"/>. The default is <see langword="false"/>.
+        /// <see langword="true"/> if the element may be nil; otherwise, <see langword="false"/>. The property reads
+        /// <see langword="false"/> until it is set, and only a value that is set counts.
         /// </value>
+        /// <example>
+        /// <code>
+        /// public sealed class Order
+        /// {
+        ///     // May be absent, and may be nil: the default for a type that can hold null.
+        ///     public string? Note { get; set; }
+        ///
+        ///     // Must be present, and may be nil: &lt;Shipped xsi:nil="true"/&gt; is null.
+        ///     public required DateTime? Shipped { get; set; }
+        ///
+        ///     // May be absent, and is never nil: a null is left out, and &lt;Discount xsi:nil="true"/&gt; is refused.
+        ///     [XmlElement(IsNullable = false)]
+        ///     public decimal? Discount { get; set; }
+        ///
+        ///     // Must be present, and is never nil: &lt;Name xsi:nil="true"/&gt; is refused, and so is a null when it is written.
+        ///     [XmlElement(IsNullable = false)]
+        ///     public required string Name { get; set; }
+        /// }
+        /// </code>
+        /// </example>
         /// <remarks>
-        /// A member whose type is a reference type, a <see cref="Nullable{T}"/>, or a collection is nillable whatever this value is.
+        /// <para>
+        /// Nil is about the value, and being required is about the element. A member that does not set this property,
+        /// required or not, may be nil when its type can hold null (a reference type, <see cref="Nullable{T}"/> or a
+        /// collection): <c>xsi:nil</c> is read as null, and a null is written as <c>xsi:nil</c> unless the ignore
+        /// condition leaves it out. An empty element is never null: <c>&lt;Name/&gt;</c> is the empty string.
+        /// <see langword="required"/> and <see cref="XmlRequiredAttribute"/> say only that the element must be present.
+        /// </para>
+        /// <para>
+        /// Set to <see langword="false"/>, the element is never nil: <c>xsi:nil</c> on it is an <see cref="XmlException"/>,
+        /// and a null is left out, whatever the ignore condition. A member that is also required has no document for a
+        /// null, which may be neither absent nor nil, so a null is an <see cref="XmlException"/> when it is written.
+        /// </para>
+        /// <para>
+        /// Set to <see langword="true"/>, it states the default, and the member's type must be able to hold null.
+        /// </para>
+        /// <para>
+        /// A member with more than one <see cref="XmlElementAttribute{T}"/> takes the value from every one that sets it,
+        /// and they must agree.
+        /// </para>
         /// </remarks>
-        public bool IsNullable { get; set; }
+        public bool IsNullable
+        {
+            get => IsNullableIfSet ?? false;
+            set => IsNullableIfSet = value;
+        }
 
         /// <summary>
         /// Gets or sets the namespace URI of the element.
@@ -80,6 +128,11 @@ namespace CloudNimble.Text.Xml.Serialization
         /// The type that the element name applies to, or <see langword="null"/> if the type of the member is used.
         /// </value>
         public virtual Type? Type => null;
+
+        /// <summary>
+        /// Gets the value that <see cref="IsNullable"/> was set to, or <see langword="null"/> when it was not set.
+        /// </summary>
+        internal bool? IsNullableIfSet { get; private set; }
 
         /// <summary>
         /// Gets the order that <see cref="Order"/> was set to, or <see langword="null"/> when it was not set.

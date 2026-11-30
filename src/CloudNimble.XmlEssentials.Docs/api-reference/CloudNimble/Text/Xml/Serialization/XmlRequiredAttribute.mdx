@@ -74,15 +74,32 @@ The required member 'Plan' is missing. Path: /Registration | LineNumber: 1 | Byt
 
 ## Remarks
 
-This attribute is analogous to `JsonRequiredAttribute` in `System.Text.Json`.
+This attribute is analogous to `JsonRequiredAttribute` in `System.Text.Json`. A member declared with the
+C# `required` modifier is required in the same way. A document that leaves the member's element or
+attribute out throws an [XmlException](/api-reference/CloudNimble/Text/Xml/XmlException).
+
+Required is about the element or attribute being present, and says nothing about its value: as
+`required string? Name` accepts `"Name": null` in `System.Text.Json`, a required element may be
+marked `xsi:nil="true"`, which is read as [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null). Whether an element may be nil is the
+`IsNullable` of [XmlElementAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlElementAttribute) or [XmlArrayAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlArrayAttribute), so the two combine:
+
+
+
+An attribute or the text of an element has no nil: a required one must be present, and a null is left out.
+
+A required member must be read. One that [XmlIgnoreAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlIgnoreAttribute) ignores with
+[XmlIgnoreCondition.Always](/api-reference/CloudNimble/Text/Xml/Serialization/XmlIgnoreCondition), or with [XmlIgnoreCondition.WhenReading](/api-reference/CloudNimble/Text/Xml/Serialization/XmlIgnoreCondition) when no constructor
+parameter fills it, makes the serializer throw an [InvalidOperationException](https://learn.microsoft.com/dotnet/api/system.invalidoperationexception) when the type is first
+used, and XMLESS017 is reported when the type is compiled.
 
 ## Considerations
 
 - A missing required member throws an [`XmlException`](/api-reference/CloudNimble/Text/Xml/XmlException) whose message names the member by its XML name.
-- A required element that is present but marked `xsi:nil="true"` is also rejected, with the message `The required member 'Email' cannot be nil.`
+- The attribute is about the element or attribute, not its value: it must be present, and it says nothing about nil. A required element marked `xsi:nil="true"` reads as `null`, unless the member sets `IsNullable = false` on `[XmlElement]` or, for a collection in a wrapper, on `[XmlArray]`; then the nil is refused with `The member 'Name' cannot be nil.` This is the separation System.Text.Json makes between `required` and `null`. See [Required is about the element, not the value](/guides/required-properties#required-is-about-the-element-not-the-value).
 - An empty element satisfies the requirement. For a `string` member, the value is the empty string. The attribute checks presence, not content.
-- The attribute affects reading only. A required member whose value is `null` is still written as nil, or left out, by the usual rules.
+- A required member whose value is `null` is written with `xsi:nil="true"`, or left out by its ignore condition, by the usual rules. A member that is required and never nil can't hold `null`, and the writer refuses one.
 - A required collection that is written as repeated elements counts as present when the XML has at least one item.
+- A required member can't be ignored when it is read. `[XmlIgnore]`, with no condition or with `Always`, and `[XmlIgnore(Condition = XmlIgnoreCondition.WhenReading)]` on a member no constructor parameter fills make the serializer throw an `InvalidOperationException` when the type is first used, and `XMLESS017` is reported when the type is compiled. The other conditions still read the member and are allowed.
 - Constructor parameters with no default value are required without the attribute. See [Constructor parameters](/guides/required-properties#constructor-parameters).
 
 ## Constructors

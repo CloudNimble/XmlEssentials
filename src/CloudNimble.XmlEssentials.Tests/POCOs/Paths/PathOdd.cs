@@ -1,4 +1,5 @@
 using CloudNimble.Text.Xml.Serialization;
+using CloudNimble.XmlEssentials.Tests.Converters;
 
 namespace CloudNimble.XmlEssentials.Tests.POCOs.Paths
 {

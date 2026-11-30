@@ -2,7 +2,7 @@ namespace CloudNimble.Text.Xml
 {
 
     /// <summary>
-    /// Lowercases the first character of a name.
+    /// Camel-cases a name as <c>System.Text.Json.JsonNamingPolicy.CamelCase</c> does.
     /// </summary>
     internal sealed class XmlCamelCaseNamingPolicy : XmlNamingPolicy
     {

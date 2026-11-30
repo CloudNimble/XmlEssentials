@@ -830,6 +830,44 @@ A CDATA section ends at the first `]]>`, so text that holds one is cut between t
 bracket and written as adjacent sections, which read back as one value. This method is for the write fast path of a
 source-generated context only.
 
+### <Icon icon="thumbtack" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> WriteCData
+
+Writes the specified value as CDATA: the text the converter of the specified metadata writes for it as the
+content of an element, in as many sections as it takes.
+
+#### Syntax
+
+```csharp
+public static void WriteCData<T>(CloudNimble.Text.Xml.Utf8XmlWriter writer, T value, CloudNimble.Text.Xml.Serialization.XmlTypeInfo<T> typeInfo)
+```
+
+#### Parameters
+
+| Name | Type | Description |
+|------|------|-------------|
+| `writer` | `CloudNimble.Text.Xml.Utf8XmlWriter` | The writer to write to, inside an element. |
+| `value` | `T` | The value to write. |
+| `typeInfo` | `CloudNimble.Text.Xml.Serialization.XmlTypeInfo<T>` | The metadata for type *T*. |
+
+#### Type Parameters
+
+- `T` - The type of the value to write.
+
+#### Exceptions
+
+| Exception | Description |
+|-----------|-------------|
+| `ArgumentNullException` | *writer* or *typeInfo* is [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null). |
+| `XmlException` | The converter writes markup, which a CDATA section cannot hold, or text that holds a character a CDATA
+section cannot hold. |
+
+#### Remarks
+
+The text is the text [XmlMetadataServices.Write](/api-reference/CloudNimble/Text/Xml/Serialization/XmlMetadataServices#write) writes, such as `1.5`
+for a [Double](https://learn.microsoft.com/dotnet/api/system.double) in any culture, so it reads back as the same value. A `]]>` in it is cut
+as [XmlMetadataServices.WriteCData](/api-reference/CloudNimble/Text/Xml/Serialization/XmlMetadataServices#writecdata) cuts it. This method is for the write fast
+path of a source-generated context only.
+
 ### <Icon icon="thumbtack" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> WriteLeafEnd
 
 Ends a leaf element that was started with [XmlMetadataServices.WriteLeafStart](/api-reference/CloudNimble/Text/Xml/Serialization/XmlMetadataServices#writeleafstart), by writing an end tag that was built ahead of time.

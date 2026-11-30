@@ -82,6 +82,24 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         }
 
         /// <summary>
+        /// Sets the <c>IsNullable</c> property to <see langword="false"/>, when the element is never nil.
+        /// </summary>
+        /// <param name="neverNil">
+        /// Whether the element is never nil. When it may be nil the property is left unset, which is the rule for every
+        /// member whose type can hold null.
+        /// </param>
+        /// <returns>This attribute.</returns>
+        internal XsdAttributeSyntax NeverNil(bool neverNil)
+        {
+            if (neverNil)
+            {
+                Properties.Add(new KeyValuePair<string, string>(AttributeArgumentNames.IsNullable, "false"));
+            }
+
+            return this;
+        }
+
+        /// <summary>
         /// Returns the attribute as it is written on a member, without the brackets.
         /// </summary>
         /// <returns>Such as <c>XmlElement("a", Namespace = "urn:a")</c>.</returns>

@@ -18,7 +18,7 @@ No authentication, no PII store, no telemetry. Schema files are compile-time Add
 
 Privacy: none. The library does not phone home.
 
-DoS limits: [XML fidelity](02-xml-fidelity.md#dos-limits-defaults). DTD rejection: [XML fidelity](02-xml-fidelity.md#not-in-v1-errors-not-silent-skip).
+DoS limits: [XML fidelity](02-xml-fidelity.md#dos-limits-defaults). DTD rejection: [XML fidelity](02-xml-fidelity.md#rejected-constructs-errors-not-silent-skip).
 
 ---
 

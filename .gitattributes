@@ -1,1 +1,2 @@
 src/CloudNimble.XmlEssentials.Tests/Fixtures/** -text
+scripts/*.sh text eol=lf

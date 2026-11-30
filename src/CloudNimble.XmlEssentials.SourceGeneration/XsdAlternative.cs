@@ -1,5 +1,3 @@
-using System;
-
 namespace CloudNimble.XmlEssentials.SourceGeneration
 {
 
@@ -7,76 +5,29 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
     /// One element a member generated from a schema may hold: an alternative of an <c>xs:choice</c>, an element of a
     /// repeating group, or a member of a substitution group.
     /// </summary>
-    internal sealed class XsdAlternative : IEquatable<XsdAlternative>
+    /// <param name="Name">The XML name of the element.</param>
+    /// <param name="Namespace">
+    /// The namespace of the element: a URI, an empty string for no namespace, or <see langword="null"/> when the
+    /// element takes the default namespace in scope.
+    /// </param>
+    /// <param name="ClrTypeName">The fully qualified CLR type of the element's value.</param>
+    /// <param name="TypeName">The name of the named complex type of the element, or <see langword="null"/> when it has another type.</param>
+    internal sealed record XsdAlternative(string Name, string? Namespace, string ClrTypeName, string? TypeName)
     {
 
-        #region Public Properties
+        #region Properties
 
         /// <summary>
-        /// Gets the fully qualified CLR type of the element's value.
+        /// Gets the named complex type the anonymous complex type of the element extends or restricts, or
+        /// <see langword="null"/> when the element has a named type, or a type that derives from no named complex type.
         /// </summary>
-        internal string ClrTypeName { get; }
+        internal string? AnonymousBase { get; init; }
 
         /// <summary>
-        /// Gets the XML name of the element.
+        /// Gets the nearest named complex type a value of the element is of, or derives from: <see cref="TypeName"/>,
+        /// else <see cref="AnonymousBase"/>; <see langword="null"/> when there is none.
         /// </summary>
-        internal string Name { get; }
-
-        /// <summary>
-        /// Gets the namespace of the element: a URI, an empty string for no namespace, or <see langword="null"/>
-        /// when the element takes the default namespace in scope.
-        /// </summary>
-        internal string? Namespace { get; }
-
-        /// <summary>
-        /// Gets the name of the named complex type of the element, or <see langword="null"/> when it has another type.
-        /// </summary>
-        internal string? TypeName { get; }
-
-        #endregion
-
-        #region Constructors
-
-        /// <summary>
-        /// Creates an alternative.
-        /// </summary>
-        /// <param name="name">The XML name of the element.</param>
-        /// <param name="namespaceUri">The namespace of the element, empty for none, or <see langword="null"/>.</param>
-        /// <param name="clrTypeName">The fully qualified CLR type of the value.</param>
-        /// <param name="typeName">The name of the named complex type, or <see langword="null"/>.</param>
-        internal XsdAlternative(string name, string? namespaceUri, string clrTypeName, string? typeName)
-        {
-            Name = name;
-            Namespace = namespaceUri;
-            ClrTypeName = clrTypeName;
-            TypeName = typeName;
-        }
-
-        #endregion
-
-        #region Public Methods
-
-        /// <inheritdoc />
-        public bool Equals(XsdAlternative? other)
-        {
-            return other is not null
-                && Name == other.Name
-                && Namespace == other.Namespace
-                && ClrTypeName == other.ClrTypeName
-                && TypeName == other.TypeName;
-        }
-
-        /// <inheritdoc />
-        public override bool Equals(object? obj)
-        {
-            return Equals(obj as XsdAlternative);
-        }
-
-        /// <inheritdoc />
-        public override int GetHashCode()
-        {
-            return Name.GetHashCode() ^ ClrTypeName.GetHashCode();
-        }
+        internal string? NearestNamedType => TypeName ?? AnonymousBase;
 
         #endregion
 

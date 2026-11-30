@@ -114,6 +114,7 @@ The schema is a build-time input. It isn't loaded, embedded, or checked at run t
                 Name = "Mouse",
                 Price = 20m,
                 Availability = Availability.BackOrder,
+                Weight = null,
                 Supplier = new Supplier { Name = "Fabrikam", Country = "DE" },
             },
         ],
@@ -169,7 +170,7 @@ The schema is a build-time input. It isn't loaded, embedded, or checked at run t
   </Step>
 </Steps>
 
-The second product has no weight. Because the schema marks `Weight` as `nillable`, the generated property is `double?`, and a `null` value is written with `xsi:nil="true"`.
+The second product has no weight. The schema says every product has a `Weight` element, so the property is `required`, and it marks the element `nillable`, so the property is a `double?`: you set it, to `null` if there is no weight, and a `null` value is written with `xsi:nil="true"`.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/36_GenerateTypesFromXsd.cs)
 
@@ -187,7 +188,7 @@ public partial class Catalog
     [XmlAttribute("published")]
     public global::System.DateOnly? published { get; set; }
 
-    public global::System.Collections.Generic.List<global::CloudNimble.XmlEssentials.Samples.Schemas.Catalog_Product>? Product { get; set; }
+    public required global::System.Collections.Generic.List<global::CloudNimble.XmlEssentials.Samples.Schemas.Catalog_Product> Product { get; set; }
 
 }
 
@@ -197,17 +198,17 @@ public partial class Catalog_Product
     [XmlAttribute("sku")]
     public string? sku { get; set; }
 
-    [XmlIgnore(Condition = XmlIgnoreCondition.WhenWritingNull)]
-    public string? Name { get; set; }
+    [XmlElement("Name", IsNullable = false)]
+    public required string Name { get; set; }
 
-    public decimal Price { get; set; }
+    public required decimal Price { get; set; }
 
-    public global::CloudNimble.XmlEssentials.Samples.Schemas.Availability Availability { get; set; }
+    public required global::CloudNimble.XmlEssentials.Samples.Schemas.Availability Availability { get; set; }
 
-    public double? Weight { get; set; }
+    public required double? Weight { get; set; }
 
-    [XmlIgnore(Condition = XmlIgnoreCondition.WhenWritingNull)]
-    public global::CloudNimble.XmlEssentials.Samples.Schemas.Supplier? Supplier { get; set; }
+    [XmlElement("Supplier", IsNullable = false)]
+    public required global::CloudNimble.XmlEssentials.Samples.Schemas.Supplier Supplier { get; set; }
 
 }
 
@@ -223,10 +224,11 @@ What to notice:
 
 - **Names come from the schema unchanged.** The attributes `published` and `sku` become properties with those exact names, lowercase included. A character that isn't valid in a C# identifier becomes an underscore.
 - **An anonymous complex type is named after its parent.** The `Product` element inside `Catalog` becomes `Catalog_Product`.
-- **An attribute is optional unless the schema says `use="required"`.** `published` is a `DateOnly?`, so that it can be absent.
-- **Only `nillable="true"` allows `xsi:nil`.** `Weight` is nillable, so a `null` is written as `xsi:nil="true"`. `Name` and `Supplier` aren't, so a `null` is left out: that is what `[XmlIgnore(Condition = XmlIgnoreCondition.WhenWritingNull)]` says.
+- **`minOccurs` decides `required`.** `Name`, `Price`, `Availability`, `Supplier`, `Weight` and the `Product` list must appear, so they are `required` properties. You set them when you create the object, and reading a document that leaves one out fails with `The required member 'Name' is missing.`
+- **An attribute is optional unless the schema says `use="required"`.** `published` and `sku` are nullable, so that they can be absent.
+- **`nillable` decides whether the element may be nil, separately from `minOccurs`.** `Weight` must be present and is nillable, so it's a `required double?`: a document must have the element, `xsi:nil` on it reads as `null`, and a `null` is written as `xsi:nil="true"`. An element that isn't nillable is never nil, as `IsNullable = false` says: a document that gives it `xsi:nil` isn't read (`The member 'Note' cannot be nil.`). When it may be absent, a `null` is left out; when it must be present, it can't be `null`. The wrapper element of a list follows the same two rules.
 - **Every class is `public partial`.** Add members in a file of your own instead of editing generated code.
-- **`xs:documentation` becomes a `<summary>` comment** on the class. Documentation on child elements and attributes isn't copied.
+- **`xs:documentation` becomes a `<summary>` comment** on the class. The summary is the first `xs:documentation` of the annotation that has words, whatever its `xml:lang`. Its text includes the text of elements inside it, such as `<b>` or an XHTML `<p>`, without their markup. The text is one line unless the documentation, or an element around it, has `xml:space="preserve"`: then each line of the text is a line of the comment, with its indentation. Documentation on child elements and attributes isn't copied.
 
 The context is a `public partial class` in the same namespace, with one `XmlTypeInfo<T>` property for each generated class and enumeration: `Catalog`, `Catalog_Product`, `Supplier`, and `Availability`. It has the members every generated context has. See [What the generator adds to your class](/guides/source-generation#what-the-generator-adds-to-your-class).
 
@@ -301,22 +303,24 @@ Types such as `xs:positiveInteger`, `xs:hexBinary`, and `xs:token` map to `strin
 | Global `xs:element` with a simple type | Nothing. |
 | `xs:sequence`, `xs:all`, and a sequence nested in another | One property for each child element, in the order of the schema. |
 | `xs:choice` of elements | One property, `Item`, with an `[XmlElement<T>]` for each alternative. Its type is the class every alternative derives from, or `object`. When two alternatives have one C# type, such as two `xs:string` elements, its type is `XmlNamedValue`, where each value names its element. |
-| A choice or a sequence with `maxOccurs` greater than 1 | One `List<T>?` property, `Items`, with an `[XmlElement<T>]` for each element, including the elements of the groups inside it. The list keeps the order of the document. It is a `List<XmlNamedValue>?` when two of the elements have one C# type. |
-| `xs:element ref` to the head of a substitution group | One property with an `[XmlElement<T>]` for the head and for each element that may stand for it. An element that is `abstract` isn't one of them. The property holds `XmlNamedValue` when two of the elements have one C# type. |
-| `mixed="true"` | The attributes, and one `List<XmlMixedContentItem>? Content` property with `[XmlMixed]` that holds the text and the elements in the order of the document. The elements aren't properties of their own. |
+| A choice or a sequence with `maxOccurs` greater than 1 | One `List<T>` property, `Items`, with an `[XmlElement<T>]` for each element, including the elements of the groups inside it. The list keeps the order of the document. It is a `List<XmlNamedValue>` when two of the elements have one C# type. |
+| `xs:element ref` to the head of a substitution group | One property with an `[XmlElement<T>]` for the head and for each element that may stand for it. An element that is `abstract` isn't one of them. When the head has a named complex type, the property is of its class, which the class of every element of the group derives from. The property holds `XmlNamedValue` when two of the elements have one C# type. An element whose type doesn't derive from the head's type isn't allowed by XML Schema: the generator reports `XMLESS018`, and the property is `object`. |
+| `mixed="true"` | The attributes, and one `List<XmlMixedContentItem> Content` property with `[XmlMixed]` that holds the text and the elements in the order of the document. The elements aren't properties of their own. |
 | `default` or `fixed` on an attribute, or on an element that must be present | The property starts with that value. A value type with a default isn't nullable. |
 | Elements and attributes of a schema with a `targetNamespace` | The namespace the schema gives each one. When every element is in the target namespace (`elementFormDefault="qualified"`), properties name none and take it from the class. Otherwise each property names its own: `Namespace = ""` for an element in no namespace, and the target namespace for a global element, a global attribute, and anything with `form="qualified"`. |
-| `xs:element` with `maxOccurs` greater than 1 or `unbounded` | A `List<T>?` property, written as repeated elements with no wrapper. |
-| `xs:element` whose inline type is a sequence of one repeating element and nothing else | A `List<T>?` property with `[XmlArray]` and `[XmlArrayItem]`: the outer element is the wrapper. |
-| `xs:element` with `minOccurs="0"` | A property that can be `null`, such as `int?`. A `null` is left out of the document. |
-| `xs:element` with `nillable="true"` | A property that can be `null`. A `null` is written with `xsi:nil="true"`. |
-| `xs:element` that is neither optional nor nillable, with a reference type | A property that can be `null`, because C# allows it. A `null` is left out, since the schema doesn't allow `xsi:nil` there. |
+| `xs:element` with `maxOccurs` greater than 1 or `unbounded` | A `List<T>` property, written as repeated elements with no wrapper. |
+| `xs:element` whose inline type is a sequence of one repeating element and nothing else | A `List<T>` property with `[XmlArray]` and `[XmlArrayItem]`: the outer element is the wrapper. It is a `List<T>?` when the wrapper may be absent or is nillable. `minOccurs` on the wrapper decides whether the property is `required`, and a wrapper that isn't nillable is marked `[XmlArray(IsNullable = false)]`, as the rows below describe for any element. |
+| `xs:element` with `minOccurs="0"` that isn't nillable | A property that can be `null`, such as `int?`, with `[XmlElement(IsNullable = false)]`. A `null` is left out of the document, and `xsi:nil` on the element isn't read. |
+| `xs:element` with `minOccurs="0"` and `nillable="true"` | A property that can be `null`. It's `null` when the element is absent or nil, and a `null` is written with `xsi:nil="true"`. |
+| `xs:element` that must be present and has `nillable="true"` | A `required` property that can be `null`. A document must have the element, `xsi:nil` on it reads as `null`, and a `null` is written with `xsi:nil="true"`. |
+| `xs:element` that is neither optional nor nillable | A `required` property that is never nil. A document that leaves it out, or gives it `xsi:nil`, isn't read, and the property can't be `null` when it is written. |
+| A list of an element that may be absent, or the `Content` of mixed content | A property that can't be `null` and starts as an empty list. |
 | `xs:element` with an inline `xs:complexType` | A class named *Parent*_*Element*. |
 | `xs:element ref` | A property of the type of the global element it names. |
-| `xs:attribute` | A property with `[XmlAttribute]`. A value type is nullable unless the attribute has `use="required"`. `use="prohibited"` gives no property. |
+| `xs:attribute` | A property with `[XmlAttribute]`. `use="required"` gives a `required` property that can't be `null`. An optional attribute with a `default` or `fixed` value can't be `null` and starts with that value; any other optional attribute can be `null`. `use="prohibited"` gives no property. |
 | `xs:attribute ref` | A property of the type of the global attribute it names. `xml:lang`, `xml:space` and `xml:base` keep the XML namespace. |
 | `xs:group ref`, `xs:attributeGroup ref` | The properties of the group it names, as if they were declared in place. |
-| `xs:simpleContent` with an extension of a simple type | A `Value` property with `[XmlText]`, and a property for each attribute. |
+| `xs:simpleContent` with an extension of a simple type | A `Value` property with `[XmlText]`, and a property for each attribute. `Value` is never `null`: an empty element has an empty value, such as `""` for `xs:string`. |
 | `xs:complexContent` or `xs:simpleContent` that extends a named complex type | A class derived from the base type's class, with only its own members. The base class lists it with `[XmlPolymorphic]` and `[XmlDerivedType]`, so a value declared as the base type is written with `xsi:type` when it is of the derived type. |
 | `abstract="true"` on a complex type | An `abstract` class. |
 | `xs:any`, `xs:anyAttribute` | One `XmlExtensionData? Extra` property with `[XmlExtensionData]`. |
@@ -349,11 +353,19 @@ One limitation loses information: a repeating group that holds `xs:any`, or one 
 
 | ID | Severity | When |
 | --- | --- | --- |
-| `XMLESS010` | Error | The schema contains a DTD or isn't well formed, or an `xs:include` or `xs:import` has no `schemaLocation`, has one with a URI scheme, or names a file that isn't an `.xsd` item of the project. Schemas are never downloaded. |
+| `XMLESS010` | Error | The `.xsd` file is empty, can't be read, isn't well formed, contains a DTD, or isn't a schema (its document element isn't `xs:schema`), or an `xs:include` or `xs:import` has no `schemaLocation`, has one with a URI scheme, or names a file that isn't an `.xsd` item of the project. Schemas are never downloaded. |
 | `XMLESS011` | Information | The schema says something the generated code doesn't act on, and the documents stay the same. |
 | `XMLESS012` | Error | Two components produce the same C# name: two types in one C# namespace, two members of one class (an element and an attribute of the same name, or a member named like its class), or two values of one enumeration. Schema files that generate into different namespaces may each have a class of the same name. |
 | `XMLESS013` | Error | An element or attribute name in the schema isn't a valid XML name. |
-| `XMLESS018` | Warning | The schema allows a document that the generated classes can't read or write as the schema describes it. The message names the construct and what happens instead. |
+| `XMLESS018` | Warning | The schema allows a document that the generated classes can't read or write as the schema describes it, or the schema has something XML Schema doesn't allow: a declaration with no name, an element with both a name and a `ref`, an occurrence that isn't a number or whose minimum is above its maximum, an element outside the XML Schema namespace, or a type name that resolves to nothing (`xs:integre`, an undeclared prefix). The message names the construct and what happens instead; what XML Schema doesn't allow is left out. |
+
+Each diagnostic points at the place in the `.xsd` file it's about, so the build output names the file, line and column, and the editor underlines the name of the attribute or element:
+
+- The attribute, when its value is the problem: a `type`, `base` or `ref` that names nothing, a prefix that isn't declared, a `name` that collides or isn't an XML name, a `minOccurs` or `maxOccurs` that isn't a number, or a `default` that isn't applied.
+- The element, when the element itself is the problem: a construct XML Schema doesn't allow, an element outside the XML Schema namespace, or a construct that's ignored. A name collision between two members of one class points at the complex type of the class.
+- The place where reading stopped, for a file that isn't well formed, and the start of the file for one that is empty or can't be read.
+
+A diagnostic about something in a file that another schema includes points at the included file.
 
 ## Options and the generated context
 

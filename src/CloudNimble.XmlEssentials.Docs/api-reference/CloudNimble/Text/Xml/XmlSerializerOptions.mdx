@@ -1327,6 +1327,12 @@ member the document leaves out is not checked. The items of a collection, the va
 document root, a member compiled without nullable annotations, and a member whose type is an unconstrained
 type parameter are not checked either.
 
+The option is independent of whether a member is required and of whether its element may be nil, as in
+`System.Text.Json`, where `required` is about presence and the annotation about null. A
+required member whose type is annotated as nullable accepts `xsi:nil` under this option; one annotated as
+non-nullable refuses it. `IsNullable = false` on [XmlElementAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlElementAttribute) or
+[XmlArrayAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlArrayAttribute) refuses `xsi:nil` whatever this option is.
+
 ### <Icon icon="tag" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> RespectRequiredConstructorParameters
 
 Gets or sets a value that indicates whether non-optional constructor parameters must be present in the XML during deserialization.

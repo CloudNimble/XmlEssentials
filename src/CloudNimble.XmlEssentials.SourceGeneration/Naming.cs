@@ -16,20 +16,33 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// Applies <paramref name="policy"/> to <paramref name="name"/>.
         /// </summary>
         /// <param name="name">The CLR name.</param>
-        /// <param name="policy">The known policy value (matches <c>XmlKnownNamingPolicy</c>).</param>
+        /// <param name="policy">The policy.</param>
         /// <returns>The XML local name.</returns>
-        internal static string Convert(string name, int policy)
+        internal static string Convert(string name, KnownNamingPolicy policy)
         {
             return policy switch
             {
-                1 => ToCamel(name),
-                2 => ToSeparated(name, '_', upper: false),
-                3 => ToSeparated(name, '_', upper: true),
-                4 => ToSeparated(name, '-', upper: false),
-                5 => ToSeparated(name, '-', upper: true),
-                6 => ToPascal(name),
+                KnownNamingPolicy.CamelCase => ToCamel(name),
+                KnownNamingPolicy.SnakeCaseLower => ToSeparated(name, '_', WordCasing.Lower),
+                KnownNamingPolicy.SnakeCaseUpper => ToSeparated(name, '_', WordCasing.Upper),
+                KnownNamingPolicy.KebabCaseLower => ToSeparated(name, '-', WordCasing.Lower),
+                KnownNamingPolicy.KebabCaseUpper => ToSeparated(name, '-', WordCasing.Upper),
+                KnownNamingPolicy.PascalCase => ToSeparated(name, null, WordCasing.Pascal),
                 _ => name,
             };
+        }
+
+        /// <summary>
+        /// Returns <paramref name="name"/> as it is written where C# expects an identifier.
+        /// </summary>
+        /// <param name="name">The name of a member, as its symbol or the schema gives it.</param>
+        /// <returns>
+        /// The name, with <c>@</c> before it when it is a reserved C# keyword. An XML name such as <c>class</c>,
+        /// <c>default</c> or <c>public</c> is a member name like any other, and <c>@</c> makes it one in C#.
+        /// </returns>
+        internal static string Identifier(string name)
+        {
+            return Microsoft.CodeAnalysis.CSharp.SyntaxFacts.GetKeywordKind(name) is Microsoft.CodeAnalysis.CSharp.SyntaxKind.None ? name : "@" + name;
         }
 
         /// <summary>
@@ -65,30 +78,53 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         #region Private Methods
 
         /// <summary>
-        /// Lowercases the first character.
+        /// Camel-cases <paramref name="name"/> as <c>XmlNamingPolicy.CamelCase</c> and
+        /// <c>System.Text.Json.JsonNamingPolicy.CamelCase</c> do: the leading run of uppercase letters is lowercased,
+        /// except the last of a run that a lowercase character follows.
         /// </summary>
         /// <param name="name">The source name.</param>
-        /// <returns>The camel-cased name.</returns>
+        /// <returns>The camel-cased name: <c>ID</c> is <c>id</c>, <c>XMLHttpRequest</c> is <c>xmlHttpRequest</c>.</returns>
         internal static string ToCamel(string name)
         {
-            if (name.Length == 0 || char.IsLower(name[0]))
+            if (name.Length == 0 || !char.IsUpper(name[0]))
             {
                 return name;
             }
 
             var chars = name.ToCharArray();
-            chars[0] = char.ToLowerInvariant(chars[0]);
+            for (var i = 0; i < chars.Length; i++)
+            {
+                if (i == 1 && !char.IsUpper(chars[i]))
+                {
+                    break;
+                }
+
+                // The run ends before a character that is not uppercase; a letter before a space is lowercased first.
+                if (i > 0 && i + 1 < chars.Length && !char.IsUpper(chars[i + 1]))
+                {
+                    if (chars[i + 1] == ' ')
+                    {
+                        chars[i] = char.ToLowerInvariant(chars[i]);
+                    }
+
+                    break;
+                }
+
+                chars[i] = char.ToLowerInvariant(chars[i]);
+            }
+
             return new string(chars);
         }
 
         /// <summary>
-        /// Uppercases the first character.
+        /// Uppercases the first character, as the name of a context made from a schema file starts.
         /// </summary>
         /// <param name="name">The source name.</param>
-        /// <returns>The Pascal-cased name.</returns>
-        internal static string ToPascal(string name)
+        /// <returns>The name with its first character uppercase.</returns>
+        internal static string ToUpperFirst(string name)
         {
-            if (name.Length == 0 || char.IsUpper(name[0]))
+            // The one caller passes a name XsdParser.Sanitize made, which is never empty.
+            if (char.IsUpper(name[0]))
             {
                 return name;
             }
@@ -99,56 +135,78 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         }
 
         /// <summary>
-        /// Inserts <paramref name="separator"/> at word boundaries.
+        /// Splits <paramref name="name"/> into words and joins them, as <c>XmlNamingPolicy.ToSeparated</c> and the
+        /// separator policies of <c>System.Text.Json</c> do.
         /// </summary>
         /// <param name="name">The source name.</param>
-        /// <param name="separator">The word separator.</param>
-        /// <param name="upper">When true, every letter is uppercased.</param>
-        /// <returns>The separated name.</returns>
-        internal static string ToSeparated(string name, char separator, bool upper)
+        /// <param name="separator">The character between words, or <see langword="null"/> to join them with none.</param>
+        /// <param name="casing">How the letters of each word are cased.</param>
+        /// <returns>The converted name.</returns>
+        /// <remarks>
+        /// A word starts at an uppercase letter after a lowercase letter, a digit or a space, and at the last of a run
+        /// of uppercase letters that a lowercase letter follows. Spaces at the start and the end are dropped and spaces
+        /// between words become one separator. Any other character is written as it is and starts the next word
+        /// without a separator.
+        /// </remarks>
+        internal static string ToSeparated(string name, char? separator, WordCasing casing)
         {
-            if (name.Length == 0)
-            {
-                return name;
-            }
-
-            var builder = new StringBuilder(name.Length * 2);
-            var previous = '\0';
+            var builder = new StringBuilder(name.Length + (name.Length / 4));
+            var state = WordState.NotStarted;
             for (var i = 0; i < name.Length; i++)
             {
-                var c = name[i];
-                if (i > 0 && NeedsSeparator(previous, c, i + 1 < name.Length ? name[i + 1] : '\0'))
+                var current = name[i];
+                var category = char.GetUnicodeCategory(current);
+                if (category is System.Globalization.UnicodeCategory.UppercaseLetter)
                 {
-                    builder.Append(separator);
-                }
+                    var isWordBoundary = state is not WordState.UppercaseLetter
+                        || (i + 1 < name.Length && char.IsLower(name[i + 1]));
+                    if (isWordBoundary && state is not WordState.NotStarted && separator is { } between)
+                    {
+                        builder.Append(between);
+                    }
 
-                builder.Append(upper ? char.ToUpperInvariant(c) : char.ToLowerInvariant(c));
-                previous = c;
+                    builder.Append(casing switch
+                    {
+                        WordCasing.Lower => char.ToLowerInvariant(current),
+                        WordCasing.Pascal => isWordBoundary ? current : char.ToLowerInvariant(current),
+                        _ => current,
+                    });
+                    state = WordState.UppercaseLetter;
+                }
+                else if (category is System.Globalization.UnicodeCategory.LowercaseLetter or System.Globalization.UnicodeCategory.DecimalDigitNumber)
+                {
+                    var isWordStart = state is WordState.SpaceSeparator or WordState.NotStarted;
+                    if (state is WordState.SpaceSeparator && separator is { } joined)
+                    {
+                        builder.Append(joined);
+                    }
+
+                    builder.Append(category is System.Globalization.UnicodeCategory.LowercaseLetter
+                        ? casing switch
+                        {
+                            WordCasing.Upper => char.ToUpperInvariant(current),
+                            WordCasing.Pascal when isWordStart => char.ToUpperInvariant(current),
+                            _ => current,
+                        }
+                        : current);
+                    state = WordState.LowercaseLetterOrDigit;
+                }
+                else if (category is System.Globalization.UnicodeCategory.SpaceSeparator)
+                {
+                    // Spaces are dropped; between words they become one separator, written before the next word.
+                    if (state is not WordState.NotStarted)
+                    {
+                        state = WordState.SpaceSeparator;
+                    }
+                }
+                else
+                {
+                    builder.Append(current);
+                    state = WordState.NotStarted;
+                }
             }
 
             return builder.ToString();
-        }
-
-        /// <summary>
-        /// Returns whether a separator belongs between two characters.
-        /// </summary>
-        /// <param name="previous">The previous character.</param>
-        /// <param name="current">The current character.</param>
-        /// <param name="next">The next character, or NUL.</param>
-        /// <returns><see langword="true"/> when a separator should be inserted.</returns>
-        internal static bool NeedsSeparator(char previous, char current, char next)
-        {
-            if (previous == '\0')
-            {
-                return false;
-            }
-
-            if (char.IsLower(previous) && char.IsUpper(current))
-            {
-                return true;
-            }
-
-            return char.IsUpper(previous) && char.IsUpper(current) && char.IsLower(next);
         }
 
         /// <summary>

@@ -18,6 +18,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// </summary>
         /// <remarks>
         /// It is held per thread for the length of one walk, so that it does not have to be passed through every visit.
+        /// <see cref="Walk"/> sets it before it visits anything, and every visit is made from there.
         /// </remarks>
         [System.ThreadStatic]
         private static IAssemblySymbol? Home;
@@ -37,18 +38,20 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <summary>
         /// Builds specs for <paramref name="roots"/> and every nested object they reach.
         /// </summary>
-        /// <param name="roots">The [XmlSerializable] types and their property names.</param>
+        /// <param name="roots">The [XmlSerializable] types, their property names, and the attributes that list them.</param>
         /// <param name="options">The source-generation options.</param>
         /// <param name="emitSerialization">Whether the write fast path is emitted.</param>
         /// <param name="diagnostics">Diagnostics to report.</param>
-        /// <param name="home">The assembly the context is in, or null when no metadata is to be built.</param>
+        /// <param name="known">The known types of the compilation.</param>
+        /// <param name="home">The assembly the context is in, whose internal members generated code can reach.</param>
         /// <returns>The type specs.</returns>
         internal static EquatableArray<TypeSpec> Walk(
-            List<(ITypeSymbol Type, string PropertyName)> roots,
+            List<(ITypeSymbol Type, string PropertyName, Location Listed)> roots,
             OptionsSpec options,
             bool emitSerialization,
             List<Diagnostic> diagnostics,
-            IAssemblySymbol? home = null)
+            KnownSymbols known,
+            IAssemblySymbol home)
         {
             Home = home;
             var seen = new HashSet<string>();
@@ -58,14 +61,14 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 // A root that an earlier root already reached was listed as a type the runtime library handles.
                 // It is listed again as a root, so that it gets its property on the context.
                 var rootName = SymbolHelpers.FullName(SymbolHelpers.UnwrapNullable(root.Type));
-                var reached = specs.FindIndex(spec => spec.Kind == 5 && spec.ClrTypeName == rootName);
+                var reached = specs.FindIndex(spec => spec.Kind is TypeSpecKind.RuntimeListed && spec.ClrTypeName == rootName);
                 if (reached >= 0)
                 {
                     specs.RemoveAt(reached);
                     seen.Remove(rootName);
                 }
 
-                Visit(root.Type, root.PropertyName, options, emitSerialization, seen, specs, diagnostics);
+                Visit(root.Type, root.PropertyName, root.Listed, options, emitSerialization, seen, specs, diagnostics, known);
             }
 
             NameTypes(roots, specs);
@@ -80,7 +83,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// Gives every type its final property name: a root keeps the name it was listed under, and no two
         /// types share a name.
         /// </summary>
-        /// <param name="roots">The types listed on the context, with their property names.</param>
+        /// <param name="roots">The types listed on the context, with their property names and the attributes that list them.</param>
         /// <param name="specs">The specs, renamed in place.</param>
         /// <remarks>
         /// The name is the property on the context and part of the names of the generated members. A type reached
@@ -88,7 +91,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// namespaces, or two closed forms of one generic type, may want the same name. Root names are
         /// settled first; every other type that would repeat a name gets a number.
         /// </remarks>
-        internal static void NameTypes(List<(ITypeSymbol Type, string PropertyName)> roots, List<TypeSpec> specs)
+        internal static void NameTypes(List<(ITypeSymbol Type, string PropertyName, Location Listed)> roots, List<TypeSpec> specs)
         {
             var used = new HashSet<string>(System.StringComparer.Ordinal);
             var isRoot = new HashSet<string>(System.StringComparer.Ordinal);
@@ -101,7 +104,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                     continue;
                 }
 
-                specs[index] = specs[index].WithPropertyName(root.PropertyName);
+                specs[index] = specs[index] with { PropertyName = root.PropertyName };
                 used.Add(root.PropertyName);
             }
 
@@ -118,7 +121,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                     name = specs[i].PropertyName + suffix.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 }
 
-                specs[i] = specs[i].WithPropertyName(name);
+                specs[i] = specs[i] with { PropertyName = name };
             }
         }
 
@@ -193,19 +196,23 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// </summary>
         /// <param name="type">The type.</param>
         /// <param name="propertyName">The type-info property name.</param>
+        /// <param name="reachedAt">Where the type is listed or used, which is where it is reported when nothing can be generated for it.</param>
         /// <param name="options">The options.</param>
         /// <param name="emitSerialization">Whether the write fast path is emitted.</param>
         /// <param name="seen">Visited CLR type names.</param>
         /// <param name="specs">The specs.</param>
         /// <param name="diagnostics">Diagnostics to report.</param>
+        /// <param name="known">The known types of the compilation.</param>
         internal static void Visit(
             ITypeSymbol type,
             string propertyName,
+            Location reachedAt,
             OptionsSpec options,
             bool emitSerialization,
             HashSet<string> seen,
             List<TypeSpec> specs,
-            List<Diagnostic> diagnostics)
+            List<Diagnostic> diagnostics,
+            KnownSymbols known)
         {
             type = SymbolHelpers.UnwrapNullable(type);
             var clrName = SymbolHelpers.FullName(type);
@@ -214,10 +221,11 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 return;
             }
 
-            var location = type.Locations.Length > 0 ? type.Locations[0] : Location.None;
-            if (IsUnsupported(type, clrName))
+            // A type built from one that no generated code can name, such as int*[], is reported by that type and
+            // nothing is generated for it.
+            if (FindUnsupported(type) is { } unsupported)
             {
-                diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.UnsupportedType, location, type.ToDisplayString()));
+                diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.UnsupportedType, reachedAt, unsupported.ToDisplayString()));
                 return;
             }
 
@@ -225,58 +233,56 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             // generator the attribute. Nothing is generated from a type that is not closed.
             if (IsOpen(type))
             {
-                diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.UnsupportedType, location, type.ToDisplayString()));
+                diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.UnsupportedType, reachedAt, type.ToDisplayString()));
                 return;
             }
 
             // A type with derived types is read and written from its metadata, never by the write fast path.
-            var declaresDerived = DeclaresDerivedTypes(type);
+            var declaresDerived = DeclaresDerivedTypes(type, known);
 
-            if (SymbolHelpers.GetAttribute(type, SymbolHelpers.BclXmlInclude) is not null
-                || (SymbolHelpers.GetAttribute(type, SymbolHelpers.IncludeAttribute) is not null && type.TypeKind is TypeKind.Class or TypeKind.Interface or TypeKind.Struct))
+            if (SymbolHelpers.GetAttribute(type, known.BclXmlIncludeAttribute) is not null
+                || (SymbolHelpers.GetAttribute(type, known.IncludeAttribute) is not null && type.TypeKind is TypeKind.Class or TypeKind.Interface or TypeKind.Struct))
             {
-                diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.UseXmlDerivedType, location, type.ToDisplayString()));
+                // The attribute is on the type, so that is where it is reported.
+                diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.UseXmlDerivedType, SymbolHelpers.LocationOf(type), type.ToDisplayString()));
             }
 
-            var kind = KindOf(type);
+            var kind = KindOf(type, known);
             IMethodSymbol? constructor = null;
             FastPathBlocked = false;
-            var members = kind == 0 && type is INamedTypeSymbol objectType
-                ? BindMembers(objectType, options, diagnostics, out constructor)
+            var members = kind is TypeSpecKind.Object && type is INamedTypeSymbol objectType
+                ? BindMembers(objectType, options, diagnostics, known, out constructor)
                 : new EquatableArray<MemberSpec>([]);
 
             var blocked = FastPathBlocked || declaresDerived;
 
             // The metadata describes the type as it is declared. The runtime library applies the options to it.
-            var accessors = new System.Text.StringBuilder();
-            var metadata = kind == 0 && type is INamedTypeSymbol described && Home is not null
-                ? MetadataBuilder.Build(described, constructor, Home, accessors)
-                : "";
+            // Home is set by Walk, which every visit comes from.
+            ObjectMetadata? metadata = kind is TypeSpecKind.Object && type is INamedTypeSymbol described
+                ? MetadataBuilder.Build(described, constructor, Home!, known)
+                : null;
 
-            specs.Add(new TypeSpec(
-                clrName,
-                propertyName,
-                kind,
-                type.IsValueType,
-                !type.IsValueType || type.OriginalDefinition.SpecialType is SpecialType.System_Nullable_T,
-                emitSerialization && kind == 0 && !blocked,
-                members,
-                RuntimeFactory(type.WithNullableAnnotation(NullableAnnotation.NotAnnotated)) ?? "",
-                metadata,
-                accessors.ToString(),
-                kind == 0 && !blocked));
+            // The type was unwrapped above, so a value type here is never Nullable<T>: only a reference is nillable.
+            var (factory, factoryArguments) = RuntimeFactory(type.WithNullableAnnotation(NullableAnnotation.NotAnnotated), known);
+            specs.Add(new TypeSpec(clrName, propertyName, kind, type.IsValueType, !type.IsValueType, emitSerialization && kind is TypeSpecKind.Object && !blocked, members)
+            {
+                Factory = factory,
+                FactoryArguments = factoryArguments,
+                Metadata = metadata,
+                FastPath = kind is TypeSpecKind.Object && !blocked,
+            });
 
-            if (kind == 2)
+            if (kind is TypeSpecKind.Collection)
             {
                 // A collection or a dictionary listed on the context is read and written by the runtime, which
                 // asks the context for the types it holds. They are listed too, so that it has an answer.
-                VisitReachable(type, options, emitSerialization, seen, specs, diagnostics);
+                VisitReachable(type, reachedAt, options, emitSerialization, seen, specs, diagnostics, known);
             }
 
             // A derived type named on the type is read and written through the context too, so it is listed.
-            VisitNamedTypes(type, options, emitSerialization, seen, specs, diagnostics);
+            VisitNamedTypes(type, options, emitSerialization, seen, specs, diagnostics, known);
 
-            if (kind == 0 && type is INamedTypeSymbol declaring)
+            if (kind is TypeSpecKind.Object && type is INamedTypeSymbol declaring)
             {
                 // Inherited members are serialized too, so their types are reachable as well.
                 for (INamedTypeSymbol? current = declaring; current is not null && current.SpecialType != SpecialType.System_Object; current = current.BaseType)
@@ -289,22 +295,19 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                             IFieldSymbol field => field.Type,
                             _ => null,
                         };
-                        if (nested is null || member.IsStatic || member.IsImplicitlyDeclared || IsUnsupported(nested, SymbolHelpers.FullName(nested)))
+                        if (nested is null || member.IsStatic || member.IsImplicitlyDeclared || IsUnsupported(nested))
                         {
                             continue;
                         }
 
-                        VisitReachable(nested, options, emitSerialization, seen, specs, diagnostics);
-                        VisitNamedTypes(member, options, emitSerialization, seen, specs, diagnostics);
+                        VisitReachable(nested, SymbolHelpers.LocationOf(member), options, emitSerialization, seen, specs, diagnostics, known);
+                        VisitNamedTypes(member, options, emitSerialization, seen, specs, diagnostics, known);
 
                         // The runtime library reads the text of mixed content as XmlMixedText, which lives beside the
                         // attribute, and asks the context for its type info.
-                        if (SymbolHelpers.GetAttribute(member, SymbolHelpers.MixedAttribute)?.AttributeClass is { } mixedAttribute)
+                        if (SymbolHelpers.GetAttribute(member, known.MixedAttribute) is not null && known.MixedText is { } mixedText)
                         {
-                            foreach (var mixedText in mixedAttribute.ContainingNamespace.GetTypeMembers("XmlMixedText"))
-                            {
-                                VisitReachable(mixedText, options, emitSerialization, seen, specs, diagnostics);
-                            }
+                            VisitReachable(mixedText, SymbolHelpers.LocationOf(member), options, emitSerialization, seen, specs, diagnostics, known);
                         }
                     }
                 }
@@ -321,19 +324,21 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <param name="seen">Visited CLR type names.</param>
         /// <param name="specs">The specs.</param>
         /// <param name="diagnostics">Diagnostics to report.</param>
+        /// <param name="known">The known types of the compilation.</param>
         /// <remarks>
         /// The runtime library asks the context for the type info of each of these when it binds the type, so a
         /// context that left one out would have no answer.
         /// </remarks>
-        internal static void VisitNamedTypes(ISymbol symbol, OptionsSpec options, bool emitSerialization, HashSet<string> seen, List<TypeSpec> specs, List<Diagnostic> diagnostics)
+        internal static void VisitNamedTypes(ISymbol symbol, OptionsSpec options, bool emitSerialization, HashSet<string> seen, List<TypeSpec> specs, List<Diagnostic> diagnostics, KnownSymbols known)
         {
             foreach (var attribute in symbol.GetAttributes())
             {
-                if (attribute.AttributeClass is { IsGenericType: true, TypeArguments.Length: 1 } attributeClass
-                    && attributeClass.Name is "XmlDerivedTypeAttribute" or "XmlElementAttribute" or "XmlArrayItemAttribute"
-                    && attributeClass.ContainingNamespace.ToDisplayString() is "CloudNimble.Text.Xml.Serialization")
+                // Each of the generic attributes names one type, its type argument.
+                if (SymbolHelpers.Is(attribute, known.DerivedTypeAttributeOfT)
+                    || SymbolHelpers.Is(attribute, known.ElementAttributeOfT)
+                    || SymbolHelpers.Is(attribute, known.ArrayItemAttributeOfT))
                 {
-                    VisitReachable(attributeClass.TypeArguments[0], options, emitSerialization, seen, specs, diagnostics);
+                    VisitReachable(attribute.AttributeClass!.TypeArguments[0], SymbolHelpers.LocationOf(symbol), options, emitSerialization, seen, specs, diagnostics, known);
                 }
             }
 
@@ -345,7 +350,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 AddClosedDerivedTypes(closedType, inferred);
                 foreach (var derived in inferred)
                 {
-                    VisitReachable(derived, options, emitSerialization, seen, specs, diagnostics);
+                    VisitReachable(derived, SymbolHelpers.LocationOf(derived), options, emitSerialization, seen, specs, diagnostics, known);
                 }
             }
         }
@@ -359,106 +364,66 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// closed type nothing derives from.
         /// </returns>
         /// <remarks>
-        /// The compiler marks a closed type with <c>IsClosedTypeAttribute</c> when it writes the assembly, so the
-        /// attribute is on a type from another assembly and not on one that is being compiled. For a type in the
-        /// source, the <c>closed</c> modifier says it is closed, and its derived types are the types of the
-        /// assembly whose base type it is: the language allows no others.
+        /// The compiler answers for a closed type of the source and of a referenced assembly alike, through
+        /// <see cref="ITypeSymbol.IsClosed"/> and <see cref="ITypeSymbol.GetClosedDerivedTypeInfo"/>. The derived
+        /// types it gives are those <c>IsClosedTypeAttribute.DerivedTypes</c> lists at run time, which is what the
+        /// reflection resolver reads. The compiler does not return that attribute from
+        /// <see cref="ISymbol.GetAttributes"/>, so it cannot be read from there.
+        /// <para>
+        /// Before .NET 11 the base library has no <c>IsClosedTypeAttribute</c>. A program may declare one so that
+        /// the compiler accepts <see langword="closed"/>, but the runtime library built for that .NET infers no
+        /// derived types, so the type is not treated as closed here either, and the generated context does what
+        /// the reflection resolver does.
+        /// </para>
         /// </remarks>
         internal static List<INamedTypeSymbol>? ClosedDerivedTypes(ISymbol symbol)
         {
-            if (symbol is not INamedTypeSymbol type)
+            if (symbol is not INamedTypeSymbol { IsClosed: true } type || !BaseLibraryHasClosedTypes(type))
             {
                 return null;
             }
 
-            var definition = type.OriginalDefinition;
-            foreach (var attribute in definition.GetAttributes())
+            var listed = new List<INamedTypeSymbol>();
+            foreach (var derived in type.OriginalDefinition.GetClosedDerivedTypeInfo(default).ClosedDerivedTypes)
             {
-                if (attribute.AttributeClass is not { Name: "IsClosedTypeAttribute" } attributeClass
-                    || attributeClass.ContainingNamespace.ToDisplayString() is not "System.Runtime.CompilerServices")
-                {
-                    continue;
-                }
-
-                var listed = new List<INamedTypeSymbol>();
-                foreach (var argument in attribute.NamedArguments)
-                {
-                    if (argument.Key != "DerivedTypes" || argument.Value.Kind is not TypedConstantKind.Array)
-                    {
-                        continue;
-                    }
-
-                    foreach (var value in argument.Value.Values)
-                    {
-                        if (value.Value is INamedTypeSymbol derived)
-                        {
-                            listed.Add(derived);
-                        }
-                    }
-                }
-
-                return listed;
+                // A generic derived type is given constructed over the type parameters of the closed type. It is
+                // listed as declared, and given the arguments of the closed type where it is used.
+                listed.Add(derived.OriginalDefinition);
             }
 
-            var isDeclaredClosed = false;
-            foreach (var reference in definition.DeclaringSyntaxReferences)
-            {
-                if (reference.GetSyntax() is Microsoft.CodeAnalysis.CSharp.Syntax.TypeDeclarationSyntax declaration)
-                {
-                    foreach (var modifier in declaration.Modifiers)
-                    {
-                        isDeclaredClosed |= modifier.ValueText == "closed";
-                    }
-                }
-            }
-
-            if (!isDeclaredClosed)
-            {
-                return null;
-            }
-
-            var found = new List<INamedTypeSymbol>();
-            AddTypesDerivedFrom(definition, definition.ContainingAssembly.GlobalNamespace, found);
-            return found;
+            return listed;
         }
 
         /// <summary>
-        /// Adds the types in a namespace or a type whose base type is <paramref name="definition"/>.
+        /// Returns whether the base library the program is built against defines the attribute the compiler writes
+        /// on a closed type, which it does from .NET 11.
         /// </summary>
-        /// <param name="definition">The definition of a closed type.</param>
-        /// <param name="container">The namespace or type to look in, with everything nested in it.</param>
-        /// <param name="found">The list the types are added to.</param>
-        internal static void AddTypesDerivedFrom(INamedTypeSymbol definition, INamespaceOrTypeSymbol container, List<INamedTypeSymbol> found)
+        /// <param name="type">A closed type.</param>
+        /// <returns><see langword="true"/> when <see cref="object"/> comes from a base library that has <c>IsClosedTypeAttribute</c>.</returns>
+        internal static bool BaseLibraryHasClosedTypes(INamedTypeSymbol type)
         {
-            foreach (var member in container.GetMembers())
+            var root = type;
+            while (root.BaseType is { } baseType)
             {
-                if (member is INamespaceSymbol nested)
-                {
-                    AddTypesDerivedFrom(definition, nested, found);
-                }
-                else if (member is INamedTypeSymbol type)
-                {
-                    if (type.BaseType is { } baseType && SymbolEqualityComparer.Default.Equals(baseType.OriginalDefinition, definition))
-                    {
-                        found.Add(type);
-                    }
-
-                    AddTypesDerivedFrom(definition, type, found);
-                }
+                root = baseType;
             }
+
+            return root.ContainingAssembly.GetTypeByMetadataName("System.Runtime.CompilerServices.IsClosedTypeAttribute") is not null;
         }
 
         /// <summary>
         /// Returns a derived type of a closed type with the type arguments it has for that closed type.
         /// </summary>
         /// <param name="closedType">The closed type, with its type arguments.</param>
-        /// <param name="listed">A derived type as the compiler lists it or as it is declared.</param>
+        /// <param name="listed">A derived type as <see cref="ClosedDerivedTypes"/> lists it: as it is declared.</param>
         /// <param name="isGeneric">When this method returns, whether the derived type was given the type arguments of <paramref name="closedType"/>.</param>
         /// <returns>The derived type, or null when it is not a derived type of <paramref name="closedType"/> with these arguments.</returns>
         internal static INamedTypeSymbol? ConstructClosedDerived(INamedTypeSymbol closedType, INamedTypeSymbol listed, out bool isGeneric)
         {
             var derived = listed;
-            isGeneric = derived.IsUnboundGenericType || (derived.IsGenericType && derived.IsDefinition);
+
+            // ClosedDerivedTypes gives each type as its OriginalDefinition, so a generic one is its definition, never unbound.
+            isGeneric = derived.IsGenericType;
             if (isGeneric)
             {
                 if (derived.Arity != closedType.TypeArguments.Length)
@@ -466,7 +431,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                     return null;
                 }
 
-                derived = derived.OriginalDefinition.Construct([.. closedType.TypeArguments]);
+                derived = derived.Construct([.. closedType.TypeArguments]);
             }
 
             return DerivesFrom(derived, closedType) ? derived : null;
@@ -564,59 +529,71 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// collection or a dictionary, at any depth.
         /// </summary>
         /// <param name="type">The member type.</param>
+        /// <param name="reachedAt">The member, type, or listing that reaches the type, which is where a type it holds that cannot be serialized is reported.</param>
         /// <param name="options">The options.</param>
         /// <param name="emitSerialization">Whether the write fast path is emitted.</param>
         /// <param name="seen">Visited CLR type names.</param>
         /// <param name="specs">The specs.</param>
         /// <param name="diagnostics">Diagnostics to report.</param>
+        /// <param name="known">The known types of the compilation.</param>
         internal static void VisitReachable(
             ITypeSymbol type,
+            Location reachedAt,
             OptionsSpec options,
             bool emitSerialization,
             HashSet<string> seen,
             List<TypeSpec> specs,
-            List<Diagnostic> diagnostics)
+            List<Diagnostic> diagnostics,
+            KnownSymbols known)
         {
             // The nullable form of an enumeration or a struct has a converter of its own, which wraps the
             // one for the value. The built-in scalars have theirs ready-made.
             if (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable)
             {
                 var underlying = nullable.TypeArguments[0];
-                if (!IsUnsupported(underlying, SymbolHelpers.FullName(underlying)) && (underlying.TypeKind is TypeKind.Enum || !SymbolHelpers.IsScalar(underlying)))
+                if (!IsUnsupported(underlying) && (underlying.TypeKind is TypeKind.Enum || !SymbolHelpers.IsScalar(underlying)))
                 {
-                    AddRuntimeType(type, "XmlMetadataServices.CreateNullableInfo<" + SymbolHelpers.FullName(underlying) + ">(Options)", seen, specs);
+                    AddRuntimeType(type, (TypeInfoFactory.Nullable, new EquatableArray<string>([SymbolHelpers.FullName(underlying)])), seen, specs);
                 }
             }
 
             type = SymbolHelpers.UnwrapNullable(type).WithNullableAnnotation(NullableAnnotation.NotAnnotated);
-            if (IsUnsupported(type, SymbolHelpers.FullName(type)))
+            if (FindUnsupported(type) is { } unsupported)
             {
+                // A member of such a type is reported where it is bound; what a collection or a dictionary holds,
+                // and a type built from one no generated code can name, is reported here, once, at the first
+                // member or listing that reaches it. Nothing is listed for the type that holds it.
+                if (seen.Add(SymbolHelpers.FullName(unsupported)))
+                {
+                    diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.UnsupportedType, reachedAt, unsupported.ToDisplayString()));
+                }
+
                 return;
             }
 
-            if (TryDictionaryTypes(type, out var keyType, out var valueType))
+            if (TryDictionaryTypes(type, known, out var keyType, out var valueType))
             {
-                VisitReachable(keyType, options, emitSerialization, seen, specs, diagnostics);
-                VisitReachable(valueType, options, emitSerialization, seen, specs, diagnostics);
-                AddRuntimeType(type, RuntimeFactory(type)!, seen, specs);
+                VisitReachable(keyType, reachedAt, options, emitSerialization, seen, specs, diagnostics, known);
+                VisitReachable(valueType, reachedAt, options, emitSerialization, seen, specs, diagnostics, known);
+                AddRuntimeType(type, RuntimeFactory(type, known), seen, specs);
                 return;
             }
 
-            if (TryCollectionElement(type, out var element))
+            if (TryCollectionElement(type, known, out var element))
             {
-                VisitReachable(element, options, emitSerialization, seen, specs, diagnostics);
-                AddRuntimeType(type, RuntimeFactory(type)!, seen, specs);
+                VisitReachable(element, reachedAt, options, emitSerialization, seen, specs, diagnostics, known);
+                AddRuntimeType(type, RuntimeFactory(type, known), seen, specs);
                 return;
             }
 
-            var kind = KindOf(type);
-            if (kind == 3)
+            var kind = KindOf(type, known);
+            if (kind is TypeSpecKind.Enumeration)
             {
-                AddRuntimeType(type, RuntimeFactory(type)!, seen, specs);
+                AddRuntimeType(type, RuntimeFactory(type, known), seen, specs);
             }
-            else if (kind == 0)
+            else if (kind is TypeSpecKind.Object)
             {
-                Visit(type, PropertyNameOf(type), options, emitSerialization, seen, specs, diagnostics);
+                Visit(type, PropertyNameOf(type), reachedAt, options, emitSerialization, seen, specs, diagnostics, known);
             }
         }
 
@@ -625,14 +602,14 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// info, so that the context answers for it without reflection.
         /// </summary>
         /// <param name="type">The type.</param>
-        /// <param name="factory">The expression that creates the type info.</param>
+        /// <param name="factory">How the type info is created, and the type arguments that takes.</param>
         /// <param name="seen">Visited CLR type names.</param>
         /// <param name="specs">The specs.</param>
         /// <remarks>
         /// Such a type gets no property on the context. It is found through <c>GetTypeInfo</c>, which is how the
         /// write fast path and the runtime library ask for the type of a member, an item, or a value.
         /// </remarks>
-        internal static void AddRuntimeType(ITypeSymbol type, string factory, HashSet<string> seen, List<TypeSpec> specs)
+        internal static void AddRuntimeType(ITypeSymbol type, (TypeInfoFactory Factory, EquatableArray<string> Arguments) factory, HashSet<string> seen, List<TypeSpec> specs)
         {
             var clrName = SymbolHelpers.FullName(type);
             if (!seen.Add(clrName))
@@ -640,7 +617,11 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 return;
             }
 
-            specs.Add(new TypeSpec(clrName, RuntimeName(clrName), 5, type.IsValueType, true, false, new EquatableArray<MemberSpec>([]), factory));
+            specs.Add(new TypeSpec(clrName, RuntimeName(clrName), TypeSpecKind.RuntimeListed, type.IsValueType, true, false, new EquatableArray<MemberSpec>([]))
+            {
+                Factory = factory.Factory,
+                FactoryArguments = factory.Arguments,
+            });
         }
 
         /// <summary>
@@ -662,31 +643,27 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         }
 
         /// <summary>
-        /// Returns the expression that creates type info for a dictionary, a collection, or an enumeration
-        /// with every type argument named, so that no generic type is closed at run time.
+        /// Returns how the type info of a dictionary, a collection, or an enumeration is created, with every type
+        /// argument named, so that no generic type is closed at run time.
         /// </summary>
         /// <param name="type">The type, with no nullable annotation.</param>
-        /// <returns>The expression, or null for any other kind of type.</returns>
-        internal static string? RuntimeFactory(ITypeSymbol type)
+        /// <param name="known">The known types of the compilation.</param>
+        /// <returns>The factory and its type arguments; <see cref="TypeInfoFactory.BuiltIn"/> for any other kind of type.</returns>
+        internal static (TypeInfoFactory Factory, EquatableArray<string> Arguments) RuntimeFactory(ITypeSymbol type, KnownSymbols known)
         {
-            var name = SymbolHelpers.FullName(type);
-            if (TryDictionaryTypes(type, out var keyType, out var valueType))
+            if (TryDictionaryTypes(type, known, out var keyType, out var valueType))
             {
-                return "XmlMetadataServices.CreateDictionaryInfo<" + name + ", " + SymbolHelpers.FullName(keyType) + ", " + SymbolHelpers.FullName(valueType) + ">(Options)";
+                return (TypeInfoFactory.Dictionary, new EquatableArray<string>([SymbolHelpers.FullName(keyType), SymbolHelpers.FullName(valueType)]));
             }
 
-            if (TryCollectionElement(type, out var element))
+            if (TryCollectionElement(type, known, out var element))
             {
                 // An array has its own entry point: the one for other collection types keeps their
                 // constructors and methods for the trimmer, and an array's include ones Native AOT refuses.
-                return type is IArrayTypeSymbol
-                    ? "XmlMetadataServices.CreateArrayInfo<" + SymbolHelpers.FullName(element) + ">(Options)"
-                    : "XmlMetadataServices.CreateCollectionInfo<" + name + ", " + SymbolHelpers.FullName(element) + ">(Options)";
+                return (type is IArrayTypeSymbol ? TypeInfoFactory.Array : TypeInfoFactory.Collection, new EquatableArray<string>([SymbolHelpers.FullName(element)]));
             }
 
-            return type.TypeKind is TypeKind.Enum && KindOf(type) == 3
-                ? "XmlMetadataServices.CreateEnumInfo<" + name + ">(Options)"
-                : null;
+            return (type.TypeKind is TypeKind.Enum && KindOf(type, known) is TypeSpecKind.Enumeration ? TypeInfoFactory.Enumeration : TypeInfoFactory.BuiltIn, new EquatableArray<string>([]));
         }
 
         /// <summary>
@@ -694,25 +671,26 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// context lists: <see cref="object"/>, the types that hold XML, and a type with its own converter.
         /// </summary>
         /// <param name="type">The type, with <c>Nullable&lt;T&gt;</c> removed.</param>
+        /// <param name="known">The known types of the compilation.</param>
         /// <returns><see langword="true"/> when nothing is generated for the type and none of its members are walked.</returns>
-        internal static bool IsRuntimeType(ITypeSymbol type)
+        internal static bool IsRuntimeType(ITypeSymbol type, KnownSymbols known)
         {
+            // dynamic is object at run time, and is read and written as object is.
             return type.SpecialType is SpecialType.System_Object
-                || SymbolHelpers.FullName(type) is "global::CloudNimble.Text.Xml.XmlElement"
-                    or "global::CloudNimble.Text.Xml.XmlDocument"
-                    or "global::CloudNimble.Text.Xml.Nodes.XmlNode"
-                    or "global::CloudNimble.Text.Xml.Nodes.XmlElementNode"
-                || SymbolHelpers.GetAttribute(type, SymbolHelpers.ConverterAttribute) is not null;
+                || type.TypeKind is TypeKind.Dynamic
+                || KnownSymbols.IsOneOf(type, known.RuntimeTypes)
+                || SymbolHelpers.GetAttribute(type, known.ConverterAttribute) is not null;
         }
 
         /// <summary>
         /// Returns whether <paramref name="type"/> is a dictionary, and its key and value types.
         /// </summary>
         /// <param name="type">The type.</param>
+        /// <param name="known">The known types of the compilation.</param>
         /// <param name="keyType">The key type.</param>
         /// <param name="valueType">The value type.</param>
         /// <returns><see langword="true"/> for a type that is or implements <c>IDictionary&lt;TKey, TValue&gt;</c> or <c>IReadOnlyDictionary&lt;TKey, TValue&gt;</c>.</returns>
-        internal static bool TryDictionaryTypes(ITypeSymbol type, out ITypeSymbol keyType, out ITypeSymbol valueType)
+        internal static bool TryDictionaryTypes(ITypeSymbol type, KnownSymbols known, out ITypeSymbol keyType, out ITypeSymbol valueType)
         {
             keyType = type;
             valueType = type;
@@ -721,7 +699,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 return false;
             }
 
-            if (IsDictionaryInterface(named))
+            if (IsDictionaryInterface(named, known))
             {
                 keyType = named.TypeArguments[0];
                 valueType = named.TypeArguments[1];
@@ -730,7 +708,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
 
             foreach (var implemented in named.AllInterfaces)
             {
-                if (IsDictionaryInterface(implemented))
+                if (IsDictionaryInterface(implemented, known))
                 {
                     keyType = implemented.TypeArguments[0];
                     valueType = implemented.TypeArguments[1];
@@ -745,79 +723,138 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// Returns whether <paramref name="type"/> is one of the two generic dictionary interfaces.
         /// </summary>
         /// <param name="type">The type.</param>
+        /// <param name="known">The known types of the compilation.</param>
         /// <returns><see langword="true"/> for <c>IDictionary&lt;TKey, TValue&gt;</c> and <c>IReadOnlyDictionary&lt;TKey, TValue&gt;</c>.</returns>
-        internal static bool IsDictionaryInterface(INamedTypeSymbol type)
+        internal static bool IsDictionaryInterface(INamedTypeSymbol type, KnownSymbols known)
         {
-            return type.TypeArguments.Length == 2
-                && type.OriginalDefinition.ToDisplayString() is "System.Collections.Generic.IDictionary<TKey, TValue>" or "System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>";
+            return KnownSymbols.IsDefinition(type, known.DictionaryInterface) || KnownSymbols.IsDefinition(type, known.ReadOnlyDictionaryInterface);
         }
 
         /// <summary>
-        /// Returns whether <paramref name="type"/> cannot be serialized (pointers, <c>IntPtr</c>).
+        /// Returns whether <paramref name="type"/> cannot be serialized: a pointer, a function pointer, a ref struct, or a native integer.
         /// </summary>
         /// <param name="type">The type.</param>
-        /// <param name="clrName">The fully qualified name.</param>
         /// <returns><see langword="true"/> when XMLESS002 applies.</returns>
-        internal static bool IsUnsupported(ITypeSymbol type, string clrName)
+        /// <remarks>
+        /// <c>nint</c> and <c>nuint</c> are <see cref="System.IntPtr"/> and <see cref="System.UIntPtr"/>, whose
+        /// <see cref="ITypeSymbol.SpecialType"/> names them, so their names need no test of their own.
+        /// </remarks>
+        internal static bool IsUnsupported(ITypeSymbol type)
         {
-            if (type is IPointerTypeSymbol || type.TypeKind is TypeKind.Pointer)
-            {
-                return true;
-            }
-
-            if (type.SpecialType is SpecialType.System_IntPtr or SpecialType.System_UIntPtr)
-            {
-                return true;
-            }
-
-            return clrName is "global::System.IntPtr" or "global::System.UIntPtr" or "nint" or "nuint";
+            return IsUnrepresentable(type)
+                || type.SpecialType is SpecialType.System_IntPtr or SpecialType.System_UIntPtr;
         }
 
         /// <summary>
-        /// Returns 0 for objects, 1 for scalars, 2 for collections and dictionaries, 3 for enums, and 4 for
-        /// the types the runtime library reads and writes itself.
+        /// Returns whether <paramref name="type"/> cannot be a type argument: a pointer, a function pointer, or a ref struct.
         /// </summary>
         /// <param name="type">The type.</param>
-        /// <returns>The kind.</returns>
-        internal static int KindOf(ITypeSymbol type)
+        /// <returns><see langword="true"/> when no generated code can name the type in metadata or a type info.</returns>
+        internal static bool IsUnrepresentable(ITypeSymbol type)
+        {
+            return type.TypeKind is TypeKind.Pointer or TypeKind.FunctionPointer || type.IsRefLikeType;
+        }
+
+        /// <summary>
+        /// Returns the type that keeps <paramref name="type"/> from being serialized: <paramref name="type"/> itself
+        /// when <see cref="IsUnsupported"/> refuses it, or what <see cref="FindUnrepresentable"/> finds inside it.
+        /// </summary>
+        /// <param name="type">The type.</param>
+        /// <returns>The type XMLESS002 names, or <see langword="null"/> when nothing is found.</returns>
+        internal static ITypeSymbol? FindUnsupported(ITypeSymbol type)
+        {
+            return IsUnsupported(type) ? type : FindUnrepresentable(type);
+        }
+
+        /// <summary>
+        /// Returns the type inside <paramref name="type"/> that no generated code can name: <paramref name="type"/>
+        /// itself, the element of an array, or a type argument, at any depth.
+        /// </summary>
+        /// <param name="type">The type.</param>
+        /// <returns>
+        /// The first pointer, function pointer or ref struct found, such as <c>int*</c> for <c>List&lt;int*[]&gt;</c>;
+        /// or <see langword="null"/> when there is none.
+        /// </returns>
+        /// <remarks>
+        /// An array of pointers can be a type argument and a pointer cannot, so a type built from one is named by
+        /// no type info either: the generated <c>CreateArrayInfo&lt;int*&gt;</c> does not compile (CS0306), and a
+        /// member whose signature holds a pointer needs an unsafe context (CS9363). Such a type is reported once and
+        /// left out of everything that is generated.
+        /// </remarks>
+        internal static ITypeSymbol? FindUnrepresentable(ITypeSymbol type)
+        {
+            if (IsUnrepresentable(type))
+            {
+                return type;
+            }
+
+            if (type is IArrayTypeSymbol array)
+            {
+                return FindUnrepresentable(array.ElementType);
+            }
+
+            if (type is not INamedTypeSymbol named)
+            {
+                return null;
+            }
+
+            foreach (var argument in named.TypeArguments)
+            {
+                if (FindUnrepresentable(argument) is { } found)
+                {
+                    return found;
+                }
+            }
+
+            // A type nested in a generic type has the type arguments of the type that holds it too.
+            return named.ContainingType is { } outer ? FindUnrepresentable(outer) : null;
+        }
+
+        /// <summary>
+        /// Returns what <paramref name="type"/> is: an object, a scalar, a collection or a dictionary, an enumeration,
+        /// or a type the runtime library reads and writes itself.
+        /// </summary>
+        /// <param name="type">The type.</param>
+        /// <param name="known">The known types of the compilation.</param>
+        /// <returns>The kind, never <see cref="TypeSpecKind.RuntimeListed"/>.</returns>
+        internal static TypeSpecKind KindOf(ITypeSymbol type, KnownSymbols known)
         {
             var root = SymbolHelpers.UnwrapNullable(type);
 
             // A type with its own converter is the runtime library's whatever else it is, an enumeration included.
-            if (IsRuntimeType(root))
+            if (IsRuntimeType(root, known))
             {
-                return 4;
+                return TypeSpecKind.RuntimeOwned;
             }
 
             if (root.TypeKind is TypeKind.Enum)
             {
-                return 3;
+                return TypeSpecKind.Enumeration;
             }
 
             if (SymbolHelpers.IsScalar(root))
             {
-                return 1;
+                return TypeSpecKind.Scalar;
             }
 
-            if (root is IArrayTypeSymbol || Implements(root, "System.Collections.Generic.IEnumerable"))
+            if (root is IArrayTypeSymbol || ImplementsEnumerable(root))
             {
-                return 2;
+                return TypeSpecKind.Collection;
             }
 
-            return 0;
+            return TypeSpecKind.Object;
         }
 
         /// <summary>
-        /// Returns whether <paramref name="type"/> implements an interface whose metadata name starts with <paramref name="prefix"/>.
+        /// Returns whether <paramref name="type"/> implements <see cref="IEnumerable{T}"/>.
         /// </summary>
         /// <param name="type">The type.</param>
-        /// <param name="prefix">The interface metadata name prefix.</param>
-        /// <returns><see langword="true"/> when it implements the interface.</returns>
-        internal static bool Implements(ITypeSymbol type, string prefix)
+        /// <returns><see langword="true"/> when one of the interfaces it implements is <see cref="IEnumerable{T}"/> of any type.</returns>
+        internal static bool ImplementsEnumerable(ITypeSymbol type)
         {
             foreach (var implemented in type.AllInterfaces)
             {
-                if (implemented.OriginalDefinition.ToDisplayString().StartsWith(prefix))
+                if (implemented.OriginalDefinition.SpecialType is SpecialType.System_Collections_Generic_IEnumerable_T)
                 {
                     return true;
                 }
@@ -830,20 +867,20 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// The element naming policy, falling back to the property policy.
         /// </summary>
         /// <param name="options">The options.</param>
-        /// <returns>The policy value.</returns>
-        internal static int ElementPolicy(OptionsSpec options)
+        /// <returns>The policy.</returns>
+        internal static KnownNamingPolicy ElementPolicy(OptionsSpec options)
         {
-            return options.ElementNamingPolicy != 0 ? options.ElementNamingPolicy : options.PropertyNamingPolicy;
+            return options.ElementNamingPolicy is not KnownNamingPolicy.Unspecified ? options.ElementNamingPolicy : options.PropertyNamingPolicy;
         }
 
         /// <summary>
         /// The attribute naming policy, falling back to the property policy.
         /// </summary>
         /// <param name="options">The options.</param>
-        /// <returns>The policy value.</returns>
-        internal static int AttributePolicy(OptionsSpec options)
+        /// <returns>The policy.</returns>
+        internal static KnownNamingPolicy AttributePolicy(OptionsSpec options)
         {
-            return options.AttributeNamingPolicy != 0 ? options.AttributeNamingPolicy : options.PropertyNamingPolicy;
+            return options.AttributeNamingPolicy is not KnownNamingPolicy.Unspecified ? options.AttributeNamingPolicy : options.PropertyNamingPolicy;
         }
 
         /// <summary>
@@ -852,9 +889,10 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <param name="type">The CLR type.</param>
         /// <param name="options">The options.</param>
         /// <param name="diagnostics">Diagnostics to report.</param>
+        /// <param name="known">The known types of the compilation.</param>
         /// <param name="constructor">The constructor the object is created through when it has parameters; otherwise null.</param>
         /// <returns>The members in write order.</returns>
-        internal static EquatableArray<MemberSpec> BindMembers(INamedTypeSymbol type, OptionsSpec options, List<Diagnostic> diagnostics, out IMethodSymbol? constructor)
+        internal static EquatableArray<MemberSpec> BindMembers(INamedTypeSymbol type, OptionsSpec options, List<Diagnostic> diagnostics, KnownSymbols known, out IMethodSymbol? constructor)
         {
             var members = new List<MemberSpec>();
             var stack = new Stack<INamedTypeSymbol>();
@@ -867,17 +905,30 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             // The write fast path has its members compiled in, so a type with such members goes without one.
             var declared = new HashSet<string>(System.StringComparer.Ordinal);
             var index = 0;
+            var reported = diagnostics.Count;
+            List<(ISymbol Field, MemberIgnoreCondition Condition)>? neverReadFields = null;
             while (stack.Count > 0)
             {
+                // Within a class the properties come before the fields, as the reflection resolver orders them under
+                // XmlMemberOrder.PropertiesFirst, the only order the write fast path is used for.
                 var current = stack.Pop();
-                foreach (var member in current.GetMembers())
+                var declaredMembers = current.GetMembers();
+                var inOrder = new List<ISymbol>(declaredMembers.Length);
+                inOrder.AddRange(System.Linq.Enumerable.Where(declaredMembers, static member => member is not IFieldSymbol));
+                inOrder.AddRange(System.Linq.Enumerable.Where(declaredMembers, static member => member is IFieldSymbol));
+                foreach (var member in inOrder)
                 {
                     if (member is IPropertySymbol or IFieldSymbol && !member.IsStatic && !member.IsImplicitlyDeclared && !declared.Add(member.Name))
                     {
                         FastPathBlocked = true;
                     }
 
-                    if (TryBindMember(member, options, index, diagnostics, out var spec))
+                    if (member is IFieldSymbol && options.IncludeFields && RequiredMemberAnalyzer.NeverReadCondition(member, known) is { } neverRead)
+                    {
+                        (neverReadFields ??= []).Add((member, neverRead));
+                    }
+
+                    if (TryBindMember(member, options, index, diagnostics, known, out var spec))
                     {
                         members.Add(spec);
                         index++;
@@ -916,16 +967,22 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 }
             }
 
-            BindConstructor(type, members, diagnostics, out constructor);
+            BindConstructor(type, members, diagnostics, known, out constructor);
 
-            foreach (var member in members)
+            // A field is bound only when the options include fields, which RequiredMemberAnalyzer cannot see, so a
+            // required field that is never read is reported here. One that is always ignored is refused before anything
+            // else; one that is ignored when reading is refused as it is bound, which it is when nothing else about the
+            // type is reported and no constructor parameter fills it.
+            var refusedFirst = diagnostics.Count > reported;
+            foreach (var (field, condition) in neverReadFields ?? [])
             {
-                // A member that is never read takes nothing from the document, so it cannot be required. A
-                // constructor parameter of the same name is still filled.
-                if (!member.IsExtensionData && member.IsRequired && member.IgnoreCondition == 5 && member.ConstructorParameter is null)
+                if (condition is MemberIgnoreCondition.WhenReading
+                    && (refusedFirst || !members.Exists(member => member.ClrName == field.Name && member.ConstructorParameter is null)))
                 {
-                    diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.RequiredMemberNeverRead, type.Locations[0], type.ToDisplayString() + "." + member.ClrName));
+                    continue;
                 }
+
+                diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.RequiredMemberNeverRead, type.Locations[0], type.ToDisplayString() + "." + field.Name, condition.ToString()));
             }
 
             return new EquatableArray<MemberSpec>(members.ToArray());
@@ -938,6 +995,8 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <param name="type">The type.</param>
         /// <param name="members">The members. A member that fills a parameter is replaced by a copy that says so.</param>
         /// <param name="diagnostics">Diagnostics to report.</param>
+        /// <param name="known">The known types of the compilation.</param>
+        /// <param name="chosenConstructor">The constructor the object is created through when it has parameters; otherwise null.</param>
         /// <remarks>
         /// A constructor marked <c>[XmlConstructor]</c> is used. Otherwise the public parameterless constructor
         /// is used, and a value type is created as its default. Otherwise the one public constructor with
@@ -945,7 +1004,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// member fills must have a default value. XMLESS005 is reported when the choice is ambiguous, and
         /// XMLESS002 when no constructor can be used. A constructor that is not accessible is called through an accessor.
         /// </remarks>
-        internal static void BindConstructor(INamedTypeSymbol type, List<MemberSpec> members, List<Diagnostic> diagnostics, out IMethodSymbol? chosenConstructor)
+        internal static void BindConstructor(INamedTypeSymbol type, List<MemberSpec> members, List<Diagnostic> diagnostics, KnownSymbols known, out IMethodSymbol? chosenConstructor)
         {
             chosenConstructor = null;
             // A parameter fills the member with the same C# name or XML name, without regard to case, as the
@@ -957,52 +1016,14 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 names.Add(member.LocalName);
             }
 
-            var ignored = IgnoredMembers(type);
-            IMethodSymbol? marked = null;
-            var markedCount = 0;
-            IMethodSymbol? parameterless = null;
-            IMethodSymbol? parameterized = null;
-            var parameterizedCount = 0;
-            var hasParameterless = false;
-            foreach (var constructor in type.InstanceConstructors)
-            {
-                if (SymbolHelpers.GetAttribute(constructor, SymbolHelpers.ConstructorAttribute) is not null)
-                {
-                    marked = constructor;
-                    markedCount++;
-                }
-
-                if (constructor.Parameters.Length == 0)
-                {
-                    hasParameterless |= constructor.DeclaredAccessibility is not (Accessibility.Private or Accessibility.Protected or Accessibility.ProtectedAndInternal);
-                }
-
-                if (constructor.DeclaredAccessibility is not Accessibility.Public)
-                {
-                    continue;
-                }
-
-                if (constructor.Parameters.Length == 0)
-                {
-                    parameterless = constructor;
-                    continue;
-                }
-
-                parameterized = constructor;
-                parameterizedCount++;
-            }
-
-            // A key and value pair has no setters and no attribute could be put on its constructor, so it is
-            // created through the one it has.
-            var isPair = type.ConstructedFrom.ToDisplayString() is "System.Collections.Generic.KeyValuePair<TKey, TValue>";
-            var usesParameterless = marked is null && !isPair && (parameterless is not null || type.IsValueType);
-            if (markedCount > 1 || (marked is null && !usesParameterless && parameterizedCount > 1))
+            var ignored = IgnoredMembers(type, known);
+            var chosen = ChooseConstructor(type, known, out var ambiguous, out var hasParameterless);
+            if (ambiguous)
             {
                 diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.AmbiguousConstructors, type.Locations[0], type.ToDisplayString()));
                 return;
             }
 
-            var chosen = marked ?? (usesParameterless ? null : parameterized);
             if (chosen is null && !hasParameterless && type is { IsAbstract: false, TypeKind: TypeKind.Class })
             {
                 // There is no public constructor, and no parameterless one the generated code may call, so there
@@ -1049,8 +1070,73 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                     continue;
                 }
 
-                members[index] = new MemberSpec(members[index], parameter.Name, members[index].NullGetOwner);
+                members[index] = members[index] with { ConstructorParameter = parameter.Name, ParameterIsRequired = !parameter.HasExplicitDefaultValue };
             }
+        }
+
+        /// <summary>
+        /// Chooses the constructor an object of <paramref name="type"/> is created through, by the rules the
+        /// reflection resolver uses.
+        /// </summary>
+        /// <param name="type">The type.</param>
+        /// <param name="known">The known types of the compilation.</param>
+        /// <param name="ambiguous">
+        /// Set to <see langword="true"/> when more than one constructor is marked <c>[XmlConstructor]</c>, or when
+        /// none is marked, there is no public parameterless constructor, and more than one public constructor has
+        /// parameters.
+        /// </param>
+        /// <param name="hasParameterless">Set to <see langword="true"/> when a parameterless constructor generated code may call exists.</param>
+        /// <returns>
+        /// The constructor marked <c>[XmlConstructor]</c>, or else the one public constructor with parameters when the
+        /// object is not created through a parameterless constructor or as the default of a value type; otherwise, and
+        /// whenever the choice is ambiguous, <see langword="null"/>.
+        /// </returns>
+        /// <remarks>
+        /// <see cref="BindConstructor"/> binds the members to its parameters, and <see cref="RequiredMemberAnalyzer"/>
+        /// asks it which members a constructor fills.
+        /// </remarks>
+        internal static IMethodSymbol? ChooseConstructor(INamedTypeSymbol type, KnownSymbols known, out bool ambiguous, out bool hasParameterless)
+        {
+            IMethodSymbol? marked = null;
+            var markedCount = 0;
+            IMethodSymbol? parameterless = null;
+            IMethodSymbol? parameterized = null;
+            var parameterizedCount = 0;
+            hasParameterless = false;
+            foreach (var constructor in type.InstanceConstructors)
+            {
+                if (SymbolHelpers.GetAttribute(constructor, known.ConstructorAttribute) is not null)
+                {
+                    marked = constructor;
+                    markedCount++;
+                }
+
+                if (constructor.Parameters.Length == 0)
+                {
+                    hasParameterless |= constructor.DeclaredAccessibility is not (Accessibility.Private or Accessibility.Protected or Accessibility.ProtectedAndInternal);
+                }
+
+                if (constructor.DeclaredAccessibility is not Accessibility.Public)
+                {
+                    continue;
+                }
+
+                if (constructor.Parameters.Length == 0)
+                {
+                    parameterless = constructor;
+                    continue;
+                }
+
+                parameterized = constructor;
+                parameterizedCount++;
+            }
+
+            // A key and value pair has no setters and no attribute could be put on its constructor, so it is
+            // created through the one it has.
+            var isPair = KnownSymbols.IsDefinition(type, known.KeyValuePair);
+            var usesParameterless = marked is null && !isPair && (parameterless is not null || type.IsValueType);
+            ambiguous = markedCount > 1 || (marked is null && !usesParameterless && parameterizedCount > 1);
+            return ambiguous ? null : marked ?? (usesParameterless ? null : parameterized);
         }
 
         /// <summary>
@@ -1058,8 +1144,9 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// are marked <c>[XmlIgnore]</c> with no condition, so they are never serialized.
         /// </summary>
         /// <param name="type">The type.</param>
+        /// <param name="known">The known types of the compilation.</param>
         /// <returns>The names, compared without regard to case as constructor parameters are.</returns>
-        internal static HashSet<string> IgnoredMembers(INamedTypeSymbol type)
+        internal static HashSet<string> IgnoredMembers(INamedTypeSymbol type, KnownSymbols known)
         {
             var ignored = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
             for (var current = type; current is not null && current.SpecialType != SpecialType.System_Object; current = current.BaseType)
@@ -1067,8 +1154,8 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 foreach (var member in current.GetMembers())
                 {
                     if (member is IPropertySymbol or IFieldSymbol
-                        && SymbolHelpers.GetAttribute(member, SymbolHelpers.IgnoreAttribute) is { } attribute
-                        && SymbolHelpers.GetInt(attribute, "Condition", 1) == 1)
+                        && SymbolHelpers.GetAttribute(member, known.IgnoreAttribute) is { } attribute
+                        && (MemberIgnoreCondition)SymbolHelpers.GetInt(attribute, AttributeArgumentNames.Condition, (int)MemberIgnoreCondition.Always) is MemberIgnoreCondition.Always)
                     {
                         ignored.Add(member.Name);
                     }
@@ -1083,25 +1170,14 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// a closed type, whose derived types may be inferred.
         /// </summary>
         /// <param name="symbol">A type or a member.</param>
+        /// <param name="known">The known types of the compilation.</param>
         /// <returns><see langword="true"/> when derived types are declared on it, or may be inferred for it.</returns>
-        internal static bool DeclaresDerivedTypes(ISymbol symbol)
+        /// <remarks>
+        /// Both forms derive from the abstract <c>XmlDerivedTypeAttribute</c>, so one test finds either.
+        /// </remarks>
+        internal static bool DeclaresDerivedTypes(ISymbol symbol, KnownSymbols known)
         {
-            if (ClosedDerivedTypes(symbol) is not null)
-            {
-                return true;
-            }
-
-            foreach (var attribute in symbol.GetAttributes())
-            {
-                // The attribute has a generic form, XmlDerivedTypeAttribute<T>, whose definition has the same name.
-                if (attribute.AttributeClass?.OriginalDefinition is { Name: "XmlDerivedTypeAttribute" } definition
-                    && definition.ContainingNamespace.ToDisplayString() is "CloudNimble.Text.Xml.Serialization")
-                {
-                    return true;
-                }
-            }
-
-            return false;
+            return ClosedDerivedTypes(symbol) is not null || SymbolHelpers.GetAttribute(symbol, known.DerivedTypeAttribute) is not null;
         }
 
         /// <summary>
@@ -1109,38 +1185,29 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <c>[XmlArrayItem&lt;T&gt;]</c>, which makes it a choice of elements.
         /// </summary>
         /// <param name="member">The member.</param>
+        /// <param name="known">The known types of the compilation.</param>
         /// <returns><see langword="true"/> for a choice.</returns>
-        internal static bool HasElementChoice(ISymbol member)
+        internal static bool HasElementChoice(ISymbol member, KnownSymbols known)
         {
-            var elements = 0;
-            var items = 0;
-            foreach (var attribute in member.GetAttributes())
-            {
-                if (attribute.AttributeClass is not { IsGenericType: true } attributeClass
-                    || attributeClass.ContainingNamespace.ToDisplayString() is not "CloudNimble.Text.Xml.Serialization")
-                {
-                    continue;
-                }
-
-                elements += attributeClass.Name == "XmlElementAttribute" ? 1 : 0;
-                items += attributeClass.Name == "XmlArrayItemAttribute" ? 1 : 0;
-            }
-
-            return elements > 1 || items > 1;
+            return SymbolHelpers.GetAttributes(member, known.ElementAttributeOfT).Count > 1
+                || SymbolHelpers.GetAttributes(member, known.ArrayItemAttributeOfT).Count > 1;
         }
 
         /// <summary>
         /// Returns whether a member's element or wrapper is put in no namespace, with an empty string.
         /// </summary>
         /// <param name="member">The member.</param>
+        /// <param name="known">The known types of the compilation.</param>
         /// <returns><see langword="true"/> when <c>[XmlElement]</c> or <c>[XmlArray]</c> gives an empty namespace.</returns>
-        internal static bool HasEmptyNamespace(ISymbol member)
+        /// <remarks>
+        /// <c>XmlElementAttribute&lt;T&gt;</c> derives from <c>XmlElementAttribute</c>, so it is found too.
+        /// </remarks>
+        internal static bool HasEmptyNamespace(ISymbol member, KnownSymbols known)
         {
             foreach (var attribute in member.GetAttributes())
             {
-                if (attribute.AttributeClass is { Name: "XmlElementAttribute" or "XmlArrayAttribute" } attributeClass
-                    && attributeClass.ContainingNamespace.ToDisplayString() is "CloudNimble.Text.Xml.Serialization"
-                    && (SymbolHelpers.GetString(attribute, "Namespace") ?? SymbolHelpers.GetConstructorString(attribute, 1)) is { Length: 0 })
+                if ((SymbolHelpers.Is(attribute, known.ElementAttribute) || SymbolHelpers.Is(attribute, known.ArrayAttribute))
+                    && (SymbolHelpers.GetString(attribute, AttributeArgumentNames.Namespace) ?? SymbolHelpers.GetConstructorString(attribute, 1)) is { Length: 0 })
                 {
                     return true;
                 }
@@ -1153,6 +1220,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// Returns whether a member of type <paramref name="type"/> holds values that are written as derived types.
         /// </summary>
         /// <param name="type">The type of a member.</param>
+        /// <param name="known">The known types of the compilation.</param>
         /// <returns>
         /// <see langword="true"/> when the type, the type of its items, or a base type of either declares derived
         /// types.
@@ -1161,17 +1229,17 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// The runtime library chooses the derived type for each value. The write fast path writes the declared
         /// type, so a type with such a member goes without one.
         /// </remarks>
-        internal static bool HoldsDerivedTypes(ITypeSymbol type)
+        internal static bool HoldsDerivedTypes(ITypeSymbol type, KnownSymbols known)
         {
             type = SymbolHelpers.UnwrapNullable(type);
-            if (TryCollectionElement(type, out var element))
+            if (TryCollectionElement(type, known, out var element))
             {
                 type = SymbolHelpers.UnwrapNullable(element);
             }
 
             for (var current = type; current is not null; current = current.BaseType)
             {
-                if (DeclaresDerivedTypes(current))
+                if (DeclaresDerivedTypes(current, known))
                 {
                     return true;
                 }
@@ -1226,14 +1294,15 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <param name="options">The options.</param>
         /// <param name="index">The discovery index.</param>
         /// <param name="diagnostics">Diagnostics to report.</param>
+        /// <param name="known">The known types of the compilation.</param>
         /// <param name="spec">The member spec.</param>
         /// <returns><see langword="true"/> when the member is serialized.</returns>
-        internal static bool TryBindMember(ISymbol member, OptionsSpec options, int index, List<Diagnostic> diagnostics, out MemberSpec spec)
+        internal static bool TryBindMember(ISymbol member, OptionsSpec options, int index, List<Diagnostic> diagnostics, KnownSymbols known, out MemberSpec spec)
         {
             spec = default;
-            ITypeSymbol? memberType = null;
-            var canSet = false;
-            var isPublicGet = false;
+            ITypeSymbol memberType;
+            bool canSet;
+            bool isPublicGet;
             if (member is IPropertySymbol property)
             {
                 if (property.IsStatic || property.Parameters.Length > 0 || property.GetMethod is null)
@@ -1263,26 +1332,33 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
 
             // A member with derived types, or with a converter of its own, is read and written from the metadata.
             // The write fast path does not write either, so the type goes without one.
-            FastPathBlocked |= DeclaresDerivedTypes(member) || SymbolHelpers.GetAttribute(member, SymbolHelpers.ConverterAttribute) is not null;
-            FastPathBlocked |= memberType is not null && HoldsDerivedTypes(memberType);
+            FastPathBlocked |= DeclaresDerivedTypes(member, known) || SymbolHelpers.GetAttribute(member, known.ConverterAttribute) is not null;
+            FastPathBlocked |= HoldsDerivedTypes(memberType, known);
 
             // A choice of elements, and an element put in no namespace, are written from the metadata too.
-            FastPathBlocked |= HasElementChoice(member) || HasEmptyNamespace(member);
+            FastPathBlocked |= HasElementChoice(member, known) || HasEmptyNamespace(member, known);
 
-
-            if (SymbolHelpers.GetAttribute(member, SymbolHelpers.BclXmlInclude) is not null)
+            if (SymbolHelpers.GetAttribute(member, known.BclXmlIncludeAttribute) is not null)
             {
-                var owner = member.ContainingType?.ToDisplayString() ?? member.Name;
-                diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.UseXmlDerivedType, member.Locations.Length > 0 ? member.Locations[0] : Location.None, owner));
+                // ContainingType is null only for a symbol that no type contains; a property or field is in one.
+                var owner = member.ContainingType!.ToDisplayString();
+                diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.UseXmlDerivedType, SymbolHelpers.LocationOf(member), owner));
             }
 
-            if (IsUnsupported(memberType!, SymbolHelpers.FullName(memberType!)))
+            if (IsUnsupported(memberType!))
             {
-                diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.UnsupportedType, member.Locations.Length > 0 ? member.Locations[0] : Location.None, memberType!.ToDisplayString()));
+                diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.UnsupportedType, SymbolHelpers.LocationOf(member), memberType!.ToDisplayString()));
                 return false;
             }
 
-            var include = SymbolHelpers.GetAttribute(member, SymbolHelpers.IncludeAttribute) is not null;
+            if (FindUnrepresentable(memberType) is not null)
+            {
+                // A member of a type built from one no generated code can name, such as int*[], is left out of the
+                // write fast path as it is left out of the metadata. Visit reports the type it holds, once.
+                return false;
+            }
+
+            var include = SymbolHelpers.GetAttribute(member, known.IncludeAttribute) is not null;
             if (!isPublicGet && !include)
             {
                 return false;
@@ -1291,39 +1367,33 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             // The write fast path reads the member directly, which it cannot do for one that is not accessible from
             // the context. Such a member is read and written through the accessor in the metadata.
             var readable = member is IPropertySymbol { GetMethod: { } getMethod } ? getMethod : member;
-            FastPathBlocked |= Home is not null && !(MetadataBuilder.IsAccessible(member, Home) && MetadataBuilder.IsAccessible(readable, Home));
+            FastPathBlocked |= !(MetadataBuilder.IsAccessible(member, Home!) && MetadataBuilder.IsAccessible(readable, Home!));
 
-            var ignore = SymbolHelpers.GetAttribute(member, SymbolHelpers.IgnoreAttribute);
             // A member with no attribute follows DefaultIgnoreCondition, which is read from the options when the
-            // write fast path runs. That is recorded as -1.
-            var ignoreCondition = ignore is null ? -1 : SymbolHelpers.GetInt(ignore, "Condition", 1);
-            if (ignoreCondition == 1)
+            // write fast path runs. That is recorded as MemberIgnoreCondition.FromOptions.
+            var ignoreCondition = SymbolHelpers.IgnoreCondition(member, memberType, known);
+            var isRequired = SymbolHelpers.GetAttribute(member, known.RequiredAttribute) is not null || member is IPropertySymbol { IsRequired: true } or IFieldSymbol { IsRequired: true };
+            if (ignoreCondition is MemberIgnoreCondition.Always)
             {
                 return false;
             }
 
-            if (ignoreCondition == 6)
-            {
-                // WhenWritingNullReference: a null reference is left out, a nullable value with no value is not.
-                ignoreCondition = memberType is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } ? 0 : 3;
-            }
-
-            if (SymbolHelpers.GetAttribute(member, SymbolHelpers.ExtensionDataAttribute) is not null)
+            if (SymbolHelpers.GetAttribute(member, known.ExtensionDataAttribute) is not null)
             {
                 // Extension data is kept by the runtime library; the write fast path does not write it.
                 FastPathBlocked = true;
-                spec = new MemberSpec(member.Name, SymbolHelpers.FullName(memberType!), member.Name, "", false, false, false, false, false, "", "", true, false, canSet, 0, null, true, false);
+                spec = new MemberSpec(member.Name, TypeRef.Of(memberType!), member.Name, "", false, false, false, false, false, "", TypeRef.None, true, false, canSet, MemberIgnoreCondition.Never, null, true, false);
                 return true;
             }
 
-            var text = SymbolHelpers.GetAttribute(member, SymbolHelpers.TextAttribute);
-            var cdata = SymbolHelpers.GetAttribute(member, SymbolHelpers.CDataAttribute);
-            var element = SymbolHelpers.GetAttribute(member, SymbolHelpers.ElementAttribute);
-            var attribute = SymbolHelpers.GetAttribute(member, SymbolHelpers.AttributeAttribute);
-            var mixed = SymbolHelpers.GetAttribute(member, SymbolHelpers.MixedAttribute) is not null;
-            if (attribute is not null && !SymbolHelpers.IsScalar(memberType!) && SymbolHelpers.GetAttribute(SymbolHelpers.UnwrapNullable(memberType!), SymbolHelpers.ConverterAttribute) is null)
+            var text = SymbolHelpers.GetAttribute(member, known.TextAttribute);
+            var cdata = SymbolHelpers.GetAttribute(member, known.CDataAttribute);
+            var element = SymbolHelpers.GetAttribute(member, known.ElementAttribute);
+            var attribute = SymbolHelpers.GetAttribute(member, known.AttributeAttribute);
+            var mixed = SymbolHelpers.GetAttribute(member, known.MixedAttribute) is not null;
+            if (attribute is not null && !SymbolHelpers.IsScalar(memberType!) && SymbolHelpers.GetAttribute(SymbolHelpers.UnwrapNullable(memberType!), known.ConverterAttribute) is null)
             {
-                diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.ComplexTypeAsAttribute, member.Locations[0], member.ContainingType?.ToDisplayString() ?? "", member.Name));
+                diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.ComplexTypeAsAttribute, member.Locations[0], member.ContainingType!.ToDisplayString(), member.Name));
                 return false;
             }
 
@@ -1334,14 +1404,15 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 return false;
             }
 
-            if ((text is not null || cdata is not null) && !SymbolHelpers.IsScalar(memberType!) && SymbolHelpers.GetAttribute(SymbolHelpers.UnwrapNullable(memberType!), SymbolHelpers.ConverterAttribute) is null)
+            if ((text is not null || cdata is not null) && !SymbolHelpers.IsScalar(memberType!) && SymbolHelpers.GetAttribute(SymbolHelpers.UnwrapNullable(memberType!), known.ConverterAttribute) is null)
             {
-                diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.ComplexTypeAsText, member.Locations[0], member.ContainingType?.ToDisplayString() ?? "", member.Name));
+                diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.ComplexTypeAsText, member.Locations[0], member.ContainingType!.ToDisplayString(), member.Name));
                 return false;
             }
 
-            var propertyName = SymbolHelpers.GetAttribute(member, SymbolHelpers.PropertyNameAttribute);
-            var xmlName = propertyName is null ? null : SymbolHelpers.GetString(propertyName, "Name") ?? SymbolHelpers.GetConstructorString(propertyName, 0);
+            var propertyName = SymbolHelpers.GetAttribute(member, known.PropertyNameAttribute);
+            // XmlPropertyNameAttribute takes its name only through its constructor: its Name property has no setter.
+            var xmlName = propertyName is null ? null : SymbolHelpers.GetConstructorString(propertyName, 0);
             var isAttribute = false;
             var isText = false;
             var isCData = false;
@@ -1356,23 +1427,23 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             else if (attribute is not null)
             {
                 isAttribute = true;
-                var attributeName = SymbolHelpers.GetString(attribute, "AttributeName") ?? SymbolHelpers.GetConstructorString(attribute, 0);
+                var attributeName = SymbolHelpers.GetString(attribute, AttributeArgumentNames.AttributeName) ?? SymbolHelpers.GetConstructorString(attribute, 0);
                 local = xmlName
                     ?? (attributeName is { Length: > 0 }
                         ? attributeName
                         : Naming.Convert(member.Name, AttributePolicy(options)));
-                ns = SymbolHelpers.GetString(attribute, "Namespace") ?? SymbolHelpers.GetConstructorString(attribute, 1) ?? "";
+                ns = SymbolHelpers.GetString(attribute, AttributeArgumentNames.Namespace) ?? SymbolHelpers.GetConstructorString(attribute, 1) ?? "";
             }
             else if (element is not null)
             {
-                var elementName = SymbolHelpers.GetString(element, "ElementName") ?? SymbolHelpers.GetConstructorString(element, 0);
+                var elementName = SymbolHelpers.GetString(element, AttributeArgumentNames.ElementName) ?? SymbolHelpers.GetConstructorString(element, 0);
                 local = xmlName
                     ?? (elementName is { Length: > 0 }
                         ? elementName
                         : Naming.Convert(member.Name, ElementPolicy(options)));
-                ns = SymbolHelpers.GetString(element, "Namespace") ?? SymbolHelpers.GetConstructorString(element, 1) ?? "";
+                ns = SymbolHelpers.GetString(element, AttributeArgumentNames.Namespace) ?? SymbolHelpers.GetConstructorString(element, 1) ?? "";
             }
-            else if (options.DefaultPropertyMapping == 1 && SymbolHelpers.IsScalar(memberType!))
+            else if (options.DefaultPropertyMapping is PropertyMapping.Attribute && SymbolHelpers.IsScalar(memberType!))
             {
                 isAttribute = true;
                 local = xmlName ?? Naming.Convert(member.Name, AttributePolicy(options));
@@ -1382,77 +1453,79 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 local = xmlName ?? Naming.Convert(member.Name, ElementPolicy(options));
             }
 
-            var orderAttr = SymbolHelpers.GetAttribute(member, SymbolHelpers.PropertyOrderAttribute);
+            var orderAttr = SymbolHelpers.GetAttribute(member, known.PropertyOrderAttribute);
             // An order is what the member sets. A member that sets none has no order, which is not the same as zero
             // to a reader of the contract, though it is placed as zero.
             int? order = orderAttr is not null && orderAttr.ConstructorArguments.Length > 0 && orderAttr.ConstructorArguments[0].Value is int o ? o : null;
             if (element is not null && order is null)
             {
-                order = SymbolHelpers.GetNullableInt(element, "Order");
+                order = SymbolHelpers.GetNullableInt(element, AttributeArgumentNames.Order);
             }
 
             var isCollection = false;
             var isWrapped = false;
             var itemLocal = "";
-            var itemTypeName = "";
-            if (!isAttribute && !isText && TryCollectionElement(memberType!, out var elementType))
+            var itemType = TypeRef.None;
+            if (!isAttribute && !isText && TryCollectionElement(memberType!, known, out var elementType))
             {
                 isCollection = true;
-                var array = SymbolHelpers.GetAttribute(member, SymbolHelpers.ArrayAttribute);
-                var arrayItem = SymbolHelpers.GetAttribute(member, SymbolHelpers.ArrayItemAttribute);
+                var array = SymbolHelpers.GetAttribute(member, known.ArrayAttribute);
+                var arrayItem = SymbolHelpers.GetAttribute(member, known.ArrayItemAttribute);
                 // [XmlArray] wraps a collection, and so does the default of the options unless [XmlElement] says
                 // the items are the member's own elements.
-                isWrapped = array is not null || (options.DefaultCollectionMapping == 1 && element is null);
+                isWrapped = array is not null || (options.DefaultCollectionMapping is CollectionMapping.Wrapped && element is null);
                 if (array is not null)
                 {
-                    var arrayName = SymbolHelpers.GetString(array, "ElementName") ?? SymbolHelpers.GetConstructorString(array, 0);
+                    var arrayName = SymbolHelpers.GetString(array, AttributeArgumentNames.ElementName) ?? SymbolHelpers.GetConstructorString(array, 0);
                     local = xmlName
                         ?? (arrayName is { Length: > 0 }
                             ? arrayName
                             : Naming.Convert(member.Name, ElementPolicy(options)));
-                    ns = SymbolHelpers.GetString(array, "Namespace") ?? ns;
-                    order ??= SymbolHelpers.GetNullableInt(array, "Order");
+                    ns = SymbolHelpers.GetString(array, AttributeArgumentNames.Namespace) ?? "";
+                    order ??= SymbolHelpers.GetNullableInt(array, AttributeArgumentNames.Order);
                 }
 
-                itemTypeName = SymbolHelpers.FullName(elementType);
-                itemLocal = arrayItem is not null && (SymbolHelpers.GetString(arrayItem, "ElementName") ?? SymbolHelpers.GetConstructorString(arrayItem, 0)) is { Length: > 0 } itemName
+                itemType = TypeRef.Of(elementType);
+                itemLocal = arrayItem is not null && (SymbolHelpers.GetString(arrayItem, AttributeArgumentNames.ElementName) ?? SymbolHelpers.GetConstructorString(arrayItem, 0)) is { Length: > 0 } itemName
                     ? itemName
                     : isWrapped
-                        ? XmlTypeNameSymbols.ElementName(elementType, ElementPolicy(options))
+                        ? XmlTypeNameSymbols.ElementName(elementType, ElementPolicy(options), known)
                         : local;
 
                 // An item with a namespace of its own is written by the engine, which declares the namespace.
-                FastPathBlocked |= isWrapped && arrayItem is not null && SymbolHelpers.GetString(arrayItem, "Namespace") is not null;
+                FastPathBlocked |= isWrapped && arrayItem is not null && SymbolHelpers.GetString(arrayItem, AttributeArgumentNames.Namespace) is not null;
             }
 
-            var isRequired = SymbolHelpers.GetAttribute(member, SymbolHelpers.RequiredAttribute) is not null || member is IPropertySymbol { IsRequired: true };
             var isNillable = !memberType!.IsValueType || memberType.OriginalDefinition.SpecialType is SpecialType.System_Nullable_T || isCollection;
+            // What the annotation says is recorded whatever the options are: the write fast path reads
+            // RespectNullableAnnotations when it runs.
+            var originalType = member.OriginalDefinition is IPropertySymbol originalProperty ? originalProperty.Type : ((IFieldSymbol)member.OriginalDefinition).Type;
+            // IsNullable = false says something only of a member that can hold null.
+            var neverNil = isNillable && SymbolHelpers.NillableIfSet(member, known, out _) is false;
             spec = new MemberSpec(
                 member.Name,
-                SymbolHelpers.FullName(memberType),
+                TypeRef.Of(memberType),
                 local,
-                ns ?? "",
+                ns,
                 isAttribute,
                 isText,
                 isCData,
                 isCollection,
                 isWrapped,
                 itemLocal,
-                itemTypeName,
+                itemType,
                 isNillable,
                 isRequired,
                 canSet,
                 ignoreCondition,
                 order,
                 false,
-                mixed);
-            // What the annotation says is recorded whatever the options are: the write fast path reads
-            // RespectNullableAnnotations when it runs.
-            var originalType = member.OriginalDefinition is IPropertySymbol originalProperty ? originalProperty.Type : ((IFieldSymbol)member.OriginalDefinition).Type;
-            spec = new MemberSpec(
-                spec,
-                null,
-                SymbolHelpers.RefusesNull(member, memberType, originalType, forRead: true) ? SymbolHelpers.FullName(member.ContainingType!) : null);
+                mixed)
+            {
+                NeverNil = neverNil,
+                NullGetOwner = SymbolHelpers.RefusesNull(member, memberType, originalType, forRead: true, known) ? SymbolHelpers.FullName(member.ContainingType!) : null,
+                NeverNilOwner = neverNil && !(isCollection && !isWrapped) ? SymbolHelpers.FullName(member.ContainingType!) : null,
+            };
             return true;
         }
 
@@ -1460,9 +1533,10 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// Returns whether <paramref name="type"/> is a collection and its element type.
         /// </summary>
         /// <param name="type">The type.</param>
+        /// <param name="known">The known types of the compilation.</param>
         /// <param name="elementType">The element type.</param>
         /// <returns><see langword="true"/> for arrays and <c>IEnumerable&lt;T&gt;</c>.</returns>
-        internal static bool TryCollectionElement(ITypeSymbol type, out ITypeSymbol elementType)
+        internal static bool TryCollectionElement(ITypeSymbol type, KnownSymbols known, out ITypeSymbol elementType)
         {
             elementType = type;
             if (type.SpecialType is SpecialType.System_String || SymbolHelpers.IsScalar(type))
@@ -1472,7 +1546,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
 
             // A dictionary enumerates pairs and an element node enumerates its children. Neither is written
             // as a list of them: the runtime library writes each as what it is.
-            if (TryDictionaryTypes(type, out _, out _) || IsRuntimeType(SymbolHelpers.UnwrapNullable(type)))
+            if (TryDictionaryTypes(type, known, out _, out _) || IsRuntimeType(SymbolHelpers.UnwrapNullable(type), known))
             {
                 return false;
             }
@@ -1483,19 +1557,17 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 return true;
             }
 
+            // IEnumerable<T> has one type argument, so the definition says all there is to test.
             foreach (var implemented in type.AllInterfaces)
             {
-                if (implemented.OriginalDefinition.ToDisplayString() is "System.Collections.Generic.IEnumerable<T>"
-                    && implemented.TypeArguments.Length == 1)
+                if (implemented.OriginalDefinition.SpecialType is SpecialType.System_Collections_Generic_IEnumerable_T)
                 {
                     elementType = implemented.TypeArguments[0];
                     return true;
                 }
             }
 
-            if (type is INamedTypeSymbol named
-                && named.OriginalDefinition.ToDisplayString() is "System.Collections.Generic.IEnumerable<T>"
-                && named.TypeArguments.Length == 1)
+            if (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Collections_Generic_IEnumerable_T } named)
             {
                 elementType = named.TypeArguments[0];
                 return true;

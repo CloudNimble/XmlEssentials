@@ -333,7 +333,8 @@ namespace CloudNimble.XmlEssentials.Tests.Samples
         public void Sample10_RequiredProperties_NilAndEmpty()
         {
             SampleOutput.Capture(RequiredProperties.NilAndEmpty).Should().Be(
-                "The required member 'Email' cannot be nil. Path: /Registration/Email | LineNumber: 2 | BytePositionInLine: 27.\n" +
+                "Plan is null: True\n" +
+                "The member 'Email' cannot be nil. Path: /Registration/Email | LineNumber: 2 | BytePositionInLine: 27.\n" +
                 "Email is empty: True");
         }
 

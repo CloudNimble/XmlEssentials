@@ -1053,6 +1053,13 @@ namespace CloudNimble.Text.Xml
         /// document root, a member compiled without nullable annotations, and a member whose type is an unconstrained
         /// type parameter are not checked either.
         /// </para>
+        /// <para>
+        /// The option is independent of whether a member is required and of whether its element may be nil, as in
+        /// <c>System.Text.Json</c>, where <see langword="required"/> is about presence and the annotation about null. A
+        /// required member whose type is annotated as nullable accepts <c>xsi:nil</c> under this option; one annotated as
+        /// non-nullable refuses it. <c>IsNullable = false</c> on <see cref="XmlElementAttribute"/> or
+        /// <see cref="XmlArrayAttribute"/> refuses <c>xsi:nil</c> whatever this option is.
+        /// </para>
         /// </remarks>
         public bool RespectNullableAnnotations
         {

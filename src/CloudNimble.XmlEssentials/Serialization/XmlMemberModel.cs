@@ -114,6 +114,13 @@ namespace CloudNimble.Text.Xml.Serialization
         /// </summary>
         internal bool IsUnqualified { get; init; }
 
+        /// <summary>
+        /// Gets the value the member's <see cref="XmlElementAttribute.IsNullable"/>, or the
+        /// <see cref="XmlArrayAttribute.IsNullable"/> of a wrapped collection, was set to, or <see langword="null"/> when
+        /// neither sets it.
+        /// </summary>
+        internal bool? NillableIfSet { get; init; }
+
         #endregion
 
         #region Constructors

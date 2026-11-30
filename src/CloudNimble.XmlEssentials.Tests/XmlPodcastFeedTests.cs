@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using CloudNimble.Text.Xml;
+using CloudNimble.XmlEssentials.Tests.Converters;
 using CloudNimble.XmlEssentials.Tests.POCOs.Podcast;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;

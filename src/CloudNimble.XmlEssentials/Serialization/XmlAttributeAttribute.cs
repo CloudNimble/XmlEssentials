@@ -8,7 +8,10 @@ namespace CloudNimble.Text.Xml.Serialization
     /// </summary>
     /// <remarks>
     /// The member must have a simple type: a type with a built-in value converter, an enumeration, or the nullable form of
-    /// either. A member of any other type cannot be serialized as an XML attribute.
+    /// either. A member of any other type cannot be serialized as an XML attribute. A member with this attribute and an
+    /// <see cref="XmlElementAttribute"/>, <see cref="XmlTextAttribute"/>, <see cref="XmlCDataAttribute"/>,
+    /// <see cref="XmlArrayAttribute"/>, <see cref="XmlArrayItemAttribute"/> or <see cref="XmlMixedAttribute"/> makes the
+    /// serializer throw a <see cref="NotSupportedException"/> when the type is first used.
     /// </remarks>
     [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field, AllowMultiple = false)]
     public sealed class XmlAttributeAttribute : Attribute

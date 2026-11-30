@@ -1,272 +1,112 @@
-using System;
-
 namespace CloudNimble.XmlEssentials.SourceGeneration
 {
 
     /// <summary>
     /// A serializable member of an object type.
     /// </summary>
-    internal readonly struct MemberSpec : IEquatable<MemberSpec>
+    /// <param name="ClrName">The CLR member name.</param>
+    /// <param name="Type">The type of the member.</param>
+    /// <param name="LocalName">The XML local name.</param>
+    /// <param name="NamespaceUri">The namespace URI, or empty.</param>
+    /// <param name="IsAttribute">Whether the member is an XML attribute.</param>
+    /// <param name="IsText">Whether the member is simple content.</param>
+    /// <param name="IsCData">Whether simple content is written as CDATA.</param>
+    /// <param name="IsCollection">Whether the member is a collection.</param>
+    /// <param name="IsWrapped">Whether a collection is wrapped.</param>
+    /// <param name="ItemLocalName">The item element local name for a collection.</param>
+    /// <param name="ItemType">The type of each item of a collection, or <see cref="TypeRef.None"/>.</param>
+    /// <param name="IsNillable">Whether a null value is nillable.</param>
+    /// <param name="IsRequired">Whether the member is required.</param>
+    /// <param name="CanSet">Whether the member can be assigned after construction.</param>
+    /// <param name="IgnoreCondition">The ignore condition of the member.</param>
+    /// <param name="Order">The explicit order, or null when the member sets none.</param>
+    /// <param name="IsExtensionData">Whether the member is extension data.</param>
+    /// <param name="IsMixed">Whether the member is mixed content.</param>
+    /// <remarks>
+    /// Its equality is the one the compiler generates for a record, over every property, which is what lets the
+    /// generator skip a context whose members have not changed.
+    /// </remarks>
+    internal readonly record struct MemberSpec(
+        string ClrName,
+        TypeRef Type,
+        string LocalName,
+        string NamespaceUri,
+        bool IsAttribute,
+        bool IsText,
+        bool IsCData,
+        bool IsCollection,
+        bool IsWrapped,
+        string ItemLocalName,
+        TypeRef ItemType,
+        bool IsNillable,
+        bool IsRequired,
+        bool CanSet,
+        MemberIgnoreCondition IgnoreCondition,
+        int? Order,
+        bool IsExtensionData,
+        bool IsMixed)
     {
 
-        #region Public Properties
+        #region Properties
 
         /// <summary>
-        /// Gets whether the member can be assigned after construction.
+        /// Gets the fully qualified CLR type name, as generated source writes it.
         /// </summary>
-        internal bool CanSet { get; }
-
-        /// <summary>
-        /// Gets the CLR member name.
-        /// </summary>
-        internal string ClrName { get; }
-
-        /// <summary>
-        /// Gets the fully qualified CLR type name.
-        /// </summary>
-        internal string ClrTypeName { get; }
-
-        /// <summary>
-        /// Gets whether the member is an XML attribute.
-        /// </summary>
-        internal bool IsAttribute { get; }
-
-        /// <summary>
-        /// Gets whether simple content is written as CDATA.
-        /// </summary>
-        internal bool IsCData { get; }
-
-        /// <summary>
-        /// Gets whether the member is a collection.
-        /// </summary>
-        internal bool IsCollection { get; }
-
-        /// <summary>
-        /// Gets whether the member is extension data.
-        /// </summary>
-        internal bool IsExtensionData { get; }
-
-        /// <summary>
-        /// Gets whether the member is mixed content.
-        /// </summary>
-        internal bool IsMixed { get; }
-
-        /// <summary>
-        /// Gets whether a null value is nillable.
-        /// </summary>
-        internal bool IsNillable { get; }
-
-        /// <summary>
-        /// Gets whether the member is required.
-        /// </summary>
-        internal bool IsRequired { get; }
-
-        /// <summary>
-        /// Gets whether the member is simple content.
-        /// </summary>
-        internal bool IsText { get; }
-
-        /// <summary>
-        /// Gets whether a collection is wrapped.
-        /// </summary>
-        internal bool IsWrapped { get; }
-
-        /// <summary>
-        /// Gets the item element local name for a collection.
-        /// </summary>
-        internal string ItemLocalName { get; }
-
-        /// <summary>
-        /// Gets the fully qualified item CLR type name for a collection.
-        /// </summary>
-        internal string ItemTypeName { get; }
-
-        /// <summary>
-        /// Gets the XML local name.
-        /// </summary>
-        internal string LocalName { get; }
-
-        /// <summary>
-        /// Gets the namespace URI, or empty.
-        /// </summary>
-        internal string NamespaceUri { get; }
-
-        /// <summary>
-        /// Gets the ignore condition value (matches <c>XmlIgnoreCondition</c>).
-        /// </summary>
-        internal int IgnoreCondition { get; }
-
-        /// <summary>
-        /// Gets the explicit order, or null when the member sets none.
-        /// </summary>
-        internal int? Order { get; }
+        internal string ClrTypeName => Type.ClrTypeName;
 
         /// <summary>
         /// Gets the name of the constructor parameter this member fills, or null.
         /// </summary>
-        internal string? ConstructorParameter { get; }
+        internal string? ConstructorParameter { get; init; }
+
+        /// <summary>
+        /// Gets the scalar kind of each item of a collection, or <see cref="ScalarKind.None"/>.
+        /// </summary>
+        internal ScalarKind ItemKind => ItemType.Kind;
+
+        /// <summary>
+        /// Gets the fully qualified item CLR type name for a collection, as generated source writes it.
+        /// </summary>
+        internal string ItemTypeName => ItemType.ClrTypeName;
+
+        /// <summary>
+        /// Gets the scalar kind of the member, or <see cref="ScalarKind.None"/> when it is written through its type info.
+        /// </summary>
+        internal ScalarKind Kind => Type.Kind;
+
+        /// <summary>
+        /// Gets whether the member's type can hold null and its element is never nil, because the <c>IsNullable</c> of
+        /// <c>XmlElementAttribute</c> or <c>XmlArrayAttribute</c> is <see langword="false"/>, or because the schema does
+        /// not declare the element nillable. A null is then left out when the member is written, or refused when the
+        /// member is required.
+        /// </summary>
+        internal bool NeverNil { get; init; }
+
+        /// <summary>
+        /// Gets the fully qualified name of the type the runtime library names for the member when it refuses the null of
+        /// an element that is never nil, set for a member that is <see cref="NeverNil"/> and is not a collection with no
+        /// wrapper; otherwise null. A required member has no document for such a null, which may be neither absent nor
+        /// nil, so the null is refused when it is written.
+        /// </summary>
+        internal string? NeverNilOwner { get; init; }
 
         /// <summary>
         /// Gets the fully qualified name of the type that declares the member, when the member is annotated as
         /// never reading null; otherwise null. A null it holds is refused when it is written under
         /// <c>RespectNullableAnnotations</c>.
         /// </summary>
-        internal string? NullGetOwner { get; }
+        internal string? NullGetOwner { get; init; }
+
+        /// <summary>
+        /// Gets whether the member fills a constructor parameter that has no default value, which makes it required
+        /// while <c>RespectRequiredConstructorParameters</c> is on.
+        /// </summary>
+        internal bool ParameterIsRequired { get; init; }
 
         /// <summary>
         /// Gets what a member generated from a schema needs beyond the rest, or null for any other member.
         /// </summary>
-        internal XsdMemberDetails? Xsd { get; }
-
-        #endregion
-
-        #region Constructors
-
-        /// <summary>
-        /// Creates the member spec.
-        /// </summary>
-        /// <param name="clrName">The CLR member name.</param>
-        /// <param name="clrTypeName">The fully qualified CLR type name.</param>
-        /// <param name="localName">The XML local name.</param>
-        /// <param name="namespaceUri">The namespace URI.</param>
-        /// <param name="isAttribute">Whether the member is an attribute.</param>
-        /// <param name="isText">Whether the member is simple content.</param>
-        /// <param name="isCData">Whether simple content is CDATA.</param>
-        /// <param name="isCollection">Whether the member is a collection.</param>
-        /// <param name="isWrapped">Whether a collection is wrapped.</param>
-        /// <param name="itemLocalName">The item element name.</param>
-        /// <param name="itemTypeName">The item CLR type name.</param>
-        /// <param name="isNillable">Whether null is nillable.</param>
-        /// <param name="isRequired">Whether the member is required.</param>
-        /// <param name="canSet">Whether the member can be set.</param>
-        /// <param name="ignoreCondition">The ignore condition.</param>
-        /// <param name="order">The explicit order, or null when the member sets none.</param>
-        /// <param name="isExtensionData">Whether the member is extension data.</param>
-        /// <param name="isMixed">Whether the member is mixed content.</param>
-        internal MemberSpec(
-            string clrName,
-            string clrTypeName,
-            string localName,
-            string namespaceUri,
-            bool isAttribute,
-            bool isText,
-            bool isCData,
-            bool isCollection,
-            bool isWrapped,
-            string itemLocalName,
-            string itemTypeName,
-            bool isNillable,
-            bool isRequired,
-            bool canSet,
-            int ignoreCondition,
-            int? order,
-            bool isExtensionData,
-            bool isMixed)
-        {
-            ClrName = clrName;
-            ClrTypeName = clrTypeName;
-            LocalName = localName;
-            NamespaceUri = namespaceUri;
-            IsAttribute = isAttribute;
-            IsText = isText;
-            IsCData = isCData;
-            IsCollection = isCollection;
-            IsWrapped = isWrapped;
-            ItemLocalName = itemLocalName;
-            ItemTypeName = itemTypeName;
-            IsNillable = isNillable;
-            IsRequired = isRequired;
-            CanSet = canSet;
-            IgnoreCondition = ignoreCondition;
-            Order = order;
-            IsExtensionData = isExtensionData;
-            IsMixed = isMixed;
-        }
-
-        /// <summary>
-        /// Copies <paramref name="source"/> with what is known beyond how the member is written.
-        /// </summary>
-        /// <param name="source">The member as it was bound.</param>
-        /// <param name="constructorParameter">The name of the constructor parameter the member fills, or null.</param>
-        /// <param name="nullGetOwner">The declaring type, when the member never reads null; otherwise null.</param>
-        internal MemberSpec(MemberSpec source, string? constructorParameter, string? nullGetOwner)
-            : this(
-                source.ClrName,
-                source.ClrTypeName,
-                source.LocalName,
-                source.NamespaceUri,
-                source.IsAttribute,
-                source.IsText,
-                source.IsCData,
-                source.IsCollection,
-                source.IsWrapped,
-                source.ItemLocalName,
-                source.ItemTypeName,
-                source.IsNillable,
-                source.IsRequired,
-                source.CanSet,
-                source.IgnoreCondition,
-                source.Order,
-                source.IsExtensionData,
-                source.IsMixed)
-        {
-            ConstructorParameter = constructorParameter;
-            NullGetOwner = nullGetOwner;
-            Xsd = source.Xsd;
-        }
-
-        /// <summary>
-        /// Copies <paramref name="source"/> with what a member generated from a schema needs beyond the rest.
-        /// </summary>
-        /// <param name="source">The member as it was bound.</param>
-        /// <param name="xsd">The details.</param>
-        internal MemberSpec(MemberSpec source, XsdMemberDetails xsd)
-            : this(source, source.ConstructorParameter, source.NullGetOwner)
-        {
-            Xsd = xsd;
-        }
-
-        #endregion
-
-        #region Public Methods
-
-        /// <inheritdoc />
-        public bool Equals(MemberSpec other)
-        {
-            return ClrName == other.ClrName
-                && ClrTypeName == other.ClrTypeName
-                && LocalName == other.LocalName
-                && NamespaceUri == other.NamespaceUri
-                && IsAttribute == other.IsAttribute
-                && IsText == other.IsText
-                && IsCData == other.IsCData
-                && IsCollection == other.IsCollection
-                && IsWrapped == other.IsWrapped
-                && ItemLocalName == other.ItemLocalName
-                && ItemTypeName == other.ItemTypeName
-                && IsNillable == other.IsNillable
-                && IsRequired == other.IsRequired
-                && CanSet == other.CanSet
-                && IgnoreCondition == other.IgnoreCondition
-                && Order == other.Order
-                && IsExtensionData == other.IsExtensionData
-                && IsMixed == other.IsMixed
-                && ConstructorParameter == other.ConstructorParameter
-                && NullGetOwner == other.NullGetOwner
-                && Equals(Xsd, other.Xsd);
-        }
-
-        /// <inheritdoc />
-        public override bool Equals(object? obj)
-        {
-            return obj is MemberSpec other && Equals(other);
-        }
-
-        /// <inheritdoc />
-        public override int GetHashCode()
-        {
-            return ClrName.GetHashCode() ^ LocalName.GetHashCode();
-        }
+        internal XsdMemberDetails? Xsd { get; init; }
 
         #endregion
 

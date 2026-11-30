@@ -1,0 +1,113 @@
+name: Test, coverage gate, AOT
+description: Restore, build, test both TFMs with named coverage, gate each Cobertura file, publish the AOT CLI, and optionally pack.
+
+inputs:
+  version:
+    description: Package version stamped on the build. Empty keeps Directory.Build.props Version.
+    required: false
+    default: ''
+  pack:
+    description: Pack nupkgs into ./artifacts when true (Windows CI only).
+    required: false
+    default: 'false'
+  configuration:
+    description: Build configuration.
+    required: false
+    default: 'Release'
+
+runs:
+  using: composite
+  steps:
+    - name: Restore dependencies
+      shell: pwsh
+      working-directory: ${{ github.workspace }}/src
+      run: dotnet restore CloudNimble.XmlEssentials.slnx
+
+    - name: Build solution
+      shell: pwsh
+      working-directory: ${{ github.workspace }}/src
+      run: |
+        $buildArgs = @(
+          'build', 'CloudNimble.XmlEssentials.slnx',
+          '--configuration', '${{ inputs.configuration }}',
+          '--no-restore'
+        )
+        $version = '${{ inputs.version }}'
+        if (-not [string]::IsNullOrWhiteSpace($version))
+        {
+          $buildArgs += "-p:Version=$version"
+          $buildArgs += "-p:PackageVersion=$version"
+        }
+        & dotnet @buildArgs
+        if ($LASTEXITCODE -ne 0)
+        {
+          exit $LASTEXITCODE
+        }
+
+    - name: Test with named coverage
+      shell: pwsh
+      run: pwsh -File '${{ github.workspace }}/scripts/collect-coverage.ps1' -Configuration '${{ inputs.configuration }}' -NoBuild
+
+    - name: Coverage gate
+      shell: pwsh
+      run: pwsh -File '${{ github.workspace }}/scripts/check-coverage.ps1'
+
+    - name: Publish AOT CLI sample
+      shell: pwsh
+      working-directory: ${{ github.workspace }}/src
+      run: |
+        $rid = [System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
+        dotnet publish CloudNimble.XmlEssentials.Samples.Cli/CloudNimble.XmlEssentials.Samples.Cli.csproj -c ${{ inputs.configuration }} -r $rid --disable-build-servers
+        if ($LASTEXITCODE -ne 0)
+        {
+          exit $LASTEXITCODE
+        }
+
+    - name: Run AOT CLI serialize
+      shell: pwsh
+      working-directory: ${{ github.workspace }}/src
+      run: |
+        foreach ($name in @([System.Environment]::GetEnvironmentVariables().Keys))
+        {
+          if ($name.StartsWith('CORECLR_ENABLE_PROFILING') -or
+              $name.StartsWith('CORECLR_PROFILER') -or
+              $name.StartsWith('CODE_COVERAGE_') -or
+              $name.StartsWith('MicrosoftInstrumentationEngine_'))
+          {
+            Remove-Item -LiteralPath "Env:$name"
+          }
+        }
+
+        $rid = [System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
+        $exeName = if ($IsWindows) { 'xmlessentials.exe' } else { 'xmlessentials' }
+        $exe = Join-Path 'CloudNimble.XmlEssentials.Samples.Cli' "bin/${{ inputs.configuration }}/net11.0/$rid/publish/$exeName"
+        if (-not (Test-Path -LiteralPath $exe))
+        {
+          throw "AOT CLI not found: $exe"
+        }
+        & $exe serialize --name Ada --age 36
+        if ($LASTEXITCODE -ne 0)
+        {
+          exit $LASTEXITCODE
+        }
+
+    - name: Pack
+      if: ${{ inputs.pack == 'true' }}
+      shell: pwsh
+      run: |
+        $packArgs = @(
+          'pack', 'src/CloudNimble.XmlEssentials.slnx',
+          '--configuration', '${{ inputs.configuration }}',
+          '--no-build',
+          '--output', './artifacts'
+        )
+        $version = '${{ inputs.version }}'
+        if (-not [string]::IsNullOrWhiteSpace($version))
+        {
+          $packArgs += "-p:PackageVersion=$version"
+        }
+        & dotnet @packArgs
+        if ($LASTEXITCODE -ne 0)
+        {
+          exit $LASTEXITCODE
+        }

@@ -40,6 +40,7 @@ namespace CloudNimble.XmlEssentials.Samples
                         Name = "Mouse",
                         Price = 20m,
                         Availability = Availability.BackOrder,
+                        Weight = null,
                         Supplier = new Supplier { Name = "Fabrikam", Country = "DE" },
                     },
                 ],

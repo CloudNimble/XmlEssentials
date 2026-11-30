@@ -98,9 +98,13 @@ Type: `bool`
 
 #### Remarks
 
-A member is nillable when its type is a reference type, a [Nullable`1](https://learn.microsoft.com/dotnet/api/system.nullable-1), or a collection, or when
-[XmlElementAttribute.IsNullable](/api-reference/CloudNimble/Text/Xml/Serialization/XmlElementAttribute#isnullable) is [`true`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool). Whether a [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null) value is written
-depends on the ignore condition of the member. When it is written, it is an element marked `xsi:nil="true"`.
+Nil is about the value, and is independent of [XmlPropertyInfo.IsRequired](/api-reference/CloudNimble/Text/Xml/Serialization/XmlPropertyInfo#isrequired). The value is what
+[XmlElementAttribute.IsNullable](/api-reference/CloudNimble/Text/Xml/Serialization/XmlElementAttribute#isnullable), or [XmlArrayAttribute.IsNullable](/api-reference/CloudNimble/Text/Xml/Serialization/XmlArrayAttribute#isnullable) on a wrapped
+collection, is set to, when the member sets it. Otherwise a member is nillable when its type is a reference
+type, a [Nullable`1](https://learn.microsoft.com/dotnet/api/system.nullable-1), or a collection, whether or not it is required. Whether a
+[`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null) value is written depends on the ignore condition of the member; one that is not
+nillable never writes one, and refuses one when it is also required. When it is written, it is an element
+marked `xsi:nil="true"`.
 
 ### <Icon icon="tag" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> IsRequired
 
@@ -116,6 +120,12 @@ public bool IsRequired { get; }
 
 Type: `bool`
 [`true`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool) if the member must be present on deserialization; otherwise, [`false`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool).
+
+#### Remarks
+
+A member is required when it has the C# `required` modifier or [XmlRequiredAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlRequiredAttribute).
+Required is about the element or attribute being present, not about its value: a required element may be nil
+unless [XmlPropertyInfo.IsNillable](/api-reference/CloudNimble/Text/Xml/Serialization/XmlPropertyInfo#isnillable) is [`false`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool).
 
 ### <Icon icon="tag" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> IsText
 

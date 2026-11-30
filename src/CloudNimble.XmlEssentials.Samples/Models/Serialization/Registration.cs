@@ -12,12 +12,14 @@ namespace CloudNimble.XmlEssentials.Samples.Models.Serialization
         #region Public Properties
 
         /// <summary>
-        /// Gets or sets the email address. The C# <see langword="required"/> modifier makes it required in the XML.
+        /// Gets or sets the email address. The C# <see langword="required"/> modifier makes it required in the XML, and
+        /// <see cref="XmlElementAttribute.IsNullable"/> set to <see langword="false"/> says it is never nil.
         /// </summary>
+        [XmlElement(IsNullable = false)]
         public required string Email { get; set; }
 
         /// <summary>
-        /// Gets or sets the plan. <see cref="XmlRequiredAttribute"/> makes it required in the XML.
+        /// Gets or sets the plan. <see cref="XmlRequiredAttribute"/> makes it required in the XML, and it may be nil.
         /// </summary>
         [XmlRequired]
         public string? Plan { get; set; }

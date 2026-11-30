@@ -43,11 +43,14 @@ See [Mixed content and overflow](/guides/mixed-content) for the complete example
 ## Remarks
 
 The member is a collection of [XmlMixedContentItem](/api-reference/CloudNimble/Text/Xml/Serialization/XmlMixedContentItem). A type can have one member with this attribute, and
-that type cannot also map members to child elements or to text content.
+that type cannot also map members to child elements or to text content. A member with this attribute and an
+[XmlTextAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlTextAttribute), [XmlCDataAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlCDataAttribute), [XmlAttributeAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlAttributeAttribute),
+[XmlElementAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlElementAttribute), [XmlArrayAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlArrayAttribute) or [XmlArrayItemAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlArrayItemAttribute) makes the
+serializer throw a [NotSupportedException](https://learn.microsoft.com/dotnet/api/system.notsupportedexception) when the type is first used.
 
 ## Considerations
 
-- A type can have one `[XmlMixed]` member. It can also have members mapped to attributes. It can't have members mapped to child elements, or an `[XmlText]` or `[XmlCData]` member. The serializer throws `NotSupportedException` for those combinations when it builds the type's metadata.
+- A type can have one `[XmlMixed]` member. It can also have members mapped to attributes. It can't have members mapped to child elements, or an `[XmlText]` or `[XmlCData]` member. The serializer throws `NotSupportedException` for those combinations when it builds the type's metadata, and for an `[XmlMixed]` member that also has `[XmlText]`, `[XmlCData]`, `[XmlAttribute]`, `[XmlElement]`, `[XmlArray]`, `[XmlArrayItem]`, or `[XmlExtensionData]`.
 - Every child element goes into the list as an `XmlMixedElement`. Child elements aren't deserialized into typed objects.
 - Text that is only white space between two elements is dropped unless `XmlSerializerOptions.WhitespaceHandling` is `XmlWhitespaceHandling.Significant`.
 - A CDATA section is read as text and written back as escaped text. Comments and processing instructions are not kept.

@@ -42,21 +42,34 @@ namespace CloudNimble.XmlEssentials.Samples
         }
 
         /// <summary>
-        /// Deserializes a <see cref="Registration"/> whose required member is present but nil, and one whose required member is empty.
+        /// Deserializes a <see cref="Registration"/> whose required members are present but nil, and one whose required member is empty.
         /// </summary>
         /// <param name="output">The writer that receives what the sample prints.</param>
+        /// <remarks>
+        /// A required member must be present, and may be nil unless it says it is never nil: the plan is read as null,
+        /// and the email, which sets <see cref="XmlElementAttribute.IsNullable"/> to <see langword="false"/>, is refused.
+        /// </remarks>
         public static void NilAndEmpty(TextWriter output)
         {
-            const string nil = """
+            const string nilPlan = """
+                <Registration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+                  <Email>ada@contoso.example</Email>
+                  <Plan xsi:nil="true" />
+                </Registration>
+                """;
+            const string nilEmail = """
                 <Registration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
                   <Email xsi:nil="true" />
                   <Plan>pro</Plan>
                 </Registration>
                 """;
 
+            Registration? noPlan = XmlSerializer.Deserialize<Registration>(nilPlan);
+            output.WriteLine($"Plan is null: {noPlan!.Plan is null}");
+
             try
             {
-                XmlSerializer.Deserialize<Registration>(nil);
+                XmlSerializer.Deserialize<Registration>(nilEmail);
             }
             catch (XmlException ex)
             {

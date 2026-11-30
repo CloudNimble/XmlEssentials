@@ -65,6 +65,16 @@ namespace CloudNimble.Text.Xml.Serialization
         }
 
         /// <summary>
+        /// Returns whether <paramref name="value"/> is being written: entered and not yet exited.
+        /// </summary>
+        /// <param name="value">The object.</param>
+        /// <returns><see langword="true"/> if writing the object here would reach it from inside itself.</returns>
+        internal bool IsOpen(object value)
+        {
+            return _open.Contains(value);
+        }
+
+        /// <summary>
         /// Records that <paramref name="value"/> is about to be written.
         /// </summary>
         /// <param name="value">The object.</param>

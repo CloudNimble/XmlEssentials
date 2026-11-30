@@ -20,33 +20,24 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
 
         #region Fields
 
-        private const string AttributeNamespace = "CloudNimble.Text.Xml.Serialization";
-
-        /// <summary>
-        /// The line of the metadata that stands for the write fast path. The context replaces it or leaves it out.
-        /// </summary>
-        internal const string HandlerLine = "    /*SerializeHandler*/";
-
         #endregion
 
         #region Private Methods
 
         /// <summary>
-        /// Builds the body of the method that creates the type info of <paramref name="type"/>.
+        /// Builds the method that creates the type info of <paramref name="type"/>, and the accessors it calls.
         /// </summary>
         /// <param name="type">The object type.</param>
         /// <param name="constructor">The constructor the object is created through when it has parameters, or null.</param>
         /// <param name="home">The assembly the context is in, whose internal members generated code can reach.</param>
-        /// <param name="accessors">Receives the declarations of the accessors the body calls, each a complete member.</param>
-        /// <returns>
-        /// The statements, each line ending in a line feed and starting at column 0, that end in
-        /// <c>return XmlMetadataServices.CreateObjectInfo(options, objectInfo);</c>.
-        /// </returns>
-        internal static string Build(INamedTypeSymbol type, IMethodSymbol? constructor, IAssemblySymbol home, StringBuilder accessors)
+        /// <param name="known">The known types of the compilation.</param>
+        /// <returns>The metadata.</returns>
+        internal static ObjectMetadata Build(INamedTypeSymbol type, IMethodSymbol? constructor, IAssemblySymbol home, KnownSymbols known)
         {
             var typeName = SymbolHelpers.FullName(type);
             var key = Identifier(typeName);
-            var body = new StringBuilder();
+            var body = new CodeLines();
+            var accessors = new CodeLines();
             // A closed type names the generic derived types it has, constructed, before it is bound.
             var closedPairs = new List<(string Closed, string Derived)>();
             TypeGraphWalker.AddClosedDerivedPairs(type, closedPairs);
@@ -58,9 +49,9 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             body.Append("var objectInfo = new XmlObjectInfoValues<").Append(typeName).AppendLine(">");
             body.AppendLine("{");
 
-            // The context puts the write fast path on this line when the type has one.
-            body.AppendLine(HandlerLine);
-            AppendCreators(body, type, typeName, key, constructor, home, accessors);
+            // The context puts the write fast path here when the type has one.
+            var handlerSlot = body.Count;
+            AppendCreators(body, type, typeName, key, constructor, home, known, accessors);
             body.AppendLine("    PropertyMetadataInitializer = static _ => new XmlPropertyInfoValues[]");
             body.AppendLine("    {");
             var chain = new Stack<INamedTypeSymbol>();
@@ -76,17 +67,17 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 var current = chain.Pop();
                 foreach (var member in current.GetMembers())
                 {
-                    if (member is IPropertySymbol property && IsSerializable(property))
+                    if (member is IPropertySymbol property && IsSerializable(property, known))
                     {
-                        AppendMember(body, property, property.Type, typeName, key, index++, home, accessors);
+                        AppendMember(body, property, property.Type, typeName, key, index++, home, known, accessors);
                     }
                 }
 
                 foreach (var member in current.GetMembers())
                 {
-                    if (member is IFieldSymbol field && IsSerializable(field))
+                    if (member is IFieldSymbol field && IsSerializable(field, known))
                     {
-                        AppendMember(body, field, field.Type, typeName, key, index++, home, accessors);
+                        AppendMember(body, field, field.Type, typeName, key, index++, home, known, accessors);
                     }
                 }
             }
@@ -94,32 +85,45 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             body.AppendLine("    },");
             body.AppendLine("};");
             body.AppendLine("return XmlMetadataServices.CreateObjectInfo(options, objectInfo);");
-            return body.ToString();
+            return new ObjectMetadata(body.ToLines(), handlerSlot, accessors.ToLines(), UsesPropertyHelper: false);
         }
 
         /// <summary>
-        /// Builds the body of the method that creates the type info of a class the schema generator wrote.
+        /// Builds the method that creates the type info of a class the schema generator wrote.
         /// </summary>
         /// <param name="typeName">The fully qualified name of the class.</param>
         /// <param name="members">The members, as the class and its base classes declare them.</param>
         /// <param name="isAbstract">Whether the class is abstract, and so has no creator.</param>
-        /// <returns>The statements, in the form <see cref="Build"/> returns them.</returns>
+        /// <returns>The metadata, which calls no accessors.</returns>
         /// <remarks>
         /// The class does not exist as a symbol while the generator runs, so its metadata is written from the same
         /// member list its source is written from: public properties with a getter and a setter, and the attributes
         /// <see cref="XsdParser.EmitPoco"/> puts on them. The property type is inferred from the getter, which spares
         /// naming a nullable type that depends on whether the type is a value type.
         /// </remarks>
-        internal static string BuildFromMembers(string typeName, IEnumerable<MemberSpec> members, bool isAbstract = false)
+        internal static ObjectMetadata BuildFromMembers(string typeName, IEnumerable<MemberSpec> members, bool isAbstract = false)
         {
-            var body = new StringBuilder();
+            var body = new CodeLines();
             body.Append("var objectInfo = new XmlObjectInfoValues<").Append(typeName).AppendLine(">");
             body.AppendLine("{");
-            body.AppendLine(HandlerLine);
+            var handlerSlot = body.Count;
+            var usesPropertyHelper = false;
             if (!isAbstract)
             {
-                // An abstract class is never created: a document names one of its derived classes.
-                body.Append("    ObjectCreator = static () => new ").Append(typeName).AppendLine("(),");
+                // An abstract class is never created: a document names one of its derived classes. A required member
+                // is set when the object is created, as the language asks, and the document then gives it its value;
+                // a document that does not is refused.
+                var required = new List<string>();
+                foreach (var member in members)
+                {
+                    if (member.IsRequired)
+                    {
+                        required.Add(Naming.Identifier(member.ClrName) + " = default!");
+                    }
+                }
+
+                body.Append("    ObjectCreator = static () => new ").Append(typeName)
+                    .AppendLine(required.Count == 0 ? "()," : " { " + string.Join(", ", required) + " },");
             }
 
             body.AppendLine("    PropertyMetadataInitializer = static _ => new XmlPropertyInfoValues[]");
@@ -133,24 +137,32 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                     expressions.Add(attribute.ToExpression());
                 }
 
-                var attributes = string.Join(", ", expressions);
-                var source = "__Property(\"" + member.ClrName + "\", static (" + typeName + " obj) => obj." + member.ClrName + ", static (obj, value) => obj." + member.ClrName + " = value"
-                    + (attributes.Length > 0 ? ", " + attributes : "") + ")";
-                if (member.IsCollection && !member.IsExtensionData)
+                // The class says required with the modifier, which metadata written before the class exists cannot
+                // read, so the metadata says it with the attribute that means the same.
+                if (member.IsRequired)
                 {
-                    var declared = member.ClrTypeName.TrimEnd('?');
-                    source = declared.EndsWith("[]", System.StringComparison.Ordinal)
-                        ? "XmlMetadataServices.CreateArrayPropertyInfo<" + typeName + ", " + member.ItemTypeName + ">(" + source + "!)"
-                        : "XmlMetadataServices.CreateCollectionPropertyInfo<" + typeName + ", " + declared + ", " + member.ItemTypeName + ">(" + source + "!)";
+                    expressions.Add("new XmlRequiredAttribute()");
+                }
+
+                var attributes = string.Join(", ", expressions);
+                var identifier = Naming.Identifier(member.ClrName);
+                var source = "__Property(\"" + member.ClrName + "\", static (" + typeName + " obj) => obj." + identifier + ", static (obj, value) => obj." + identifier + " = value"
+                    + (attributes.Length > 0 ? ", " + attributes : "") + ")";
+                // Every collection member a schema gives is a List<T> the parser named, never an array. The one
+                // extension-data member the parser makes (XsdParser.EnsureExtensionData) is not a collection.
+                if (member.IsCollection)
+                {
+                    source = "XmlMetadataServices.CreateCollectionPropertyInfo<" + typeName + ", " + member.Type.Name + ", " + member.ItemTypeName + ">(" + source + "!)";
                 }
 
                 body.Append("        ").Append(source).AppendLine(",");
+                usesPropertyHelper = true;
             }
 
             body.AppendLine("    },");
             body.AppendLine("};");
             body.AppendLine("return XmlMetadataServices.CreateObjectInfo(options, objectInfo);");
-            return body.ToString();
+            return new ObjectMetadata(body.ToLines(), handlerSlot, new EquatableArray<string>([]), usesPropertyHelper);
         }
 
         /// <summary>
@@ -163,8 +175,9 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <param name="key">A name for the type that is a valid identifier.</param>
         /// <param name="constructor">The constructor with parameters, or null.</param>
         /// <param name="home">The assembly the context is in.</param>
+        /// <param name="known">The known types of the compilation.</param>
         /// <param name="accessors">Receives accessor declarations.</param>
-        internal static void AppendCreators(StringBuilder body, INamedTypeSymbol type, string typeName, string key, IMethodSymbol? constructor, IAssemblySymbol home, StringBuilder accessors)
+        internal static void AppendCreators(CodeLines body, INamedTypeSymbol type, string typeName, string key, IMethodSymbol? constructor, IAssemblySymbol home, KnownSymbols known, CodeLines accessors)
         {
             if (type.IsAbstract || type.TypeKind is TypeKind.Interface)
             {
@@ -177,7 +190,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             var requiresAccessor = HasRequiredMembers(type);
             if (constructor is { Parameters.Length: > 0 })
             {
-                var ignored = TypeGraphWalker.IgnoredMembers(type);
+                var ignored = TypeGraphWalker.IgnoredMembers(type, known);
                 var arguments = new StringBuilder();
                 var declared = new StringBuilder();
                 body.AppendLine("    ConstructorParameterMetadataInitializer = static () => new XmlParameterInfoValues[]");
@@ -197,7 +210,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                     declared.Append(declared.Length == 0 ? "" : ", ").Append(parameterType).Append(" p").Append(parameter.Ordinal);
                     body.Append("        new XmlParameterInfoValues { Name = \"").Append(parameter.Name).Append("\", ParameterType = typeof(").Append(TypeOf(parameter.Type))
                         .Append("), Position = ").Append(parameter.Ordinal)
-                        .Append(", IsNullable = ").Append(SymbolHelpers.RefusesNull(parameter, parameter.Type, parameter.OriginalDefinition.Type, forRead: false) ? "false" : "true");
+                        .Append(", IsNullable = ").Append(SymbolHelpers.RefusesNull(parameter, parameter.Type, parameter.OriginalDefinition.Type, forRead: false, known) ? "false" : "true");
                     if (isIgnored)
                     {
                         // The member the parameter belongs to is never serialized, so no document supplies it.
@@ -269,8 +282,9 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <param name="key">A name for that type that is a valid identifier.</param>
         /// <param name="index">The position of the member, which makes accessor names unique.</param>
         /// <param name="home">The assembly the context is in.</param>
+        /// <param name="known">The known types of the compilation.</param>
         /// <param name="accessors">Receives accessor declarations.</param>
-        internal static void AppendMember(StringBuilder body, ISymbol member, ITypeSymbol memberType, string typeName, string key, int index, IAssemblySymbol home, StringBuilder accessors)
+        internal static void AppendMember(CodeLines body, ISymbol member, ITypeSymbol memberType, string typeName, string key, int index, IAssemblySymbol home, KnownSymbols known, CodeLines accessors)
         {
             var declaring = member.ContainingType;
             var declaringName = SymbolHelpers.FullName(declaring);
@@ -291,8 +305,8 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             {
                 if (IsAccessible(field, home))
                 {
-                    getter = instance + "." + field.Name;
-                    setter = field.IsReadOnly ? null : instance + "." + field.Name + " = value!";
+                    getter = instance + "." + Naming.Identifier(field.Name);
+                    setter = field.IsReadOnly ? null : instance + "." + Naming.Identifier(field.Name) + " = value!";
                 }
                 else
                 {
@@ -307,7 +321,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 var get = property!.GetMethod!;
                 if (IsAccessible(get, home) && IsAccessible(property, home))
                 {
-                    getter = instance + "." + property.Name;
+                    getter = instance + "." + Naming.Identifier(property.Name);
                 }
                 else
                 {
@@ -320,11 +334,11 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 // [XmlInclude]: that is what the reflection resolver uses. An init accessor and one that is not
                 // accessible are called through an accessor.
                 if (property.SetMethod is { } set
-                    && (set.DeclaredAccessibility is Accessibility.Public || SymbolHelpers.GetAttribute(property, SymbolHelpers.IncludeAttribute) is not null))
+                    && (set.DeclaredAccessibility is Accessibility.Public || SymbolHelpers.GetAttribute(property, known.IncludeAttribute) is not null))
                 {
                     if (!set.IsInitOnly && IsAccessible(set, home) && IsAccessible(property, home))
                     {
-                        setter = instance + "." + property.Name + " = value!";
+                        setter = instance + "." + Naming.Identifier(property.Name) + " = value!";
                     }
                     else
                     {
@@ -340,8 +354,8 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 : property!.GetMethod!.DeclaredAccessibility is Accessibility.Public && property.DeclaredAccessibility is Accessibility.Public;
             var isRequired = field is not null ? field.IsRequired : property!.IsRequired;
             var originalType = member.OriginalDefinition is IPropertySymbol originalProperty ? originalProperty.Type : ((IFieldSymbol)member.OriginalDefinition).Type;
-            var getNullable = !SymbolHelpers.RefusesNull(member, memberType, originalType, forRead: true);
-            var setNullable = property is { SetMethod: null } || !SymbolHelpers.RefusesNull(member, memberType, originalType, forRead: false);
+            var getNullable = !SymbolHelpers.RefusesNull(member, memberType, originalType, forRead: true, known);
+            var setNullable = property is { SetMethod: null } || !SymbolHelpers.RefusesNull(member, memberType, originalType, forRead: false, known);
 
             var values = new StringBuilder();
             values.Append("new XmlPropertyInfoValues<").Append(declaringName).Append(", ").Append(valueName).Append("> { PropertyName = \"").Append(member.Name).Append('"');
@@ -381,7 +395,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 values.Append(", Setter = static (ref ").Append(declaringName).Append(" obj, ").Append(valueName).Append(" value) => ").Append(setter);
             }
 
-            var attributes = Attributes(member);
+            var attributes = Attributes(member, known);
             if (attributes.Length > 0)
             {
                 values.Append(", Attributes = new global::System.Attribute[] { ").Append(attributes).Append(" }");
@@ -389,18 +403,18 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
 
             values.Append(" }");
             var source = values.ToString();
-            if (memberType.OriginalDefinition.SpecialType is SpecialType.System_Nullable_T && SymbolHelpers.GetAttribute(member, SymbolHelpers.ConverterAttribute) is not null)
+            if (memberType.OriginalDefinition.SpecialType is SpecialType.System_Nullable_T && SymbolHelpers.GetAttribute(member, known.ConverterAttribute) is not null)
             {
                 // A converter for T on a member of type T? converts the value. The wrapper that handles null round it
                 // is generic over T, so it is named here.
                 source = "XmlMetadataServices.CreateNullablePropertyInfo<" + declaringName + ", " + SymbolHelpers.FullName(SymbolHelpers.UnwrapNullable(memberType)) + ">(" + source + ")";
             }
-            else if (TypeGraphWalker.TryCollectionElement(memberType, out var elementType))
+            else if (TypeGraphWalker.TryCollectionElement(memberType, known, out var elementType))
             {
                 // An array has a method of its own: the constructors and methods of System.Array cannot be kept for Native AOT.
                 source = memberType is IArrayTypeSymbol
                     ? "XmlMetadataServices.CreateArrayPropertyInfo<" + declaringName + ", " + SymbolHelpers.FullName(elementType) + ">(" + source + ")"
-                    : "XmlMetadataServices.CreateCollectionPropertyInfo<" + declaringName + ", " + valueName.TrimEnd('?') + ", " + SymbolHelpers.FullName(elementType) + ">(" + source + ")";
+                    : "XmlMetadataServices.CreateCollectionPropertyInfo<" + declaringName + ", " + SymbolHelpers.FullName(SymbolHelpers.UnwrapNullable(memberType)) + ", " + SymbolHelpers.FullName(elementType) + ">(" + source + ")";
             }
 
             else if (memberType.IsValueType && memberType.OriginalDefinition.SpecialType is not SpecialType.System_Nullable_T)
@@ -423,17 +437,21 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// Returns the XmlEssentials attributes on <paramref name="member"/> as the source of expressions that construct them.
         /// </summary>
         /// <param name="member">The property or field.</param>
+        /// <param name="known">The known types of the compilation.</param>
         /// <returns>The expressions, separated by commas, or an empty string.</returns>
         /// <remarks>
         /// The runtime library reads the instances as it reads attributes it finds through reflection, so every
-        /// constructor argument and named argument is carried across as it was written.
+        /// constructor argument and named argument is carried across as it was written. An attribute is one of the
+        /// library's when its class is in the namespace the library declares its attributes in.
+        /// <see cref="AttributeData.AttributeClass"/> is documented as null when the attribute's type cannot be
+        /// found, and such an attribute is not one of them.
         /// </remarks>
-        internal static string Attributes(ISymbol member)
+        internal static string Attributes(ISymbol member, KnownSymbols known)
         {
             var source = new StringBuilder();
             foreach (var attribute in member.GetAttributes())
             {
-                if (attribute.AttributeClass is not { } attributeClass || attributeClass.ContainingNamespace?.ToDisplayString() != AttributeNamespace)
+                if (attribute.AttributeClass is not { } attributeClass || !SymbolEqualityComparer.Default.Equals(attributeClass.ContainingNamespace, known.SerializationNamespace))
                 {
                     continue;
                 }
@@ -551,16 +569,19 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// that is public or marked <c>[XmlInclude]</c>.
         /// </summary>
         /// <param name="property">The property.</param>
+        /// <param name="known">The known types of the compilation.</param>
         /// <returns><see langword="true"/> when its metadata is emitted.</returns>
-        internal static bool IsSerializable(IPropertySymbol property)
+        internal static bool IsSerializable(IPropertySymbol property, KnownSymbols known)
         {
-            if (property.IsStatic || property.IsIndexer || property.GetMethod is null || property.ExplicitInterfaceImplementations.Length > 0)
+            // A member whose type no generated code can name is reported as XMLESS002 and left out (TypeGraphWalker.FindUnrepresentable).
+            if (property.IsStatic || property.IsIndexer || property.GetMethod is null || property.ExplicitInterfaceImplementations.Length > 0
+                || TypeGraphWalker.FindUnrepresentable(property.Type) is not null)
             {
                 return false;
             }
 
             return (property.DeclaredAccessibility is Accessibility.Public && property.GetMethod.DeclaredAccessibility is Accessibility.Public)
-                || SymbolHelpers.GetAttribute(property, SymbolHelpers.IncludeAttribute) is not null;
+                || SymbolHelpers.GetAttribute(property, known.IncludeAttribute) is not null;
         }
 
         /// <summary>
@@ -568,15 +589,17 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// that is public or marked <c>[XmlInclude]</c>.
         /// </summary>
         /// <param name="field">The field.</param>
+        /// <param name="known">The known types of the compilation.</param>
         /// <returns><see langword="true"/> when its metadata is emitted.</returns>
-        internal static bool IsSerializable(IFieldSymbol field)
+        internal static bool IsSerializable(IFieldSymbol field, KnownSymbols known)
         {
-            if (field.IsStatic || field.IsConst || field.IsImplicitlyDeclared || field.AssociatedSymbol is not null)
+            if (field.IsStatic || field.IsConst || field.IsImplicitlyDeclared || field.AssociatedSymbol is not null
+                || TypeGraphWalker.FindUnrepresentable(field.Type) is not null)
             {
                 return false;
             }
 
-            return field.DeclaredAccessibility is Accessibility.Public || SymbolHelpers.GetAttribute(field, SymbolHelpers.IncludeAttribute) is not null;
+            return field.DeclaredAccessibility is Accessibility.Public || SymbolHelpers.GetAttribute(field, known.IncludeAttribute) is not null;
         }
 
         /// <summary>

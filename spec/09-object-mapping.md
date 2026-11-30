@@ -13,7 +13,26 @@ JSON has one null. XML has four shapes:
 | `<Name/>` or `<Name></Name>` | `""` (empty string), not null | empty string |
 | `<Name>Alice</Name>` | `"Alice"` | non-empty |
 
-A reference type and `Nullable<T>` are nillable. `[XmlElement(IsNullable = true)]` marks a member nillable as well.
+**Required is about the element, nil is about the value** ([decision 93](24-doc-findings-resolution.md)), as System.Text.Json separates `required` (the property must be in the JSON) from null (the value). `required` and `[XmlRequired]` say the element or attribute must be present and nothing else. Whether an element may be `xsi:nil` is `IsNullable` on `XmlElementAttribute`, or on `XmlArrayAttribute` for a wrapped collection, and a member that sets neither may be nil when its type can hold null: a reference type, `Nullable<T>` and a collection are nillable. `IsNullable` counts only when it is written; each attribute keeps whether it was set (`IsNullableIfSet`), and the generated metadata constructs the attribute with the same named arguments, so both resolvers read the same value. `IsNullable = true` states the default. The rules follow the `nillable` and `minOccurs` of an element declaration in XML Schema Part 1 (3.3.4: `xsi:nil="true"` is valid only on a nillable element; 3.9.4: `minOccurs`):
+
+| Member | absent on read | `xsi:nil` on read | null on write |
+| --- | --- | --- | --- |
+| not required (`minOccurs="0" nillable="true"`) | null, or the default it holds | null | `xsi:nil`, unless the ignore condition leaves it out |
+| `required` or `[XmlRequired]` (`minOccurs="1" nillable="true"`) | `The required member '{name}' is missing.` | null | `xsi:nil`, unless the ignore condition leaves it out |
+| `IsNullable = false`, not required (`minOccurs="0"`) | null, or the default it holds | `The member '{name}' cannot be nil.` | left out, under every ignore condition, and not refused by `RespectNullableAnnotations` |
+| `IsNullable = false`, required (`minOccurs="1"`) | `The required member '{name}' is missing.` | `The member '{name}' cannot be nil.` | refused, under every ignore condition that writes the member: `The required property or field '{member}' on type '{type}' doesn't allow getting null values, because its element cannot be nil.` |
+
+The same four rows hold for an element and for a wrapper (`[XmlArray]` with `IsNullable`), through the reflection resolver and a generated context (the write fast path emits the same refusal, `XmlMetadataServices.CreateException`, before anything of the member is written). An empty element is never null ([K49](01-identity-and-decisions.md#key-decisions)): `<Name/>` is the empty string and an empty wrapper an empty list, in every row. An attribute or text member has no nil: `required` applies to it, `IsNullable` does not (an `[XmlElement]` or `[XmlArray]` beside `[XmlAttribute]` or `[XmlText]` is refused for its placements). Read errors are `XmlException` with the path appended; the bind errors below are `InvalidOperationException`.
+
+The last row is the coordinator's decision recorded in [decision 93](24-doc-findings-resolution.md): a member that may be neither absent nor nil has no document for a null, so the writer throws rather than emit one the reader refuses. The exception is the one `RespectNullableAnnotations` throws for a null it cannot write (`XmlException`, a "doesn't allow getting null values" message), raised as soon as the value is read from the member, before the ignore condition and before `RespectNullableAnnotations` are looked at; `XmlIgnoreCondition.WhenWriting` writes nothing for the member and so refuses nothing. "Required" there is what the reader requires: `required`, `[XmlRequired]` (fields too), or a constructor parameter with no default while `RespectRequiredConstructorParameters` is on (the generated fast path tests the option when it runs). A collection with no wrapper is not refused: its elements are its items, and a null one writes nothing whatever `IsNullable` says.
+
+Every kind of member follows the table: a property, a field, a constructor parameter, a member that may hold a derived type (`XmlElementAttribute.IsNullable = false` on a polymorphic member refuses `xsi:nil` and refuses or leaves out a null as above), and an object `IgnoreCycles` drops (a null for every rule here, so a required member that is never nil and closes a cycle is refused). A collection item and a dictionary value have no `IsNullable` of their own: a nil one is a null item, and a null one is written `xsi:nil`. On a collection with no wrapper `[XmlElement(IsNullable = false)]` changes nothing that is read or written: its elements are its items, a nil item is a null item, and a null collection writes nothing; it does make `XmlPropertyInfo.IsNillable` false ([open questions](20-open-questions.md)).
+
+Refused when the type is bound, with `InvalidOperationException`: `IsNullable = true` on a member whose type cannot be null (`The member '{member}' on type '{type}' sets XmlElementAttribute.IsNullable to true, and its type '{memberType}' cannot be null.`), and element attributes of one member that set it to both values (`… sets XmlElementAttribute.IsNullable to both true and false.`). Both name `XmlElementAttribute` because only it can cause them: `XmlArrayAttribute.IsNullable` counts only on a collection, which can always hold null, a member has one `[XmlArray]`, and `[XmlArray]` beside `[XmlElement]` is refused for its placements before `IsNullable` is read. On any other member `[XmlArray]` is passed over, its `IsNullable` with it. `XmlPropertyInfo.IsNillable` is the written value when there is one.
+
+`NillableAnnotationAnalyzer` reports at compile time what cannot count, naming the attribute that sets it: XMLESS019 (error, `true` on a type that cannot be null), XMLESS020 (warning, no effect: a member the binder never maps, ignored or not public and not `[XmlInclude]`, whatever else it has; `false` on a type that cannot be null; `XmlArrayAttribute.IsNullable` on a member that is not a collection the attribute wraps, a member that is not a collection or one with a converter of its own), XMLESS021 (warning, `false` with `[XmlIgnore(Condition = Never)]` on a member that is not required: the condition says the member is always written and `IsNullable = false` leaves a null out) and XMLESS022 (error, the element attributes disagree). Not reported: `true`, which states the default; `false` on a required member, which is the way to say "present and never nil" (a null is refused on write, under `Never` too); and `true` on a required member with `WhenWritingNull` or `WhenWritingDefault`, because the ignore condition leaves the null out with or without the attribute, so the attribute is not what makes that document miss the member (run: `RequiredMember_UnderAnIgnoreConditionThatLeavesANullOut_IsLeftOut_WhetherOrNotIsNullableIsWritten`). An attribute or text member that sets `IsNullable` has an element or wrapper placement too; the binder refuses it for its placements before it reads `IsNullable`, as it refuses any member with two (below), and only XMLESS023 is reported for it.
+
+BCL `XmlSerializer` (probed on .NET 11) differs: it reads `xsi:nil` on a string as `""` when `IsNullable` is not `true`, refuses `IsNullable = false` on `int?` when the serializer is made, and reads a nil `[XmlArray]` as an empty list. XmlEssentials keeps null and empty apart ([K49](01-identity-and-decisions.md#key-decisions)), so `IsNullable = false` on `int?` means "may be absent, never nil", the shape of an optional element of XML Schema.
 
 **`RespectNullableAnnotations`** (default `false`) refuses a null where the annotation says there is none, with the rules of `JsonSerializerOptions.RespectNullableAnnotations`, and throws `XmlException`:
 
@@ -23,7 +42,7 @@ A reference type and `Nullable<T>` are nillable. `[XmlElement(IsNullable = true)
 - Not checked: a member the document leaves out, collection items, dictionary values, the root, a member compiled without annotations, and a member whose type is a type parameter with no `class`, `struct` or `notnull` constraint.
 - The reflection resolver reads the annotations with `NullabilityInfoContext` when the type is bound. The generator reads them from the symbols and emits checks that test the option when the converter runs; both give the same answer for the same member.
 
-`required` members and `[XmlRequired]` cannot be nil; nil is `XmlException`. **Missing** required member / required constructor parameter on deserialize is also `XmlException` ([K37](01-identity-and-decisions.md#key-decisions)). `RespectRequiredConstructorParameters` default **true**.
+A required member means present, as in System.Text.Json, where `required string? Name` accepts `"Name": null`; XML spells that null `xsi:nil`, so a required member whose element may be nil reads `xsi:nil` as null, and only `IsNullable = false` refuses it (or `RespectNullableAnnotations`, by the annotation). `RespectNullableAnnotations` keeps its System.Text.Json meaning and is independent of required and of `IsNullable`. **Missing** required member / required constructor parameter on deserialize is also `XmlException` ([K37](01-identity-and-decisions.md#key-decisions)). `RespectRequiredConstructorParameters` default **true**.
 
 `xsi:nil` plus other attributes on the same element is **legal**. Deserialize: map attributes, set the element value to null. `WriteNilValue` after attributes: legal; after content: `XmlException`.
 
@@ -34,11 +53,13 @@ A reference type and `Nullable<T>` are nillable. `[XmlElement(IsNullable = true)
 - `WhenWritingNullReference`: a null reference is left out; a nullable value type with no value is written as under `Never`, with `xsi:nil`. It is resolved once per member, when the type is bound: `WhenWritingNull` for a reference type, `Never` for a `Nullable<T>`.
 - `WhenWritingDefault`: a null member, and a value type holding its default value, is left out.
 - `WhenWriting`: the member is never written, and is still read.
-- `WhenReading`: the member is never read, and is still written. Its element or attribute is a known one (it is not an unmapped member) and is passed over without being read. A constructor parameter of the same name is still filled. On a required member it is `InvalidOperationException` when the type is bound: "The member 'X' on type 'T' is required, and its ignore condition is XmlIgnoreCondition.WhenReading, so it would never be read."
+- `WhenReading`: the member is never read, and is still written. Its element or attribute is a known one (it is not an unmapped member) and is passed over without being read. A constructor parameter of the same name is still filled. On a required member no constructor parameter fills it is `InvalidOperationException` when the type is bound: "The member 'X' on type 'T' is required, and its ignore condition is XmlIgnoreCondition.WhenReading, so it would never be read." A required member that is always ignored is the same exception with `XmlIgnoreCondition.Always`, refused before any member is bound, whatever constructor there is (the parameter of an always-ignored member is given the default of its type), unless a member of a derived type that is not ignored has its name and takes its place ([decision 92](24-doc-findings-resolution.md)). `RequiredMemberAnalyzer` reports both as XMLESS017, an error, for every type in the compilation, whether or not a context lists it, when the binder refuses the member under the default options; the refusals that come first which it looks at, and those it does not, are in [10](10-source-generation.md).
 
 `DefaultIgnoreCondition` takes every value but `Always`, as in System.Text.Json. As the default for every member, `WhenWriting` and `WhenReading` have no effect there (a probe of .NET 11: both are accepted and neither is applied), and they have none here: a member with no `[XmlIgnore]` is written and read as under `Never`.
 
 The condition applies to members only. A null item of a collection, a null value of a dictionary and a null root are always written, marked `xsi:nil="true"`, as System.Text.Json always writes `null` for them. A null attribute or text member is left out, because only an element can be nil.
+
+An object that `XmlReferenceHandler.IgnoreCycles` drops because it closes a cycle is a null for every rule in this section, as System.Text.Json treats it as `null` before its ignore condition and `RespectNullableAnnotations` are applied: the member is `xsi:nil`, left out by the ignore condition or by `IsNullable = false`, or refused on write by `RespectNullableAnnotations`, exactly as a null held there would be. A member or item written by a converter of its own is handed the object instead, as System.Text.Json hands it to a converter that writes a value. The root can never close a cycle, because it is the first object written.
 
 **Null root ([K31](01-identity-and-decisions.md#key-decisions)):** `Serialize<T>(null)` for a nillable reference type writes the root element with `xsi:nil="true"`. No ignore condition changes that.
 
@@ -71,6 +92,10 @@ Deserialize needs: setter, or `init`, or constructor parameter (name match again
 
 The constructor is chosen as System.Text.Json chooses it ([decision 81](24-doc-findings-resolution.md)): the one marked `[XmlConstructor]`; else the public parameterless constructor, and a struct is created as its default; else the one public constructor with parameters. More than one public constructor with parameters, none marked and no public parameterless one, is `NotSupportedException` at type-info build. A type with no public constructor is created through its parameterless constructor. `KeyValuePair<,>` is created through its constructor.
 
+### One member, two places
+
+A member has one place in the document. Each attribute declared on the member that says where it goes has a placement, in this order: `[XmlExtensionData]`; `[XmlMixed]`; `[XmlText]` or `[XmlCData]`; `[XmlAttribute]`; `[XmlElement]` or `[XmlElement<T>]`; `[XmlArray]`; `[XmlArrayItem]` or `[XmlArrayItem<T>]`. A member with two placements is `NotSupportedException` when the type is first used, through the binder that the reflection resolver, the generated metadata and the write fast path all go through, whether or not the member is a collection and whatever order the attributes are declared in: "Member 'T.M' is mapped as both {first} and {second}.", naming the first two placements in that order as "extension data", "mixed content", "simple content", "an XML attribute", "an element", "a wrapped collection" or "the items of a collection" ([decision 89](24-doc-findings-resolution.md)). The one exception is `[XmlArrayItem]`, which names the items of a collection with `[XmlElement]` or with `[XmlArray]`. `System.Xml.Serialization` refuses `[XmlArray]` with `[XmlElement]` too ([decision 88](24-doc-findings-resolution.md)). `[XmlExtensionData]` is refused with any other placement, `[XmlArrayItem]` included, and the check runs before the member is mapped as extension data ([decision 90](24-doc-findings-resolution.md)). A member that is never mapped (not public and without `[XmlInclude]`, or `[XmlIgnore]` with `Always`) is turned away before its placements are looked at, unless it is required: a required member that is always ignored is refused before any member is bound (above). `MemberPlacementAnalyzer` reports every pair as an error when the code is compiled (XMLESS023; [10](10-source-generation.md)).
+
 ### Members of the same name
 
 A type and its base types may declare a member of the same name. The rules are System.Text.Json's, taken from a probe of .NET and pinned by `MembersOfTheSameName_FollowTheRulesOfSystemTextJson`, which runs each case through a generated context and through the reflection resolver.
@@ -89,9 +114,7 @@ The rule is applied once, in `XmlObjectBinder.CreateModels`, to the member facts
 
 ```
 name = XmlPropertyName
-    ?? XmlAttribute.AttributeName
-    ?? XmlElement.ElementName
-    ?? XmlArray.ElementName
+    ?? XmlAttribute.AttributeName | XmlElement.ElementName | XmlArray.ElementName
     ?? Policy.ConvertName(member.Name)
 ```
 
@@ -104,6 +127,8 @@ ns = XmlAttribute.Namespace | XmlElement.Namespace | XmlArray.Namespace
     ?? ""
 ```
 
+`|` is the attribute of the member's one placement ([one member, two places](#one-member-two-places)): no one of them stands in for another when it sets no name or namespace, because a member with two of them is refused.
+
 ## Element vs attribute vs text
 
 Unannotated members follow `XmlSerializerOptions.DefaultPropertyMapping` (default `Element`). That is the blanket switch: set `Attribute` to write scalars as attributes without `[XmlAttribute]` on every property. Nested objects stay **elements**; the same options apply when those types bind, so their unannotated simple members are attributes too (`<Employee Name="Ada"><Home Street="1 Main" City="Paris"/></Employee>`). Collections stay elements. Per-member annotations still win.
@@ -114,11 +139,11 @@ Unannotated members follow `XmlSerializerOptions.DefaultPropertyMapping` (defaul
 | (none), `DefaultPropertyMapping = Attribute` | XML **attribute** when the member is a simple type; otherwise child element |
 | `[XmlAttribute]` | XML **attribute** (simple types only). Complex types throw at type-info build. |
 | `[XmlText]` | simple content of the current element |
-| `[XmlCData]` | like text, written as CDATA |
+| `[XmlCData]` | like text, written as CDATA: the section holds exactly the text `[XmlText]` would write, made by the member's converter (member-level, options, or built-in), so the schema lexical form whatever the thread culture (`1.5`, `2026-03-14T09:30:00Z`, `true`, base64 for `byte[]`). The converter writes into a scratch writer of the document's XML version and the text is read back with references expanded; a converter that writes markup (element, attribute, comment, PI) throws `XmlException`, and so does a character a CDATA section cannot hold (an XML 1.1 RestrictedChar). `]]>` is cut between `]]` and `>` into adjacent sections. Reading joins text and CDATA as for `[XmlText]`. |
 | `[XmlArray]` | wrapped collection |
 | `[XmlElement]` | element with extra metadata (forces element even when the default is `Attribute`) |
 
-Illegal combinations (type-info build error): `[XmlAttribute]+[XmlElement]`, `[XmlAttribute]+[XmlText]`, `[XmlText]+[XmlArray]`, two `[XmlText]` on one type, `[XmlAttribute]` on a complex type.
+Illegal combinations (type-info build error): any two of `[XmlMixed]`, `[XmlText]`/`[XmlCData]`, `[XmlAttribute]`, `[XmlElement]`/`[XmlElement<T>]` and `[XmlArray]` on one member, and `[XmlArrayItem]` with `[XmlMixed]`, `[XmlText]`/`[XmlCData]` or `[XmlAttribute]` (on any member, collection or not; [one member, two places](#one-member-two-places)), two `[XmlText]` on one type, `[XmlAttribute]` on a complex type.
 
 A type may have many `[XmlAttribute]` members, many element members, and **at most one** `[XmlText]`/`[XmlCData]` **or** `[XmlMixed]`. Mixed-content mapping: [below](#mixed-content).
 
@@ -132,8 +157,8 @@ A type may have many `[XmlAttribute]` members, many element members, and **at mo
 
 Child element order ([K9](01-identity-and-decisions.md#key-decisions), [K36](01-identity-and-decisions.md#key-decisions)):
 
-1. Members sort by order (stable), lowest first. The order is what the member sets (`[XmlPropertyOrder]`, else `[XmlElement.Order]`, else `[XmlArray.Order]`); a member that sets none is placed as one that sets `0`. So a negative order comes before the unordered members and a positive one after, as `[JsonPropertyOrder]` has it.
-2. Members with the **same** order, which includes every member that sets none, keep **flattened declaration order**: most-base to most-derived; within a type, source declaration order (source-gen: `INamedTypeSymbol` declaration order; reflection: metadata token). Within a type the properties come before the fields; `MemberOrder = FieldsFirst` puts the fields first, as `System.Xml.Serialization` does ([decision 71](24-doc-findings-resolution.md)).
+1. Members sort by order (stable), lowest first. The order is what the member sets (`[XmlPropertyOrder]`, else the `Order` of its `[XmlElement]` or its `[XmlArray]`, which a member cannot have both of); a member that sets none is placed as one that sets `0`. So a negative order comes before the unordered members and a positive one after, as `[JsonPropertyOrder]` has it.
+2. Members with the **same** order, which includes every member that sets none, keep **flattened declaration order**: most-base to most-derived; within a type, source declaration order (source-gen: `INamedTypeSymbol` declaration order; reflection: metadata token). Within a type the properties come before the fields; `MemberOrder = FieldsFirst` puts the fields first, as `System.Xml.Serialization` does ([decision 71](24-doc-findings-resolution.md)). `PropertiesFirst` is the default, as in System.Text.Json, and every path follows it: the reflection resolver, the metadata a generated context emits, and the generated write fast path, which lists the properties of each class before its fields however the two are interleaved in the source. The fast path is used only under `PropertiesFirst`; under `FieldsFirst`, from `[XmlSourceGenerationOptions]` or from the options at run time, a generated context writes from its metadata. `MemberOrder_FieldsFirst_PutsTheFieldsOfEachClassBeforeItsProperties` (reflection) and `MemberOrder_IsFollowedByAGeneratedContext_UnderEachSetting_AsTheReflectionResolverFollowsIt` (generated, both settings, seeded and at run time, write and read) pin it.
 
 `[XmlPropertyOrder]` **may interleave** base and derived. Default walk without Order is base-then-derived (XSD-shaped). The break from BCL is that Order is **global** on the flattened type, not per-class.
 
@@ -177,7 +202,7 @@ Every collection and dictionary that can be written can be read, with its items 
 - `IAsyncEnumerable<T>` via `SerializeAsyncEnumerable` / `DeserializeAsyncEnumerable` only (not as a property type unless the member converter handles it)
 - `Dictionary<TKey,TValue>`, `IDictionary<TKey,TValue>`, `IReadOnlyDictionary<TKey,TValue>`, `SortedDictionary<,>`, `SortedList<,>`, `ReadOnlyDictionary<,>`, `ConcurrentDictionary<,>`, `ImmutableDictionary<,>`, `ImmutableSortedDictionary<,>`, `IImmutableDictionary<,>` and `FrozenDictionary<,>` as **maps** ([K16](01-identity-and-decisions.md#key-decisions)). The two interfaces read as `Dictionary<,>`.
 
-A stack is written from its top down and read back with the same top. A collection member with no setter is read only when it is populated (see "Object creation handling"). A null wrapped collection follows the ignore condition as any null member does, and a wrapper marked `xsi:nil` reads back as null. A null dictionary value is always an entry marked `xsi:nil`; the ignore condition is about members, and an entry is not one.
+A stack is written from its top down and read back with the same top. A collection member with no setter is read only when it is populated (see "Object creation handling"). A null wrapped collection follows the ignore condition and `XmlArrayAttribute.IsNullable` as any null element member does, and a wrapper marked `xsi:nil` reads back as null unless `IsNullable = false` refuses it (the table under "Null, empty, and nillable"). A null dictionary value is always an entry marked `xsi:nil`; the ignore condition is about members, and an entry is not one.
 
 **Dictionary mapping (STJ JSON object analogue):**
 
@@ -194,7 +219,7 @@ A stack is written from its top down and read back with the same top. A collecti
 
 The key `Key` itself is written in the pair form, because an element named `Key` starts a pair when the document is read. A member declared as `IDictionary<TKey,TValue>` is read into a `Dictionary<TKey,TValue>`. A dictionary whose keys are not strings is always written as pairs, and reading one rejects an element that is not `Key` or `Value` with `XmlException`.
 
-`[XmlArrayItem]` / `[XmlElement]` on a dictionary member can rename the entry wrapper. Null dictionary: omit or `xsi:nil` per nil/ignore rules.
+A dictionary member is one element that holds the entries, and an entry has no wrapper or item name of its own: it is named by its key, or is a `Key` and `Value` pair. `[XmlElement("x")]` names the member's element, as it names any member's (`<x><a>1</a></x>`). `[XmlArray]` and `[XmlArrayItem]`, which name the wrapper and the items of a collection, change nothing on a dictionary member: `[XmlArray("w")]` still writes and reads `<Map>`, and `<w>` is an element no member maps. `DictionaryMembers_AreNamedByXmlElement_AndNotByXmlArrayOrXmlArrayItem` pins the four through a generated context and through reflection ([decision 92](24-doc-findings-resolution.md)). Null dictionary: omit or `xsi:nil` per nil/ignore rules.
 
 **Not a map:** the `[XmlExtensionData]` member, whose type is `XmlExtensionData`.
 
@@ -309,7 +334,7 @@ Unknown derived types: `UnknownDerivedTypeHandling` (default `FailSerialization`
 
 Per-member `[XmlElement<Book>("Book")]` duplicates this for one property ([K35](01-identity-and-decisions.md#key-decisions)).
 
-**Closed types.** `InferClosedTypePolymorphism`, on `XmlSerializerOptions` and on `[XmlPolymorphic]`, takes the derived types of a closed type from the list the compiler makes (`IsClosedTypeAttribute.DerivedTypes`). The rules are those of `JsonSerializerOptions.InferClosedTypePolymorphism` and `JsonPolymorphicAttribute.InferClosedTypePolymorphism`, taken from a probe of .NET 11:
+**Closed types.** `InferClosedTypePolymorphism`, on `XmlSerializerOptions` and on `[XmlPolymorphic]`, takes the derived types of a closed type from the list the compiler makes (`IsClosedTypeAttribute.DerivedTypes`, which the reflection resolver reads; the source generator asks the compiler through `ITypeSymbol.IsClosed` and `GetClosedDerivedTypeInfo`, which give the same list for a type of the source and of a referenced assembly). The rules are those of `JsonSerializerOptions.InferClosedTypePolymorphism` and `JsonPolymorphicAttribute.InferClosedTypePolymorphism`, taken from a probe of .NET 11:
 
 - The option is `false` by default. The attribute is unset by default, which leaves it to the option; `true` infers for the type whatever the option says, and `false` turns it off for the type. The attribute is read from the type itself, not from a base type.
 - A type that declares a derived type with `[XmlDerivedType]` has nothing inferred: what it declares is the whole list.
@@ -320,6 +345,7 @@ Per-member `[XmlElement<Book>("Book")]` duplicates this for one property ([K35](
 - A closed type is implicitly abstract. With no derived types declared and none inferred it is not supported (`NotSupportedException`, "The type 'T' is not supported."), in the reflection resolver and in a generated context alike.
 - Closed types need C# 15 and .NET 11. In the `net10.0` build no type is closed, so the option has no type to act on and the attribute set to `true` is refused.
 - A generated context lists the derived types of every closed type it reaches, because whether they are inferred is known only when it runs. A type that holds a closed type has no write fast path.
+- The generator asks the compiler which types derive from a closed type (`ITypeSymbol.IsClosed` and `GetClosedDerivedTypeInfo`, Microsoft.CodeAnalysis 5.12), for one in the compilation and one in a referenced assembly alike, and finds no type closed when the base library has no `IsClosedTypeAttribute`. A `net10.0` program may declare that attribute itself so the compiler accepts `closed` (probed: without it, CS0656); the runtime built for `net10.0` infers nothing, so the generated context infers nothing either, and both refuse the closed class as abstract (`XmlSerializerGeneratedOptionsTests`, run on both TFMs).
 
 ## Enums
 

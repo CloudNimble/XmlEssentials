@@ -336,6 +336,8 @@ DisplayName is empty: True
 
 `xsi:nil` is the XML Schema way to write `null`, and it's the default, which matches `JsonIgnoreCondition.Never`. `XmlSerializerOptions.DefaultIgnoreCondition` leaves a `null` member out, as `JsonSerializerOptions.DefaultIgnoreCondition` does. The empty `Tags` list is absent from this output for the reason given under [No arrays](#no-arrays). See [Null and nil](/guides/null-and-nil).
 
+`required` keeps the meaning it has in System.Text.Json: the element must be present, and it may still be nil. To say that an element is never nil, set `IsNullable = false` on its `[XmlElement]`, or on the `[XmlArray]` of a wrapped collection. See [Required is about the element, not the value](/guides/required-properties#required-is-about-the-element-not-the-value).
+
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/44_ComingFromSystemTextJson.cs)
 
 ### No numbers or Booleans

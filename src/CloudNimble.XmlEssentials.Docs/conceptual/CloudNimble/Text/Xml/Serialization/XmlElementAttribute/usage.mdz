@@ -1,15 +1,16 @@
-Apply `[XmlElement]` to a property or field to say that it is a child element and, optionally, to set the element's name, namespace, or order. A member is an element by default, so you need the attribute in three cases:
+Apply `[XmlElement]` to a property or field to say that it is a child element and, optionally, to set the element's name, namespace, or order. A member is an element by default, so you need the attribute in four cases:
 
 - To name the element, as an alternative to `[XmlPropertyName]`.
 - To keep one member as an element when `XmlSerializerOptions.DefaultPropertyMapping` is `XmlPropertyMapping.Attribute`.
 - To set `Namespace` or `Order`.
+- To say that the element is never nil, with `IsNullable = false`.
 
 ```csharp
 [XmlElement("unit-price")]
 public decimal UnitPrice { get; set; }
 ```
 
-On a collection that has no `[XmlArray]`, the name applies to each repeated item:
+On a collection, the name applies to each repeated item, with no wrapper element:
 
 ```csharp
 public sealed class NewsFeed
@@ -40,3 +41,20 @@ The code produces the following output:
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/12_SerializeCollections.cs)
+
+`IsNullable` is about the value of the element, and `required` is about the element itself, so the two combine freely:
+
+```csharp
+public sealed class Shipment
+{
+    // May be absent, and is never nil: <Carrier xsi:nil="true"/> is refused, and a null is left out.
+    [XmlElement(IsNullable = false)]
+    public string? Carrier { get; set; }
+
+    // Must be present, and is never nil: the writer refuses a null.
+    [XmlElement(IsNullable = false)]
+    public required string TrackingNumber { get; set; }
+}
+```
+
+See [Say whether an element may be nil](/guides/null-and-nil#say-whether-an-element-may-be-nil).
