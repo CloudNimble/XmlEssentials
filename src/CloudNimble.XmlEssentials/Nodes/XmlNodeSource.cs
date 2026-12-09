@@ -21,10 +21,9 @@ namespace CloudNimble.Text.Xml.Nodes
         internal readonly XmlDocument Document;
 
         /// <summary>
-        /// The name strings made so far, so that every element of the same name shares one string
-        /// (<see cref="XmlDocument.NameString"/>).
+        /// The name strings made so far, so that every node of the same name shares one string.
         /// </summary>
-        internal readonly string?[] Names = new string?[64];
+        internal readonly XmlNameStrings Names = new();
 
         #endregion
 

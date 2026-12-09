@@ -257,7 +257,7 @@ namespace CloudNimble.Text.Xml
         /// </remarks>
         public XmlNode CloneNode()
         {
-            return EnsureDocument().CloneRow(_index, new string?[64], null);
+            return EnsureDocument().CloneRow(_index, new XmlNameStrings(), null);
         }
 
         /// <summary>

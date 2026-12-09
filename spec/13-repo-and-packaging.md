@@ -96,7 +96,7 @@ Also:
 
 **Collection:** `Microsoft.Testing.Extensions.CodeCoverage` on each test project. Named files via `scripts/collect-coverage.ps1`. See [testing](14-testing.md#coverage-files-and-the-gate).
 
-**Fail gate:** repo-local **DotCov.Tool**. After tests, `dotnet dotcov check` on **each** named Cobertura file (`--exclude-test-code --exclude-generated`). Tests is `--min-line 100 --min-branch 100`. Samples is `--min-line 97.5 --min-branch 93`. Do **not** `dotcov check` a directory of reports (that merges hosts). `NoData` fails. `coverage-gate.cs` is retired.
+**Fail gate:** repo-local **DotCov.Tool**. After tests, `dotnet dotcov check` on **each** named Cobertura file (`--exclude-test-code --exclude-generated`). Tests is `--min-line 100 --min-branch 100`. Samples is `--min-line 99.5 --min-branch 97.5`. Do **not** `dotcov check` a directory of reports (that merges hosts). `NoData` fails. `coverage-gate.cs` is retired.
 
 CI runs that collect-and-check on Windows, Linux, and macOS in parallel; only Windows packs nupkgs. Commands: [testing](14-testing.md#commands-from-src). Version stamps, NuGet Trusted Publishing, and GitHub releases: [`.github/RELEASE.md`](../.github/RELEASE.md).
 

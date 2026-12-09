@@ -168,7 +168,7 @@ namespace CloudNimble.Text.Xml.Serialization
 
             if (collectionType == typeof(ImmutableHashSet<T>) || collectionType == typeof(IImmutableSet<T>))
             {
-                return static list => ImmutableHashSet.CreateRange(list);
+                return static list => ImmutableHashSet.CreateRange(XmlKeyComparer<T>.Instance, list);
             }
 
             if (collectionType == typeof(ImmutableSortedSet<T>))
@@ -188,13 +188,13 @@ namespace CloudNimble.Text.Xml.Serialization
 
             if (collectionType == typeof(FrozenSet<T>))
             {
-                return static list => list.ToFrozenSet();
+                return static list => list.ToFrozenSet(XmlKeyComparer<T>.Instance);
             }
 
             if (collectionType.IsAssignableFrom(typeof(HashSet<T>)))
             {
                 // ISet<T> and IReadOnlySet<T>.
-                return static list => new HashSet<T>(list);
+                return static list => new HashSet<T>(list, XmlKeyComparer<T>.Instance);
             }
 
             if (collectionType.IsAbstract)
@@ -210,6 +210,23 @@ namespace CloudNimble.Text.Xml.Serialization
             {
                 if (typeof(ICollection<T>).IsAssignableFrom(collectionType))
                 {
+                    // A set that takes an equality comparer is given the one that spreads every key.
+                    if (XmlKeyComparer<T>.Instance is { } comparer
+                        && typeof(ISet<T>).IsAssignableFrom(collectionType)
+                        && collectionType.GetConstructor([typeof(IEqualityComparer<T>)]) is { } withComparer)
+                    {
+                        return list =>
+                        {
+                            var set = (ISet<T>)withComparer.Invoke([comparer]);
+                            foreach (var item in list)
+                            {
+                                set.Add(item);
+                            }
+
+                            return set;
+                        };
+                    }
+
                     return list =>
                     {
                         var instance = (ICollection<T>)Activator.CreateInstance(collectionType)!;
@@ -262,7 +279,7 @@ namespace CloudNimble.Text.Xml.Serialization
             where TKey : notnull
         {
             var type = typeof(TDictionary);
-            Func<IDictionary<TKey, TValue>> createMap = static () => new Dictionary<TKey, TValue>();
+            Func<IDictionary<TKey, TValue>> createMap = static () => new Dictionary<TKey, TValue>(XmlKeyComparer<TKey>.Instance);
             if (type.IsAssignableFrom(typeof(Dictionary<TKey, TValue>)))
             {
                 // Dictionary<,> itself, IDictionary<,> and IReadOnlyDictionary<,>.
@@ -270,7 +287,7 @@ namespace CloudNimble.Text.Xml.Serialization
             }
             else if (type == typeof(ImmutableDictionary<TKey, TValue>) || type == typeof(IImmutableDictionary<TKey, TValue>))
             {
-                finish = static map => (TDictionary)(object)ImmutableDictionary.CreateRange(map);
+                finish = static map => (TDictionary)(object)ImmutableDictionary.CreateRange(XmlKeyComparer<TKey>.Instance, map);
             }
             else if (type == typeof(ImmutableSortedDictionary<TKey, TValue>))
             {
@@ -278,12 +295,18 @@ namespace CloudNimble.Text.Xml.Serialization
             }
             else if (type == typeof(FrozenDictionary<TKey, TValue>))
             {
-                finish = static map => (TDictionary)(object)map.ToFrozenDictionary();
+                finish = static map => (TDictionary)(object)map.ToFrozenDictionary(XmlKeyComparer<TKey>.Instance);
             }
             else if (!type.IsAbstract && type.GetConstructor(Type.EmptyTypes) is not null && typeof(IDictionary<TKey, TValue>).IsAssignableFrom(type))
             {
-                // The entries are read straight into the declared type, so a sorted dictionary sorts as it fills.
+                // The entries are read straight into the declared type, so a sorted dictionary sorts as it fills. A type that
+                // takes an equality comparer, such as ConcurrentDictionary, is given the one that spreads every key.
                 finish = static map => (TDictionary)map;
+                if (XmlKeyComparer<TKey>.Instance is { } comparer && type.GetConstructor([typeof(IEqualityComparer<TKey>)]) is { } withComparer)
+                {
+                    return () => (IDictionary<TKey, TValue>)withComparer.Invoke([comparer]);
+                }
+
                 return static () => (IDictionary<TKey, TValue>)Activator.CreateInstance(typeof(TDictionary))!;
             }
             else if (!type.IsAbstract && type.GetConstructor([typeof(IDictionary<TKey, TValue>)]) is { } constructor)

@@ -133,6 +133,9 @@ namespace CloudNimble.Text.Xml
             _resumeNsUris = snapshot.ElementNamespaceUris;
             _nsCount = 0;
             _nsBindings = default;
+            _nsIndexBuckets = default;
+            _nsIndexHashes = default;
+            _nsIndexNext = default;
             for (var i = 0; i < snapshot.ElementLocalNames.Length; i++)
             {
                 _elementCount = i;

@@ -4,7 +4,7 @@ Part of the [XmlEssentials spec](README.md).
 
 ## Observability
 
-No `ILogger` in the runtime package. `XmlException` carries position and Path. Coverlet-equivalent quality bar is **MTP coverage + `dotcov check` on each named report** (Tests and Tests.SourceGeneration fail below 100% line or 100% branch; Samples fails below 97.5% line or 93% branch).
+No `ILogger` in the runtime package. `XmlException` carries position and Path. Coverlet-equivalent quality bar is **MTP coverage + `dotcov check` on each named report** (Tests and Tests.SourceGeneration fail below 100% line or 100% branch; Samples fails below 99.5% line or 97.5% branch).
 
 ## Rollout plan
 

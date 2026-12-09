@@ -413,7 +413,6 @@ namespace CloudNimble.Text.Xml.Nodes
             }
 
             var prefix = Utf8XmlWriter.EncodeUtf8(_prefix, stackalloc byte[64], out _);
-            var ns = Utf8XmlWriter.EncodeUtf8(_namespaceUri, stackalloc byte[128], out _);
             writer.WriteStartElementDeferred(Utf8XmlWriter.EncodeUtf8(_localName, stackalloc byte[64], out _), prefix);
             var declared = false;
             Span<byte> prefixScratch = stackalloc byte[64];
@@ -431,12 +430,13 @@ namespace CloudNimble.Text.Xml.Nodes
                 declared |= isOwn;
                 writer.RegisterNamespace(
                     Utf8XmlWriter.EncodeUtf8(declaredPrefix, prefixScratch, out _),
-                    isOwn ? ns : Utf8XmlWriter.EncodeUtf8(attribute.Value, uriScratch, out _));
+                    Utf8XmlWriter.EncodeUtf8(isOwn ? _namespaceUri : attribute.Value, uriScratch, out _));
             }
 
             if (!declared)
             {
-                writer.EnsureElementNamespace(prefix, ns);
+                // The string is encoded only when no binding was found equal to this instance before.
+                writer.EnsureElementNamespace(prefix, _namespaceUri);
             }
 
             WriteAttributesAndChildren(writer, true);

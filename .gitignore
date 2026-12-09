@@ -91,6 +91,9 @@ artifacts/
 # The documents the samples read are source, not build output.
 !src/CloudNimble.XmlEssentials.Samples/artifacts/
 
+# The public API baselines of the released versions are source, not release output.
+!src/CloudNimble.XmlEssentials.Tests/Baselines/Releases/
+
 # ASP.NET Scaffolding
 ScaffoldingReadMe.txt
 

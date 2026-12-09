@@ -12,7 +12,7 @@ Read [benchmarks](15-benchmarks.md) for serializer-column rules. Reader/writer b
 - Official [dotnet/runtime](https://github.com/dotnet/runtime) source at a tagged release (`v11.0.0` while TFMs are net10/net11). **Not** reflection, ILSpy, or decompilation.
 - STJ toolbox: spans, `SearchValues`, `Utf8Formatter` / `IUtf8SpanFormattable`, `Ascii.FromUtf16`, `ArrayPool`, `IBufferWriter.GetMemory` / `Advance`. No string concat on the hot path.
 - CloudNimble C# layout ([AGENTS.md](../AGENTS.md)): block namespaces, internals not `private`, no nested types, XML docs on internals.
-- Coverage: Tests **100% line and 100% branch**, Tests.SourceGeneration **100% line and 100% branch**, Samples **97.5% line and 93% branch**. After a hot-path change, run tests **and** `dotcov check` on each named report before declaring a win ([testing](14-testing.md#coverage-files-and-the-gate)).
+- Coverage: Tests **100% line and 100% branch**, Tests.SourceGeneration **100% line and 100% branch**, Samples **99.5% line and 97.5% branch**. After a hot-path change, run tests **and** `dotcov check` on each named report before declaring a win ([testing](14-testing.md#coverage-files-and-the-gate)).
 - Do not commit until asked. Do not special-case a benchmark payload (no `if (prefix is "p")`).
 - Report reader/writer benches as a markdown table: **Method, Category, Mean, Ratio, Allocated, Alloc ratio**. Integer nanoseconds and integer bytes. `Allocated` `-` from BenchmarkDotNet is **0 B**.
 
@@ -534,6 +534,10 @@ Real namespace-heavy documents were 1.27× and 1.79× BCL on drain. A sampling p
 The same lookup cost was on the writer (`LookupUri` scanned every binding for each prefixed name) and is fixed the same way (`_nsCacheIndexes`): `RealDomWrite` on the `.fodt` went from 1.22 to 0.83. `WriteElementText` / `WriteAttributeText` copy a valid multi-byte run in one piece (`WriteMultiByteRun`).
 
 Not done: interned prefix handles on `NamespaceBinding`. The cache made them unnecessary.
+
+Later (2026-12-08), for security rather than speed: past 64 bindings in scope, a cache miss is looked up in a hash index of prefixes instead of searching every binding, and the duplicate check hashes namespace names (`NamespaceBinding.UriHash`) instead of comparing them. Below 64 bindings the path above is unchanged, except that each declaration hashes its namespace name once. [Algorithmic complexity](18-security.md#algorithmic-complexity) has the reasons and the numbers.
+
+The writer, the DOM and the deserializer got the same on 2026-12-09; see [Worst-case inputs](#worst-case-inputs-2026-12-09).
 
 ### 2. Unprefixed catalog drain (done, 0.88×)
 
@@ -1104,6 +1108,51 @@ Time / allocated bytes. The last column is this run over the earlier one for Xml
 | ReadVertices (ReadVertices_SourceGen) |  | 209.6 µs / 170,482 B | 175.2 µs / 170,010 B | new |  |
 | WriteVertices (WriteVertices) |  | 191.9 µs / 56,314 B | 195.5 µs / 56,002 B | new |  |
 | WriteVertices (WriteVertices_SourceGen) |  | 191.9 µs / 56,314 B | 184.3 µs / 56,002 B | new |  |
+
+## Worst-case inputs (2026-12-09)
+
+These paths cost work in proportion to the square of their input, or held memory far beyond it, on documents shaped for it. Each now costs about what an ordinary document of the same size costs, and a ratio test holds it there.
+
+| Path | Before | After |
+| --- | --- | --- |
+| Writer prefix lookup | A miss of the 8-slot cache searched every binding in scope. | Past 64 bindings, `XmlWriterNamespaceIndex` finds the binding of a prefix in one bucket. |
+| Writer lookup by URI (`LookupPrefixedPrefix`) | Searched every binding, and for each one bound to the URI searched again for a newer binding of its prefix. | The index keeps a bucket of the bindings in effect for each URI hash. A hidden binding leaves its bucket and comes back in its place when the binding that hid it is popped. |
+| Writer bindings in effect, for a raw value | Compared each binding with every newer one. | Asks the index which binding of each prefix is in effect. |
+| Writer duplicate-attribute check | Compared each attribute with every earlier one on the tag, reading both URIs when the local names matched, and copied each attribute's URI into the name store. | An attribute records the binding of its prefix (`AttributeNamespaceName`), not a copy of its URI. Two namespaces are compared byte for byte only when their lengths and the hashes their bindings took once match (`AttributeNamespacesEqual`). Past 16 attributes the tag's attributes are in a hash table. |
+| Writer namespace check for each name | Each element and attribute compared its URI with the bound one. | A binding records what its URI was last found equal to: a document and the offset of its copy, or a string instance (`XmlWriterNsBinding.Owner`). A name with the same owner is in that namespace without reading the URI. `XmlDocument` passes itself and the offset; a tree of nodes passes its interned string, which it no longer encodes for each element. |
+| `XmlDocument` namespace copies | A URI not in the owned payload (one with a character reference, the `xmlns` and `xml` namespaces, any URI under `ParseValue`) was copied for each element that did not share the previous element's URI. | Copied once (`LocateExtraNamespace`): the first two by comparison, more through an `XmlInternTable`. |
+| Node tree name strings | One string in each of 64 places; a name that missed made a new string. | `XmlNameStrings`: the 64 places first, then an `XmlInternTable` under a lock, so each distinct name has one string. |
+| Deserialized dictionaries and sets | `Dictionary`, `HashSet`, and the immutable and frozen sets and dictionaries used the default comparer. A `long`, `Guid`, `DateTime` and every other built-in value type folds its bits into a hash code, so many keys share one. | `XmlKeyComparer<T>` hashes the whole value with `HashCode` for the built-in value types, keeping default equality: zero and NaN fold, a `DateTime` hashes its ticks, a `decimal` drops trailing zeros. Every hash collection the deserializer creates gets it, and so does a type with a constructor that takes an `IEqualityComparer<T>`, such as `ConcurrentDictionary`. A collection the caller supplies, and a type without that constructor, keep their own comparer. |
+
+DTDs are rejected, so a document cannot add default attributes to every element.
+
+Before and after, one write or parse of each document, best of three, net11.0 Release, `Stopwatch` and `GC.GetTotalAllocatedBytes` ("holds" is `GC.GetTotalMemory` after a full collection):
+
+| Test | Before | After |
+| --- | --- | --- |
+| `WriteTo`, 32 elements × 900 bindings, 20,000 children using a prefix declared last (control) | 14.1 ms / 5.3 MB | 12.7 ms / 7.3 MB |
+| The same, children taking turns with 900 prefixes declared first | 522.4 ms / 5.3 MB | 13.6 ms / 7.3 MB |
+| `WriteTo`, 80 children of 499 attributes with distinct names, 4 KB URIs (control) | 34.3 ms / 10.0 MB | 28.0 ms / 10.0 MB |
+| The same, every attribute named `pN:a` | 435.5 ms / 10.0 MB | 26.6 ms / 10.0 MB |
+| `WriteTo`, one 1 MB URI, 50,000 children named with its prefix | 807.2 ms / 3.8 MB | 12.0 ms / 3.8 MB |
+| `WriteTo`, one 16 MB URI, 2,000 children named with its prefix | 2,084 ms | 12.4 ms / 61.1 MB |
+| `WriteTo`, one 1 MB URI, 25,000 attributes named with its prefix | 795.3 ms / 3.8 MB | 13.1 ms / 3.8 MB |
+| `WriteTo`, 200 children of 15 attributes with distinct names, 1 MB URIs (control) | 458 ms | 17.5 ms / 44.0 MB |
+| The same, every attribute named `pN:a` | 1,225 ms | 15.1 ms / 44.0 MB |
+| `XmlDocument.Parse`, 4,000 children in one of two decoded 4 KB URIs (control) | 1.7 ms / 456.4 KB, holds 400 KB | 1.7 ms / 460.6 KB, holds 404 KB |
+| The same, children taking turns between them | 3.8 ms / 16.4 MB, holds 16,768 KB | 1.8 ms / 480.7 KB, holds 424 KB |
+| `XmlNode.Parse` and walk, 4,000 children in one of 80 namespaces of 4 KB (control) | 19.9 ms / 1.8 MB, holds 1,144 KB | 20.1 ms / 1.8 MB, holds 1,144 KB |
+| The same, children taking turns among them | 26.1 ms / 32.5 MB, holds 32,577 KB | 22.6 ms / 2.7 MB, holds 1,763 KB |
+| `Deserialize<HashSet<long>>`, 40,000 items with different hash codes (control) | 2.2 ms / 1.8 MB | 1.0 ms / 1.8 MB |
+| The same, 40,000 items whose default hash code is zero | 1,068 ms / 1.8 MB | 1.1 ms / 1.8 MB |
+| `Deserialize<Dictionary<Guid, int>>`, 40,000 keys with different hash codes (control) | | 3.9 ms / 4.4 MB |
+| The same, 40,000 keys whose default hash code is zero | | 4.1 ms / 4.4 MB |
+
+The deserializer's "after" rows are from a short BenchmarkDotNet run of `XmlSerializerWorstCaseBenchmarks`, in process. The writer's extra 2 MB on the binding rows is the index, eight arrays sized to the 28,800 bindings. The tree's extra memory is one copy of each distinct name's bytes. The 16 MB row allocates the copy of the URI the declaration writes.
+
+Regression tests: `XmlWriterComplexityTests` (eight shapes), `XmlSerializerComplexityTests` (two) and `Utf8XmlReaderComplexityTests` each hold a worst-case document to a ratio of a same-size control. With the change switched off the writer ratios were 9.7×, 9.5×, 127×, 10.4× (bound 8, four times the bindings), 21×, 10×, 213× and 197×, and the deserializer's 18.6× and 559×; with it, in Release, every one is 1.02× to 1.11× except the raw value, which is 3.7× for four times the bindings. `XmlWriterNamespaceIndexTests`, `XmlWriterNamespaceIdentityTests`, `XmlNameStringsTests`, `XmlKeyComparerTests` and `XmlDocumentInternalsTests` hold the new paths to exact results. Running the whole suite with both writer thresholds at their lowest gave the same results as the searches.
+
+Benchmarks: `XmlWriterWorstCaseBenchmarks` and `XmlSerializerWorstCaseBenchmarks` put each shape beside its control at full size. Their numbers come from the end-of-task run.
 
 ---
 

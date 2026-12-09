@@ -1,0 +1,2574 @@
+------------------------------------------------------------
+CloudNimble.XmlEssentials.dll
+------------------------------------------------------------
+
+public static class CloudNimble.Text.Xml.KnownNamespaces
+{
+
+	public static System.Collections.Generic.IReadOnlyDictionary<string, string> Edmx { get; }
+
+	public static System.Collections.Generic.IReadOnlyDictionary<string, string> Podcast { get; }
+
+	public static System.Collections.Generic.IReadOnlyDictionary<string, string> Rss { get; }
+
+	public static System.Collections.Generic.IReadOnlyDictionary<string, string> Sitemap { get; }
+
+	public static System.Collections.Generic.IReadOnlyDictionary<string, string> Soap11 { get; }
+
+	public static System.Collections.Generic.IReadOnlyDictionary<string, string> Soap12 { get; }
+
+	public static System.Collections.Generic.IReadOnlyDictionary<string, string> Svg { get; }
+
+	public static System.Collections.Generic.IReadOnlyDictionary<string, string> XmlSchema { get; }
+
+}
+
+public sealed class CloudNimble.Text.Xml.Nodes.XmlAttributeNode : CloudNimble.Text.Xml.Nodes.XmlNode
+{
+
+	public XmlAttributeNode(string localName, string? value = null, string? namespaceUri = null, string? prefix = null)
+
+	public string LocalName { get; set; }
+
+	public override string? NamespaceUri { get; set; }
+
+	public string Prefix { get; set; }
+
+	public string Value { get; set; }
+
+	public override CloudNimble.Text.Xml.XmlValueKind ValueKind { get; }
+
+	public override CloudNimble.Text.Xml.Nodes.XmlNode DeepClone()
+
+	public override void WriteTo(CloudNimble.Text.Xml.Utf8XmlWriter writer)
+
+}
+
+public sealed class CloudNimble.Text.Xml.Nodes.XmlAttributeNodeList : System.Collections.Generic.ICollection<CloudNimble.Text.Xml.Nodes.XmlAttributeNode>, System.Collections.Generic.IEnumerable<CloudNimble.Text.Xml.Nodes.XmlAttributeNode>, System.Collections.Generic.IList<CloudNimble.Text.Xml.Nodes.XmlAttributeNode>, System.Collections.IEnumerable
+{
+
+	public int Count { get; }
+
+	public bool IsReadOnly { get; }
+
+	public CloudNimble.Text.Xml.Nodes.XmlAttributeNode this[int index] { get; set; }
+
+	public CloudNimble.Text.Xml.Nodes.XmlAttributeNode? this[string localName, string namespaceUri] { get; }
+
+	public CloudNimble.Text.Xml.Nodes.XmlAttributeNode? this[string localName] { get; }
+
+	public void Add(CloudNimble.Text.Xml.Nodes.XmlAttributeNode node)
+
+	public void Clear()
+
+	public bool Contains(CloudNimble.Text.Xml.Nodes.XmlAttributeNode item)
+
+	public void CopyTo(CloudNimble.Text.Xml.Nodes.XmlAttributeNode[] array, int arrayIndex)
+
+	public System.Collections.Generic.IEnumerator<CloudNimble.Text.Xml.Nodes.XmlAttributeNode> GetEnumerator()
+
+	public int IndexOf(CloudNimble.Text.Xml.Nodes.XmlAttributeNode item)
+
+	public void Insert(int index, CloudNimble.Text.Xml.Nodes.XmlAttributeNode node)
+
+	public bool Remove(CloudNimble.Text.Xml.Nodes.XmlAttributeNode node)
+
+	public void RemoveAt(int index)
+
+}
+
+public sealed class CloudNimble.Text.Xml.Nodes.XmlCDataNode : CloudNimble.Text.Xml.Nodes.XmlNode
+{
+
+	public XmlCDataNode(string? value = null)
+
+	public string Value { get; set; }
+
+	public override CloudNimble.Text.Xml.XmlValueKind ValueKind { get; }
+
+	public override CloudNimble.Text.Xml.Nodes.XmlNode DeepClone()
+
+	public override void WriteTo(CloudNimble.Text.Xml.Utf8XmlWriter writer)
+
+}
+
+public sealed class CloudNimble.Text.Xml.Nodes.XmlCommentNode : CloudNimble.Text.Xml.Nodes.XmlNode
+{
+
+	public XmlCommentNode(string? value = null)
+
+	public string Value { get; set; }
+
+	public override CloudNimble.Text.Xml.XmlValueKind ValueKind { get; }
+
+	public override CloudNimble.Text.Xml.Nodes.XmlNode DeepClone()
+
+	public override void WriteTo(CloudNimble.Text.Xml.Utf8XmlWriter writer)
+
+}
+
+public sealed class CloudNimble.Text.Xml.Nodes.XmlDeclarationNode : CloudNimble.Text.Xml.Nodes.XmlNode
+{
+
+	public XmlDeclarationNode()
+
+	public string Encoding { get; set; }
+
+	public bool? Standalone { get; set; }
+
+	public override CloudNimble.Text.Xml.XmlValueKind ValueKind { get; }
+
+	public string Version { get; set; }
+
+	public override CloudNimble.Text.Xml.Nodes.XmlNode DeepClone()
+
+	public override void WriteTo(CloudNimble.Text.Xml.Utf8XmlWriter writer)
+
+}
+
+public sealed class CloudNimble.Text.Xml.Nodes.XmlElementNode : CloudNimble.Text.Xml.Nodes.XmlNode, System.Collections.Generic.IEnumerable<CloudNimble.Text.Xml.Nodes.XmlNode>, System.Collections.IEnumerable
+{
+
+	public XmlElementNode(string localName, string? namespaceUri = null, string? prefix = null)
+
+	public CloudNimble.Text.Xml.Nodes.XmlAttributeNodeList Attributes { get; }
+
+	public CloudNimble.Text.Xml.Nodes.XmlNodeList Children { get; }
+
+	public string InnerText { get; set; }
+
+	public bool IsEmptyElement { get; set; }
+
+	public string LocalName { get; set; }
+
+	public override string? NamespaceUri { get; set; }
+
+	public string Prefix { get; set; }
+
+	public override CloudNimble.Text.Xml.XmlValueKind ValueKind { get; }
+
+	public CloudNimble.Text.Xml.Nodes.XmlElementNode? this[string localName, string namespaceUri] { get; }
+
+	public CloudNimble.Text.Xml.Nodes.XmlElementNode? this[string localName] { get; }
+
+	public void Add(CloudNimble.Text.Xml.Nodes.XmlNode node)
+
+	public CloudNimble.Text.Xml.Nodes.XmlElementNode AddElement(string localName, string? namespaceUri = null)
+
+	public override CloudNimble.Text.Xml.Nodes.XmlNode DeepClone()
+
+	public System.Collections.Generic.IEnumerator<CloudNimble.Text.Xml.Nodes.XmlNode> GetEnumerator()
+
+	public CloudNimble.Text.Xml.Nodes.XmlAttributeNode SetAttribute(string localName, string? value, string? namespaceUri = null)
+
+	public override void WriteTo(CloudNimble.Text.Xml.Utf8XmlWriter writer)
+
+}
+
+public abstract class CloudNimble.Text.Xml.Nodes.XmlNode
+{
+
+	protected XmlNode()
+
+	public virtual string? NamespaceUri { get; set; }
+
+	public CloudNimble.Text.Xml.Nodes.XmlNode? Parent { get; }
+
+	public abstract CloudNimble.Text.Xml.XmlValueKind ValueKind { get; }
+
+	public abstract CloudNimble.Text.Xml.Nodes.XmlNode DeepClone()
+
+	public static CloudNimble.Text.Xml.Nodes.XmlNode Parse(System.ReadOnlySpan<byte> xml)
+
+	public static CloudNimble.Text.Xml.Nodes.XmlNode Parse(string xml)
+
+	public static CloudNimble.Text.Xml.Nodes.XmlNode ParseValue(ref CloudNimble.Text.Xml.Utf8XmlReader reader)
+
+	public override string ToString()
+
+	public abstract void WriteTo(CloudNimble.Text.Xml.Utf8XmlWriter writer)
+
+}
+
+public sealed class CloudNimble.Text.Xml.Nodes.XmlNodeList : System.Collections.Generic.ICollection<CloudNimble.Text.Xml.Nodes.XmlNode>, System.Collections.Generic.IEnumerable<CloudNimble.Text.Xml.Nodes.XmlNode>, System.Collections.Generic.IList<CloudNimble.Text.Xml.Nodes.XmlNode>, System.Collections.IEnumerable
+{
+
+	public int Count { get; }
+
+	public bool IsReadOnly { get; }
+
+	public CloudNimble.Text.Xml.Nodes.XmlNode this[int index] { get; set; }
+
+	public void Add(CloudNimble.Text.Xml.Nodes.XmlNode node)
+
+	public void Clear()
+
+	public bool Contains(CloudNimble.Text.Xml.Nodes.XmlNode item)
+
+	public void CopyTo(CloudNimble.Text.Xml.Nodes.XmlNode[] array, int arrayIndex)
+
+	public System.Collections.Generic.IEnumerator<CloudNimble.Text.Xml.Nodes.XmlNode> GetEnumerator()
+
+	public int IndexOf(CloudNimble.Text.Xml.Nodes.XmlNode item)
+
+	public void Insert(int index, CloudNimble.Text.Xml.Nodes.XmlNode node)
+
+	public bool Remove(CloudNimble.Text.Xml.Nodes.XmlNode node)
+
+	public void RemoveAt(int index)
+
+}
+
+public sealed class CloudNimble.Text.Xml.Nodes.XmlProcessingInstructionNode : CloudNimble.Text.Xml.Nodes.XmlNode
+{
+
+	public XmlProcessingInstructionNode(string target, string? data = null)
+
+	public string? Data { get; set; }
+
+	public string Target { get; set; }
+
+	public override CloudNimble.Text.Xml.XmlValueKind ValueKind { get; }
+
+	public override CloudNimble.Text.Xml.Nodes.XmlNode DeepClone()
+
+	public override void WriteTo(CloudNimble.Text.Xml.Utf8XmlWriter writer)
+
+}
+
+public sealed class CloudNimble.Text.Xml.Nodes.XmlTextNode : CloudNimble.Text.Xml.Nodes.XmlNode
+{
+
+	public XmlTextNode(string? value = null)
+
+	public string Value { get; set; }
+
+	public override CloudNimble.Text.Xml.XmlValueKind ValueKind { get; }
+
+	public override CloudNimble.Text.Xml.Nodes.XmlNode DeepClone()
+
+	public override void WriteTo(CloudNimble.Text.Xml.Utf8XmlWriter writer)
+
+}
+
+[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+public sealed class CloudNimble.Text.Xml.Serialization.DefaultXmlTypeInfoResolver : CloudNimble.Text.Xml.Serialization.IXmlTypeInfoResolver
+{
+
+	public static CloudNimble.Text.Xml.Serialization.DefaultXmlTypeInfoResolver Instance { get; }
+
+	public CloudNimble.Text.Xml.Serialization.XmlTypeInfo? GetTypeInfo(System.Type type, CloudNimble.Text.Xml.XmlSerializerOptions options)
+
+}
+
+public interface CloudNimble.Text.Xml.Serialization.IXmlTypeInfoResolver
+{
+
+	CloudNimble.Text.Xml.Serialization.XmlTypeInfo? GetTypeInfo(System.Type type, CloudNimble.Text.Xml.XmlSerializerOptions options)
+
+}
+
+[System.AttributeUsageAttribute(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+public sealed class CloudNimble.Text.Xml.Serialization.XmlArrayAttribute : System.Attribute
+{
+
+	public XmlArrayAttribute()
+
+	public XmlArrayAttribute(string elementName)
+
+	public string? ElementName { get; set; }
+
+	public string? Namespace { get; set; }
+
+	public int Order { get; set; }
+
+}
+
+[System.AttributeUsageAttribute(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = true)]
+public class CloudNimble.Text.Xml.Serialization.XmlArrayItemAttribute : System.Attribute
+{
+
+	public XmlArrayItemAttribute()
+
+	public XmlArrayItemAttribute(string elementName)
+
+	public string? ElementName { get; set; }
+
+	public string? Namespace { get; set; }
+
+	public virtual System.Type? Type { get; }
+
+}
+
+[System.AttributeUsageAttribute(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = true)]
+public sealed class CloudNimble.Text.Xml.Serialization.XmlArrayItemAttribute<T> : CloudNimble.Text.Xml.Serialization.XmlArrayItemAttribute
+{
+
+	public XmlArrayItemAttribute()
+
+	public XmlArrayItemAttribute(string elementName)
+
+	public override System.Type Type { get; }
+
+}
+
+[System.AttributeUsageAttribute(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+public sealed class CloudNimble.Text.Xml.Serialization.XmlAttributeAttribute : System.Attribute
+{
+
+	public XmlAttributeAttribute()
+
+	public XmlAttributeAttribute(string attributeName)
+
+	public XmlAttributeAttribute(string attributeName, string? namespaceUri)
+
+	public string? AttributeName { get; set; }
+
+	public string? Namespace { get; set; }
+
+}
+
+[System.AttributeUsageAttribute(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+public sealed class CloudNimble.Text.Xml.Serialization.XmlCDataAttribute : System.Attribute
+{
+
+	public XmlCDataAttribute()
+
+}
+
+[System.AttributeUsageAttribute(System.AttributeTargets.Constructor, AllowMultiple = false)]
+public sealed class CloudNimble.Text.Xml.Serialization.XmlConstructorAttribute : System.Attribute
+{
+
+	public XmlConstructorAttribute()
+
+}
+
+public abstract class CloudNimble.Text.Xml.Serialization.XmlConverter
+{
+
+	public abstract bool CanConvert(System.Type typeToConvert)
+
+}
+
+public abstract class CloudNimble.Text.Xml.Serialization.XmlConverter<T> : CloudNimble.Text.Xml.Serialization.XmlConverter
+{
+
+	protected XmlConverter()
+
+	public virtual bool HandleNull { get; }
+
+	public override bool CanConvert(System.Type typeToConvert)
+
+	public abstract T? Read(ref CloudNimble.Text.Xml.Utf8XmlReader reader, System.Type typeToConvert, CloudNimble.Text.Xml.XmlSerializerOptions options)
+
+	public virtual T? ReadAsAttribute(ref CloudNimble.Text.Xml.Utf8XmlReader reader, System.Type typeToConvert, CloudNimble.Text.Xml.XmlSerializerOptions options)
+
+	public virtual T? ReadLexical(System.ReadOnlySpan<byte> utf8, CloudNimble.Text.Xml.XmlSerializerOptions options)
+
+	public abstract void Write(CloudNimble.Text.Xml.Utf8XmlWriter writer, T value, CloudNimble.Text.Xml.XmlSerializerOptions options)
+
+	public virtual void WriteAsAttribute(CloudNimble.Text.Xml.Utf8XmlWriter writer, CloudNimble.Text.Xml.XmlName name, T value, CloudNimble.Text.Xml.XmlSerializerOptions options)
+
+}
+
+[System.AttributeUsageAttribute(System.AttributeTargets.Class | System.AttributeTargets.Struct | System.AttributeTargets.Enum | System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+public abstract class CloudNimble.Text.Xml.Serialization.XmlConverterAttribute : System.Attribute
+{
+
+	protected XmlConverterAttribute()
+
+	public abstract System.Type ConverterType { get; }
+
+}
+
+public sealed class CloudNimble.Text.Xml.Serialization.XmlConverterAttribute<TConverter> : CloudNimble.Text.Xml.Serialization.XmlConverterAttribute where TConverter : CloudNimble.Text.Xml.Serialization.XmlConverter, new()
+{
+
+	public XmlConverterAttribute()
+
+	public override System.Type ConverterType { get; }
+
+}
+
+public abstract class CloudNimble.Text.Xml.Serialization.XmlConverterFactory : CloudNimble.Text.Xml.Serialization.XmlConverter
+{
+
+	protected XmlConverterFactory()
+
+	public abstract CloudNimble.Text.Xml.Serialization.XmlConverter? CreateConverter(System.Type typeToConvert, CloudNimble.Text.Xml.XmlSerializerOptions options)
+
+}
+
+[System.AttributeUsageAttribute(System.AttributeTargets.Class | System.AttributeTargets.Interface, AllowMultiple = true)]
+public abstract class CloudNimble.Text.Xml.Serialization.XmlDerivedTypeAttribute : System.Attribute
+{
+
+	public XmlDerivedTypeAttribute()
+
+	public abstract System.Type DerivedType { get; }
+
+	public string? Namespace { get; set; }
+
+	public object? TypeDiscriminator { get; protected set; }
+
+}
+
+[System.AttributeUsageAttribute(System.AttributeTargets.Class | System.AttributeTargets.Interface, AllowMultiple = true)]
+public sealed class CloudNimble.Text.Xml.Serialization.XmlDerivedTypeAttribute<T> : CloudNimble.Text.Xml.Serialization.XmlDerivedTypeAttribute
+{
+
+	public XmlDerivedTypeAttribute()
+
+	public XmlDerivedTypeAttribute(string typeDiscriminator)
+
+	public override System.Type DerivedType { get; }
+
+}
+
+[System.AttributeUsageAttribute(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = true)]
+public class CloudNimble.Text.Xml.Serialization.XmlElementAttribute : System.Attribute
+{
+
+	public XmlElementAttribute()
+
+	public XmlElementAttribute(string elementName)
+
+	public XmlElementAttribute(string elementName, string? namespaceUri)
+
+	public string? ElementName { get; set; }
+
+	public bool IsNullable { get; set; }
+
+	public string? Namespace { get; set; }
+
+	public int Order { get; set; }
+
+	public virtual System.Type? Type { get; }
+
+}
+
+[System.AttributeUsageAttribute(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = true)]
+public sealed class CloudNimble.Text.Xml.Serialization.XmlElementAttribute<T> : CloudNimble.Text.Xml.Serialization.XmlElementAttribute
+{
+
+	public XmlElementAttribute()
+
+	public XmlElementAttribute(string elementName)
+
+	public XmlElementAttribute(string elementName, string? namespaceUri)
+
+	public override System.Type Type { get; }
+
+}
+
+public sealed class CloudNimble.Text.Xml.Serialization.XmlExtensionData
+{
+
+	public XmlExtensionData()
+
+	public System.Collections.Generic.Dictionary<CloudNimble.Text.Xml.XmlName, string> Attributes { get; }
+
+	public System.Collections.Generic.List<CloudNimble.Text.Xml.Nodes.XmlElementNode> Elements { get; }
+
+}
+
+[System.AttributeUsageAttribute(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+public sealed class CloudNimble.Text.Xml.Serialization.XmlExtensionDataAttribute : System.Attribute
+{
+
+	public XmlExtensionDataAttribute()
+
+}
+
+[System.AttributeUsageAttribute(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+public sealed class CloudNimble.Text.Xml.Serialization.XmlIgnoreAttribute : System.Attribute
+{
+
+	public XmlIgnoreAttribute()
+
+	public CloudNimble.Text.Xml.Serialization.XmlIgnoreCondition Condition { get; set; }
+
+}
+
+public enum CloudNimble.Text.Xml.Serialization.XmlIgnoreCondition
+{
+
+	Never = 0
+
+	Always = 1
+
+	WhenWritingDefault = 2
+
+	WhenWritingNull = 3
+
+	WhenWriting = 4
+
+	WhenReading = 5
+
+	WhenWritingNullReference = 6
+
+}
+
+[System.AttributeUsageAttribute(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+public sealed class CloudNimble.Text.Xml.Serialization.XmlIncludeAttribute : System.Attribute
+{
+
+	public XmlIncludeAttribute()
+
+}
+
+public enum CloudNimble.Text.Xml.Serialization.XmlKnownNamingPolicy
+{
+
+	Unspecified = 0
+
+	CamelCase = 1
+
+	SnakeCaseLower = 2
+
+	SnakeCaseUpper = 3
+
+	KebabCaseLower = 4
+
+	KebabCaseUpper = 5
+
+	PascalCase = 6
+
+}
+
+public static class CloudNimble.Text.Xml.Serialization.XmlMetadataServices
+{
+
+	[System.ComponentModel.EditorBrowsableAttribute(System.ComponentModel.EditorBrowsableState.Never)]
+	public static bool CanUseSerializeHandler(CloudNimble.Text.Xml.XmlSerializerOptions options, CloudNimble.Text.Xml.XmlNamingPolicy? elementNamingPolicy, CloudNimble.Text.Xml.XmlNamingPolicy? attributeNamingPolicy, CloudNimble.Text.Xml.XmlPropertyMapping defaultPropertyMapping, CloudNimble.Text.Xml.XmlCollectionMapping defaultCollectionMapping, bool includeFields, params System.ReadOnlySpan<System.Type> directTypes)
+
+	[System.ComponentModel.EditorBrowsableAttribute(System.ComponentModel.EditorBrowsableState.Never)]
+	public static CloudNimble.Text.Xml.Serialization.XmlTypeInfo<TElement[]> CreateArrayInfo<TElement>(CloudNimble.Text.Xml.XmlSerializerOptions options)
+
+	[System.ComponentModel.EditorBrowsableAttribute(System.ComponentModel.EditorBrowsableState.Never)]
+	public static CloudNimble.Text.Xml.Serialization.XmlPropertyInfoValues<TDeclaring, TElement[]> CreateArrayPropertyInfo<TDeclaring, TElement>(CloudNimble.Text.Xml.Serialization.XmlPropertyInfoValues<TDeclaring, TElement[]> propertyInfo)
+
+	[System.ComponentModel.EditorBrowsableAttribute(System.ComponentModel.EditorBrowsableState.Never)]
+	public static CloudNimble.Text.Xml.Serialization.XmlTypeInfo<T> CreateBuiltInInfo<T>(CloudNimble.Text.Xml.XmlSerializerOptions options)
+
+	[System.ComponentModel.EditorBrowsableAttribute(System.ComponentModel.EditorBrowsableState.Never)]
+	public static CloudNimble.Text.Xml.Serialization.XmlTypeInfo<TCollection> CreateCollectionInfo<TCollection, TElement>(CloudNimble.Text.Xml.XmlSerializerOptions options)
+
+	[System.ComponentModel.EditorBrowsableAttribute(System.ComponentModel.EditorBrowsableState.Never)]
+	public static CloudNimble.Text.Xml.Serialization.XmlPropertyInfoValues<TDeclaring, TCollection> CreateCollectionPropertyInfo<TDeclaring, TCollection, TElement>(CloudNimble.Text.Xml.Serialization.XmlPropertyInfoValues<TDeclaring, TCollection> propertyInfo)
+
+	[System.ComponentModel.EditorBrowsableAttribute(System.ComponentModel.EditorBrowsableState.Never)]
+	public static CloudNimble.Text.Xml.Serialization.XmlTypeInfo<TDictionary> CreateDictionaryInfo<TDictionary, TKey, TValue>(CloudNimble.Text.Xml.XmlSerializerOptions options) where TDictionary : System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<TKey, TValue>> where TKey : notnull
+
+	[System.ComponentModel.EditorBrowsableAttribute(System.ComponentModel.EditorBrowsableState.Never)]
+	public static CloudNimble.Text.Xml.Serialization.XmlTypeInfo<T> CreateEnumInfo<T>(CloudNimble.Text.Xml.XmlSerializerOptions options) where T : struct, System.Enum
+
+	public static CloudNimble.Text.Xml.XmlException CreateException(string message)
+
+	[System.ComponentModel.EditorBrowsableAttribute(System.ComponentModel.EditorBrowsableState.Never)]
+	public static CloudNimble.Text.Xml.Serialization.XmlTypeInfo<T?> CreateNullableInfo<T>(CloudNimble.Text.Xml.XmlSerializerOptions options) where T : struct
+
+	[System.ComponentModel.EditorBrowsableAttribute(System.ComponentModel.EditorBrowsableState.Never)]
+	public static CloudNimble.Text.Xml.Serialization.XmlPropertyInfoValues<TDeclaring, T?> CreateNullablePropertyInfo<TDeclaring, T>(CloudNimble.Text.Xml.Serialization.XmlPropertyInfoValues<TDeclaring, T?> propertyInfo) where T : struct
+
+	[System.ComponentModel.EditorBrowsableAttribute(System.ComponentModel.EditorBrowsableState.Never)]
+	public static CloudNimble.Text.Xml.Serialization.XmlTypeInfo<T> CreateObjectInfo<T>(CloudNimble.Text.Xml.XmlSerializerOptions options, CloudNimble.Text.Xml.Serialization.XmlObjectInfoValues<T> objectInfo)
+
+	[System.ComponentModel.EditorBrowsableAttribute(System.ComponentModel.EditorBrowsableState.Never)]
+	public static CloudNimble.Text.Xml.Serialization.XmlPropertyInfoValues<TDeclaring, TValue> CreateStructPropertyInfo<TDeclaring, TValue>(CloudNimble.Text.Xml.Serialization.XmlPropertyInfoValues<TDeclaring, TValue> propertyInfo) where TDeclaring : struct
+
+	public static CloudNimble.Text.Xml.Serialization.XmlTypeInfo<T> CreateValueInfo<T>(CloudNimble.Text.Xml.XmlSerializerOptions options, CloudNimble.Text.Xml.Serialization.XmlConverter<T> converter)
+
+	[System.ComponentModel.EditorBrowsableAttribute(System.ComponentModel.EditorBrowsableState.Never)]
+	public static CloudNimble.Text.Xml.Serialization.XmlPropertyInfoValues<TDeclaring, TValue> CreateValuePropertyInfo<TDeclaring, TValue>(CloudNimble.Text.Xml.Serialization.XmlPropertyInfoValues<TDeclaring, TValue> propertyInfo) where TValue : struct
+
+	[System.ComponentModel.EditorBrowsableAttribute(System.ComponentModel.EditorBrowsableState.Never)]
+	public static CloudNimble.Text.Xml.Serialization.XmlTypeInfo? GetBuiltInTypeInfo(System.Type type, CloudNimble.Text.Xml.XmlSerializerOptions options)
+
+	[System.ComponentModel.EditorBrowsableAttribute(System.ComponentModel.EditorBrowsableState.Never)]
+	public static void RegisterClosedDerivedType<TClosed, TDerived>() where TDerived : TClosed
+
+	[System.ComponentModel.EditorBrowsableAttribute(System.ComponentModel.EditorBrowsableState.Never)]
+	public static void RegisterCollection<TCollection, TElement>()
+
+	[System.ComponentModel.EditorBrowsableAttribute(System.ComponentModel.EditorBrowsableState.Never)]
+	public static void RegisterDictionary<TDictionary, TKey, TValue>()
+
+	public static void Write<T>(CloudNimble.Text.Xml.Utf8XmlWriter writer, T value, CloudNimble.Text.Xml.Serialization.XmlTypeInfo<T> typeInfo)
+
+	public static void WriteAttribute<T>(CloudNimble.Text.Xml.Utf8XmlWriter writer, CloudNimble.Text.Xml.XmlName name, T value, CloudNimble.Text.Xml.Serialization.XmlTypeInfo<T> typeInfo)
+
+	[System.ComponentModel.EditorBrowsableAttribute(System.ComponentModel.EditorBrowsableState.Never)]
+	public static void WriteCData(CloudNimble.Text.Xml.Utf8XmlWriter writer, System.ReadOnlySpan<char> text)
+
+	[System.ComponentModel.EditorBrowsableAttribute(System.ComponentModel.EditorBrowsableState.Never)]
+	public static void WriteLeafEnd(CloudNimble.Text.Xml.Utf8XmlWriter writer, System.ReadOnlySpan<byte> closeTag)
+
+	[System.ComponentModel.EditorBrowsableAttribute(System.ComponentModel.EditorBrowsableState.Never)]
+	public static void WriteLeafStart(CloudNimble.Text.Xml.Utf8XmlWriter writer, System.ReadOnlySpan<byte> openTag)
+
+}
+
+[System.AttributeUsageAttribute(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+public sealed class CloudNimble.Text.Xml.Serialization.XmlMixedAttribute : System.Attribute
+{
+
+	public XmlMixedAttribute()
+
+}
+
+public abstract class CloudNimble.Text.Xml.Serialization.XmlMixedContentItem
+{
+
+	protected XmlMixedContentItem()
+
+}
+
+public sealed class CloudNimble.Text.Xml.Serialization.XmlMixedElement : CloudNimble.Text.Xml.Serialization.XmlMixedContentItem
+{
+
+	public XmlMixedElement()
+
+	public XmlMixedElement(CloudNimble.Text.Xml.Nodes.XmlElementNode element)
+
+	public CloudNimble.Text.Xml.Nodes.XmlElementNode? Element { get; set; }
+
+}
+
+public sealed class CloudNimble.Text.Xml.Serialization.XmlMixedText : CloudNimble.Text.Xml.Serialization.XmlMixedContentItem
+{
+
+	public XmlMixedText()
+
+	public XmlMixedText(string text)
+
+	public string Text { get; set; }
+
+}
+
+public sealed class CloudNimble.Text.Xml.Serialization.XmlNamedValue
+{
+
+	public XmlNamedValue()
+
+	public XmlNamedValue(string name, object? value)
+
+	public string Name { get; set; }
+
+	public string? Namespace { get; set; }
+
+	public object? Value { get; set; }
+
+}
+
+[System.AttributeUsageAttribute(System.AttributeTargets.Class | System.AttributeTargets.Struct | System.AttributeTargets.Interface, AllowMultiple = true)]
+public sealed class CloudNimble.Text.Xml.Serialization.XmlNamespaceDeclarationAttribute : System.Attribute
+{
+
+	public XmlNamespaceDeclarationAttribute(string prefix, string namespaceUri)
+
+	public string NamespaceUri { get; }
+
+	public string Prefix { get; }
+
+}
+
+[System.FlagsAttribute]
+public enum CloudNimble.Text.Xml.Serialization.XmlNumberHandling
+{
+
+	Strict = 0
+
+	AllowNamedFloatingPointLiterals = 1
+
+}
+
+public enum CloudNimble.Text.Xml.Serialization.XmlObjectCreationHandling
+{
+
+	Replace = 0
+
+	Populate = 1
+
+}
+
+[System.AttributeUsageAttribute(System.AttributeTargets.Class | System.AttributeTargets.Struct | System.AttributeTargets.Property | System.AttributeTargets.Field | System.AttributeTargets.Interface, AllowMultiple = false)]
+public sealed class CloudNimble.Text.Xml.Serialization.XmlObjectCreationHandlingAttribute : System.Attribute
+{
+
+	public XmlObjectCreationHandlingAttribute(CloudNimble.Text.Xml.Serialization.XmlObjectCreationHandling handling)
+
+	public CloudNimble.Text.Xml.Serialization.XmlObjectCreationHandling Handling { get; }
+
+}
+
+public sealed class CloudNimble.Text.Xml.Serialization.XmlObjectInfoValues<T>
+{
+
+	public XmlObjectInfoValues()
+
+	public System.Func<CloudNimble.Text.Xml.Serialization.XmlParameterInfoValues[]>? ConstructorParameterMetadataInitializer { get; init; }
+
+	public System.Func<T>? ObjectCreator { get; init; }
+
+	public System.Func<object?[], T>? ObjectWithParameterizedConstructorCreator { get; init; }
+
+	public System.Func<CloudNimble.Text.Xml.XmlSerializerOptions, CloudNimble.Text.Xml.Serialization.XmlPropertyInfoValues[]>? PropertyMetadataInitializer { get; init; }
+
+	public System.Action<CloudNimble.Text.Xml.Utf8XmlWriter, T, CloudNimble.Text.Xml.XmlSerializerOptions>? SerializeHandler { get; init; }
+
+}
+
+public sealed class CloudNimble.Text.Xml.Serialization.XmlParameterInfoValues
+{
+
+	public XmlParameterInfoValues()
+
+	public object? DefaultValue { get; init; }
+
+	public bool HasDefaultValue { get; init; }
+
+	public bool IsNullable { get; init; }
+
+	public string Name { get; init; }
+
+	public System.Type ParameterType { get; init; }
+
+	public int Position { get; init; }
+
+}
+
+[System.AttributeUsageAttribute(System.AttributeTargets.Class | System.AttributeTargets.Interface, AllowMultiple = false)]
+public sealed class CloudNimble.Text.Xml.Serialization.XmlPolymorphicAttribute : System.Attribute
+{
+
+	public XmlPolymorphicAttribute()
+
+	public CloudNimble.Text.Xml.XmlDiscriminatorPlacement DiscriminatorPlacement { get; set; }
+
+	public bool InferClosedTypePolymorphism { get; set; }
+
+	public string? TypeDiscriminatorPropertyName { get; set; }
+
+	public CloudNimble.Text.Xml.Serialization.XmlUnknownDerivedTypeHandling UnknownDerivedTypeHandling { get; set; }
+
+}
+
+public sealed class CloudNimble.Text.Xml.Serialization.XmlPropertyInfo
+{
+
+	public bool IsAttribute { get; }
+
+	public bool IsNillable { get; }
+
+	public bool IsRequired { get; }
+
+	public bool IsText { get; }
+
+	public CloudNimble.Text.Xml.XmlName Name { get; }
+
+	public int? Order { get; }
+
+	public System.Type PropertyType { get; }
+
+}
+
+public abstract class CloudNimble.Text.Xml.Serialization.XmlPropertyInfoValues
+{
+
+}
+
+public sealed class CloudNimble.Text.Xml.Serialization.XmlPropertyInfoValues<TDeclaring, TValue> : CloudNimble.Text.Xml.Serialization.XmlPropertyInfoValues
+{
+
+	public XmlPropertyInfoValues()
+
+	public System.Attribute[]? Attributes { get; init; }
+
+	public System.Func<TDeclaring, TValue>? Getter { get; init; }
+
+	public bool IsGetNullable { get; init; }
+
+	public bool IsProperty { get; init; }
+
+	public bool IsPublic { get; init; }
+
+	public bool IsRequired { get; init; }
+
+	public bool IsSetNullable { get; init; }
+
+	public bool IsVirtual { get; init; }
+
+	public string PropertyName { get; init; }
+
+	public CloudNimble.Text.Xml.Serialization.XmlPropertySetter<TDeclaring, TValue>? Setter { get; init; }
+
+}
+
+[System.AttributeUsageAttribute(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+public sealed class CloudNimble.Text.Xml.Serialization.XmlPropertyNameAttribute : System.Attribute
+{
+
+	public XmlPropertyNameAttribute(string name)
+
+	public string Name { get; }
+
+}
+
+[System.AttributeUsageAttribute(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+public sealed class CloudNimble.Text.Xml.Serialization.XmlPropertyOrderAttribute : System.Attribute
+{
+
+	public XmlPropertyOrderAttribute(int order)
+
+	public int Order { get; }
+
+}
+
+public delegate void CloudNimble.Text.Xml.Serialization.XmlPropertySetter<TDeclaring, TValue>(ref TDeclaring instance, TValue value)
+
+public abstract class CloudNimble.Text.Xml.Serialization.XmlReferenceHandler
+{
+
+	protected XmlReferenceHandler()
+
+	public static CloudNimble.Text.Xml.Serialization.XmlReferenceHandler IgnoreCycles { get; }
+
+	public static CloudNimble.Text.Xml.Serialization.XmlReferenceHandler Preserve { get; }
+
+	public abstract CloudNimble.Text.Xml.Serialization.XmlReferenceResolver CreateResolver()
+
+}
+
+public abstract class CloudNimble.Text.Xml.Serialization.XmlReferenceResolver
+{
+
+	protected XmlReferenceResolver()
+
+	public abstract void AddReference(string referenceId, object value)
+
+	public abstract string GetReference(object value, out bool alreadyExists)
+
+	public abstract object? ResolveReference(string referenceId)
+
+}
+
+[System.AttributeUsageAttribute(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+public sealed class CloudNimble.Text.Xml.Serialization.XmlRequiredAttribute : System.Attribute
+{
+
+	public XmlRequiredAttribute()
+
+}
+
+[System.AttributeUsageAttribute(System.AttributeTargets.Class | System.AttributeTargets.Struct | System.AttributeTargets.Interface, AllowMultiple = false)]
+public sealed class CloudNimble.Text.Xml.Serialization.XmlRootAttribute : System.Attribute
+{
+
+	public XmlRootAttribute()
+
+	public XmlRootAttribute(string elementName)
+
+	public string? ElementName { get; set; }
+
+	public string? Namespace { get; set; }
+
+}
+
+[System.AttributeUsageAttribute(System.AttributeTargets.Class, AllowMultiple = true)]
+public sealed class CloudNimble.Text.Xml.Serialization.XmlSerializableAttribute<T> : System.Attribute
+{
+
+	public XmlSerializableAttribute()
+
+	public CloudNimble.Text.Xml.Serialization.XmlSourceGenerationMode GenerationMode { get; set; }
+
+	public System.Type Type { get; }
+
+	public string? TypeInfoPropertyName { get; set; }
+
+}
+
+public abstract class CloudNimble.Text.Xml.Serialization.XmlSerializerContext : CloudNimble.Text.Xml.Serialization.IXmlTypeInfoResolver
+{
+
+	protected XmlSerializerContext(CloudNimble.Text.Xml.XmlSerializerOptions? options)
+
+	public CloudNimble.Text.Xml.XmlSerializerOptions Options { get; }
+
+	public abstract CloudNimble.Text.Xml.Serialization.XmlTypeInfo? GetTypeInfo(System.Type type)
+
+}
+
+[System.FlagsAttribute]
+public enum CloudNimble.Text.Xml.Serialization.XmlSourceGenerationMode
+{
+
+	Default = 0
+
+	Metadata = 1
+
+	Serialization = 2
+
+}
+
+[System.AttributeUsageAttribute(System.AttributeTargets.Class, AllowMultiple = false)]
+public sealed class CloudNimble.Text.Xml.Serialization.XmlSourceGenerationOptionsAttribute : System.Attribute
+{
+
+	public XmlSourceGenerationOptionsAttribute()
+
+	public CloudNimble.Text.Xml.Serialization.XmlKnownNamingPolicy AttributeNamingPolicy { get; set; }
+
+	public CloudNimble.Text.Xml.XmlCharHandling CharHandling { get; set; }
+
+	public CloudNimble.Text.Xml.XmlCollectionMapping DefaultCollectionMapping { get; set; }
+
+	public CloudNimble.Text.Xml.Serialization.XmlIgnoreCondition DefaultIgnoreCondition { get; set; }
+
+	public string? DefaultNamespace { get; set; }
+
+	public CloudNimble.Text.Xml.XmlPropertyMapping DefaultPropertyMapping { get; set; }
+
+	public CloudNimble.Text.Xml.Serialization.XmlKnownNamingPolicy ElementNamingPolicy { get; set; }
+
+	public bool EmitByteOrderMark { get; set; }
+
+	public CloudNimble.Text.Xml.XmlEnumHandling EnumHandling { get; set; }
+
+	public CloudNimble.Text.Xml.Serialization.XmlSourceGenerationMode GenerationMode { get; set; }
+
+	public bool IgnoreReadOnlyFields { get; set; }
+
+	public bool IgnoreReadOnlyProperties { get; set; }
+
+	public bool IncludeFields { get; set; }
+
+	public int MaxDepth { get; set; }
+
+	public CloudNimble.Text.Xml.XmlMemberOrder MemberOrder { get; set; }
+
+	public bool OmitXmlDeclaration { get; set; }
+
+	public CloudNimble.Text.Xml.Serialization.XmlObjectCreationHandling PreferredObjectCreationHandling { get; set; }
+
+	public bool PropertyNameCaseInsensitive { get; set; }
+
+	public CloudNimble.Text.Xml.Serialization.XmlKnownNamingPolicy PropertyNamingPolicy { get; set; }
+
+	public bool RespectNullableAnnotations { get; set; }
+
+	public CloudNimble.Text.Xml.Serialization.XmlUnknownTypeHandling UnknownTypeHandling { get; set; }
+
+	public CloudNimble.Text.Xml.XmlUtcOffsetHandling UtcOffsetHandling { get; set; }
+
+	public bool WriteIndented { get; set; }
+
+	public CloudNimble.Text.Xml.XmlVersion XmlVersion { get; set; }
+
+}
+
+[System.AttributeUsageAttribute(System.AttributeTargets.Property | System.AttributeTargets.Field, AllowMultiple = false)]
+public sealed class CloudNimble.Text.Xml.Serialization.XmlTextAttribute : System.Attribute
+{
+
+	public XmlTextAttribute()
+
+}
+
+public abstract class CloudNimble.Text.Xml.Serialization.XmlTypeInfo
+{
+
+	public CloudNimble.Text.Xml.Serialization.XmlConverter Converter { get; }
+
+	public bool IsNillable { get; }
+
+	public CloudNimble.Text.Xml.XmlSerializerOptions Options { get; }
+
+	public virtual System.Collections.Generic.IList<CloudNimble.Text.Xml.Serialization.XmlPropertyInfo> Properties { get; }
+
+	public CloudNimble.Text.Xml.XmlName RootName { get; }
+
+	public System.Type Type { get; }
+
+}
+
+public abstract class CloudNimble.Text.Xml.Serialization.XmlTypeInfo<T> : CloudNimble.Text.Xml.Serialization.XmlTypeInfo
+{
+
+	public CloudNimble.Text.Xml.Serialization.XmlConverter<T> Converter { get; }
+
+	public virtual System.Func<T>? CreateObject { get; }
+
+}
+
+public enum CloudNimble.Text.Xml.Serialization.XmlUnknownDerivedTypeHandling
+{
+
+	FailSerialization = 0
+
+	FallBackToBaseType = 1
+
+	FallBackToNearestAncestor = 2
+
+}
+
+public enum CloudNimble.Text.Xml.Serialization.XmlUnknownTypeHandling
+{
+
+	XmlElement = 0
+
+	XmlNode = 1
+
+}
+
+public enum CloudNimble.Text.Xml.Serialization.XmlUnmappedMemberHandling : byte
+{
+
+	Skip = 0
+
+	Disallow = 1
+
+}
+
+public ref struct CloudNimble.Text.Xml.Utf8XmlReader
+{
+
+	public Utf8XmlReader(System.Buffers.ReadOnlySequence<byte> utf8Xml)
+
+	public Utf8XmlReader(System.Buffers.ReadOnlySequence<byte> utf8Xml, CloudNimble.Text.Xml.XmlReaderOptions options)
+
+	public Utf8XmlReader(System.Buffers.ReadOnlySequence<byte> utf8Xml, bool isFinalBlock, CloudNimble.Text.Xml.XmlReaderState state)
+
+	public Utf8XmlReader(System.ReadOnlySpan<byte> utf8Xml)
+
+	public Utf8XmlReader(System.ReadOnlySpan<byte> utf8Xml, CloudNimble.Text.Xml.XmlReaderOptions options)
+
+	public Utf8XmlReader(System.ReadOnlySpan<byte> utf8Xml, System.Span<byte> scratch, CloudNimble.Text.Xml.XmlReaderOptions options)
+
+	public Utf8XmlReader(System.ReadOnlySpan<byte> utf8Xml, System.Span<byte> scratch, bool isFinalBlock, CloudNimble.Text.Xml.XmlReaderState state)
+
+	public Utf8XmlReader(System.ReadOnlySpan<byte> utf8Xml, bool isFinalBlock, CloudNimble.Text.Xml.XmlReaderState state)
+
+	public readonly int AttributeCount { get; }
+
+	public readonly long BytesConsumed { get; }
+
+	public readonly int CurrentDepth { get; }
+
+	public readonly CloudNimble.Text.Xml.XmlReaderState CurrentState { get; }
+
+	public readonly bool HasAttributes { get; }
+
+	public readonly bool IsEmptyElement { get; }
+
+	public readonly bool IsFinalBlock { get; }
+
+	public readonly System.ReadOnlySpan<byte> LocalNameSpan { get; }
+
+	public readonly System.ReadOnlySpan<byte> NamespaceUriSpan { get; }
+
+	public readonly System.SequencePosition Position { get; }
+
+	public readonly System.ReadOnlySpan<byte> PrefixSpan { get; }
+
+	public readonly long TokenStartIndex { get; }
+
+	public readonly CloudNimble.Text.Xml.XmlTokenType TokenType { get; }
+
+	public readonly bool ValueIsEscaped { get; }
+
+	public readonly System.ReadOnlySpan<byte> ValueSpan { get; }
+
+	public readonly CloudNimble.Text.Xml.XmlVersion Version { get; }
+
+	public readonly int CopyString(System.Span<byte> utf8Destination)
+
+	public readonly int CopyString(System.Span<char> destination)
+
+	public readonly bool GetBoolean()
+
+	public readonly byte GetByte()
+
+	public readonly byte[] GetBytesFromBase64()
+
+	public readonly string GetComment()
+
+	public readonly System.DateOnly GetDateOnly()
+
+	public readonly System.DateTime GetDateTime()
+
+	public readonly System.DateTimeOffset GetDateTimeOffset()
+
+	public readonly decimal GetDecimal()
+
+	public readonly double GetDouble()
+
+	public readonly System.Guid GetGuid()
+
+	public readonly short GetInt16()
+
+	public readonly int GetInt32()
+
+	public readonly long GetInt64()
+
+	public readonly bool GetNil()
+
+	[System.CLSCompliantAttribute(false)]
+	public readonly sbyte GetSByte()
+
+	public readonly float GetSingle()
+
+	public readonly string? GetString()
+
+	public readonly System.TimeOnly GetTimeOnly()
+
+	public readonly System.TimeSpan GetTimeSpan()
+
+	[System.CLSCompliantAttribute(false)]
+	public readonly ushort GetUInt16()
+
+	[System.CLSCompliantAttribute(false)]
+	public readonly uint GetUInt32()
+
+	[System.CLSCompliantAttribute(false)]
+	public readonly ulong GetUInt64()
+
+	public readonly bool LocalNameEquals(System.ReadOnlySpan<byte> utf8LocalName)
+
+	public readonly bool LocalNameEquals(System.ReadOnlySpan<char> localName)
+
+	public readonly bool LocalNameEquals(string? localName)
+
+	public void MoveToElement()
+
+	public bool MoveToNextAttribute()
+
+	public readonly bool NamespaceUriEquals(System.ReadOnlySpan<byte> utf8NamespaceUri)
+
+	public readonly bool NamespaceUriEquals(System.ReadOnlySpan<char> namespaceUri)
+
+	public readonly bool NamespaceUriEquals(string? namespaceUri)
+
+	public bool Read()
+
+	public void Skip()
+
+	public readonly bool TryGetByte(out byte value)
+
+	public readonly bool TryGetBytesFromBase64([System.Diagnostics.CodeAnalysis.NotNullWhenAttribute(true)] out byte[]? value)
+
+	public readonly bool TryGetDateOnly(out System.DateOnly value)
+
+	public readonly bool TryGetDateTime(out System.DateTime value)
+
+	public readonly bool TryGetDateTimeOffset(out System.DateTimeOffset value)
+
+	public readonly bool TryGetDecimal(out decimal value)
+
+	public readonly bool TryGetDouble(out double value)
+
+	public readonly bool TryGetGuid(out System.Guid value)
+
+	public readonly bool TryGetInt16(out short value)
+
+	public readonly bool TryGetInt32(out int value)
+
+	public readonly bool TryGetInt64(out long value)
+
+	[System.CLSCompliantAttribute(false)]
+	public readonly bool TryGetSByte(out sbyte value)
+
+	public readonly bool TryGetSingle(out float value)
+
+	public readonly bool TryGetTimeOnly(out System.TimeOnly value)
+
+	public readonly bool TryGetTimeSpan(out System.TimeSpan value)
+
+	[System.CLSCompliantAttribute(false)]
+	public readonly bool TryGetUInt16(out ushort value)
+
+	[System.CLSCompliantAttribute(false)]
+	public readonly bool TryGetUInt32(out uint value)
+
+	[System.CLSCompliantAttribute(false)]
+	public readonly bool TryGetUInt64(out ulong value)
+
+	public bool TrySkip()
+
+	public readonly bool ValueTextEquals(System.ReadOnlySpan<byte> utf8Text)
+
+	public readonly bool ValueTextEquals(System.ReadOnlySpan<char> text)
+
+	public readonly bool ValueTextEquals(string? text)
+
+}
+
+public sealed class CloudNimble.Text.Xml.Utf8XmlWriter : System.IAsyncDisposable, System.IDisposable
+{
+
+	public Utf8XmlWriter(System.Buffers.IBufferWriter<byte> bufferWriter, CloudNimble.Text.Xml.XmlWriterOptions options = default(CloudNimble.Text.Xml.XmlWriterOptions))
+
+	public Utf8XmlWriter(System.IO.Stream utf8Xml, CloudNimble.Text.Xml.XmlWriterOptions options = default(CloudNimble.Text.Xml.XmlWriterOptions))
+
+	public long BytesCommitted { get; }
+
+	public int BytesPending { get; }
+
+	public int CurrentDepth { get; }
+
+	public CloudNimble.Text.Xml.XmlWriterOptions Options { get; }
+
+	public void Dispose()
+
+	public System.Threading.Tasks.ValueTask DisposeAsync()
+
+	public void Flush()
+
+	public System.Threading.Tasks.Task FlushAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+
+	public void Reset()
+
+	public void Reset(System.Buffers.IBufferWriter<byte> bufferWriter)
+
+	public void Reset(System.IO.Stream utf8Xml)
+
+	public void WriteAttributeNumber(string name, double value)
+
+	public void WriteAttributeNumber(string name, int value)
+
+	public void WriteAttributeNumber(string name, long value)
+
+	public void WriteAttributeString(System.ReadOnlySpan<byte> utf8Name, System.ReadOnlySpan<byte> utf8Value)
+
+	public void WriteAttributeString(System.ReadOnlySpan<char> name, System.ReadOnlySpan<char> value)
+
+	public void WriteAttributeString(string localName, string? namespaceUri, string? value)
+
+	public void WriteAttributeString(string name, string? value)
+
+	public void WriteAttributeString(string? prefix, string localName, string? namespaceUri, string? value)
+
+	public void WriteBase64StringSegment(System.ReadOnlySpan<byte> value, bool isFinalSegment)
+
+	public void WriteBase64StringValue(System.ReadOnlySpan<byte> bytes)
+
+	public void WriteBooleanValue(bool value)
+
+	public void WriteCData(System.ReadOnlySpan<byte> utf8Value)
+
+	public void WriteCData(System.ReadOnlySpan<char> text)
+
+	public void WriteCData(string text)
+
+	public void WriteComment(System.ReadOnlySpan<byte> utf8Value)
+
+	public void WriteComment(System.ReadOnlySpan<char> value)
+
+	public void WriteComment(string value)
+
+	public void WriteDefaultNamespace(System.ReadOnlySpan<byte> utf8NamespaceUri)
+
+	public void WriteDefaultNamespace(string namespaceUri)
+
+	public void WriteElementBase64String(CloudNimble.Text.Xml.XmlEncodedText localName, System.ReadOnlySpan<byte> bytes)
+
+	public void WriteElementBase64String(System.ReadOnlySpan<byte> utf8LocalName, System.ReadOnlySpan<byte> bytes)
+
+	public void WriteElementBase64String(System.ReadOnlySpan<char> localName, System.ReadOnlySpan<byte> bytes)
+
+	public void WriteElementBase64String(string localName, System.ReadOnlySpan<byte> bytes)
+
+	public void WriteElementBoolean(CloudNimble.Text.Xml.XmlEncodedText localName, bool value)
+
+	public void WriteElementBoolean(System.ReadOnlySpan<byte> utf8LocalName, bool value)
+
+	public void WriteElementBoolean(System.ReadOnlySpan<char> localName, bool value)
+
+	public void WriteElementBoolean(string localName, bool value)
+
+	public void WriteElementNumber(CloudNimble.Text.Xml.XmlEncodedText localName, decimal value)
+
+	public void WriteElementNumber(CloudNimble.Text.Xml.XmlEncodedText localName, double value)
+
+	public void WriteElementNumber(CloudNimble.Text.Xml.XmlEncodedText localName, float value)
+
+	public void WriteElementNumber(CloudNimble.Text.Xml.XmlEncodedText localName, int value)
+
+	public void WriteElementNumber(CloudNimble.Text.Xml.XmlEncodedText localName, long value)
+
+	[System.CLSCompliantAttribute(false)]
+	public void WriteElementNumber(CloudNimble.Text.Xml.XmlEncodedText localName, uint value)
+
+	[System.CLSCompliantAttribute(false)]
+	public void WriteElementNumber(CloudNimble.Text.Xml.XmlEncodedText localName, ulong value)
+
+	public void WriteElementNumber(System.ReadOnlySpan<byte> utf8LocalName, decimal value)
+
+	public void WriteElementNumber(System.ReadOnlySpan<byte> utf8LocalName, double value)
+
+	public void WriteElementNumber(System.ReadOnlySpan<byte> utf8LocalName, float value)
+
+	public void WriteElementNumber(System.ReadOnlySpan<byte> utf8LocalName, int value)
+
+	public void WriteElementNumber(System.ReadOnlySpan<byte> utf8LocalName, long value)
+
+	[System.CLSCompliantAttribute(false)]
+	public void WriteElementNumber(System.ReadOnlySpan<byte> utf8LocalName, uint value)
+
+	[System.CLSCompliantAttribute(false)]
+	public void WriteElementNumber(System.ReadOnlySpan<byte> utf8LocalName, ulong value)
+
+	public void WriteElementNumber(System.ReadOnlySpan<char> localName, decimal value)
+
+	public void WriteElementNumber(System.ReadOnlySpan<char> localName, double value)
+
+	public void WriteElementNumber(System.ReadOnlySpan<char> localName, float value)
+
+	public void WriteElementNumber(System.ReadOnlySpan<char> localName, int value)
+
+	public void WriteElementNumber(System.ReadOnlySpan<char> localName, long value)
+
+	[System.CLSCompliantAttribute(false)]
+	public void WriteElementNumber(System.ReadOnlySpan<char> localName, uint value)
+
+	[System.CLSCompliantAttribute(false)]
+	public void WriteElementNumber(System.ReadOnlySpan<char> localName, ulong value)
+
+	public void WriteElementNumber(string localName, decimal value)
+
+	public void WriteElementNumber(string localName, double value)
+
+	public void WriteElementNumber(string localName, float value)
+
+	public void WriteElementNumber(string localName, int value)
+
+	public void WriteElementNumber(string localName, long value)
+
+	[System.CLSCompliantAttribute(false)]
+	public void WriteElementNumber(string localName, uint value)
+
+	[System.CLSCompliantAttribute(false)]
+	public void WriteElementNumber(string localName, ulong value)
+
+	public void WriteElementString(CloudNimble.Text.Xml.XmlEncodedText localName, System.DateTime value)
+
+	public void WriteElementString(CloudNimble.Text.Xml.XmlEncodedText localName, System.DateTimeOffset value)
+
+	public void WriteElementString(CloudNimble.Text.Xml.XmlEncodedText localName, System.Guid value)
+
+	public void WriteElementString(CloudNimble.Text.Xml.XmlEncodedText localName, System.ReadOnlySpan<byte> utf8Value)
+
+	public void WriteElementString(CloudNimble.Text.Xml.XmlEncodedText localName, System.ReadOnlySpan<char> value)
+
+	public void WriteElementString(CloudNimble.Text.Xml.XmlEncodedText localName, string? value)
+
+	public void WriteElementString(System.ReadOnlySpan<byte> utf8LocalName, System.DateTime value)
+
+	public void WriteElementString(System.ReadOnlySpan<byte> utf8LocalName, System.DateTimeOffset value)
+
+	public void WriteElementString(System.ReadOnlySpan<byte> utf8LocalName, System.Guid value)
+
+	public void WriteElementString(System.ReadOnlySpan<byte> utf8LocalName, System.ReadOnlySpan<byte> utf8Value)
+
+	public void WriteElementString(System.ReadOnlySpan<byte> utf8LocalName, System.ReadOnlySpan<char> value)
+
+	public void WriteElementString(System.ReadOnlySpan<byte> utf8LocalName, string? value)
+
+	public void WriteElementString(System.ReadOnlySpan<char> localName, System.DateTime value)
+
+	public void WriteElementString(System.ReadOnlySpan<char> localName, System.DateTimeOffset value)
+
+	public void WriteElementString(System.ReadOnlySpan<char> localName, System.Guid value)
+
+	public void WriteElementString(System.ReadOnlySpan<char> localName, System.ReadOnlySpan<byte> utf8Value)
+
+	public void WriteElementString(System.ReadOnlySpan<char> localName, System.ReadOnlySpan<char> value)
+
+	public void WriteElementString(System.ReadOnlySpan<char> localName, string? value)
+
+	public void WriteElementString(string localName, System.DateTime value)
+
+	public void WriteElementString(string localName, System.DateTimeOffset value)
+
+	public void WriteElementString(string localName, System.Guid value)
+
+	public void WriteElementString(string localName, System.ReadOnlySpan<byte> utf8Value)
+
+	public void WriteElementString(string localName, System.ReadOnlySpan<char> value)
+
+	public void WriteElementString(string localName, string? namespaceUri, string? value)
+
+	public void WriteElementString(string localName, string? value)
+
+	public void WriteEmptyElement(CloudNimble.Text.Xml.XmlEncodedText localName)
+
+	public void WriteEmptyElement(System.ReadOnlySpan<byte> utf8LocalName)
+
+	public void WriteEmptyElement(System.ReadOnlySpan<byte> utf8LocalName, System.ReadOnlySpan<byte> utf8NamespaceUri)
+
+	public void WriteEmptyElement(System.ReadOnlySpan<byte> utf8Prefix, System.ReadOnlySpan<byte> utf8LocalName, System.ReadOnlySpan<byte> utf8NamespaceUri)
+
+	public void WriteEmptyElement(System.ReadOnlySpan<char> localName)
+
+	public void WriteEmptyElement(System.ReadOnlySpan<char> localName, System.ReadOnlySpan<char> namespaceUri)
+
+	public void WriteEmptyElement(string localName)
+
+	public void WriteEmptyElement(string localName, string? namespaceUri)
+
+	public void WriteEmptyElement(string? prefix, string localName, string? namespaceUri)
+
+	public void WriteEndAttribute()
+
+	public void WriteEndElement()
+
+	public void WriteFullEndElement()
+
+	public void WriteNamespaceDeclaration(System.ReadOnlySpan<byte> utf8Prefix, System.ReadOnlySpan<byte> utf8NamespaceUri)
+
+	public void WriteNamespaceDeclaration(string prefix, string namespaceUri)
+
+	public void WriteNilElement(CloudNimble.Text.Xml.XmlEncodedText localName)
+
+	public void WriteNilElement(System.ReadOnlySpan<byte> utf8LocalName)
+
+	public void WriteNilElement(System.ReadOnlySpan<char> localName)
+
+	public void WriteNilElement(string localName)
+
+	public void WriteNilElement(string localName, string? namespaceUri)
+
+	public void WriteNilValue()
+
+	public void WriteNumberValue(decimal value)
+
+	public void WriteNumberValue(double value)
+
+	public void WriteNumberValue(float value)
+
+	public void WriteNumberValue(int value)
+
+	public void WriteNumberValue(long value)
+
+	[System.CLSCompliantAttribute(false)]
+	public void WriteNumberValue(uint value)
+
+	[System.CLSCompliantAttribute(false)]
+	public void WriteNumberValue(ulong value)
+
+	public void WriteProcessingInstruction(string target, string? data)
+
+	public void WriteRawValue(System.ReadOnlySpan<byte> utf8Xml, bool skipInputValidation = false)
+
+	public void WriteRawValue(System.ReadOnlySpan<char> xml, bool skipInputValidation = false)
+
+	public void WriteRawValue(string xml, bool skipInputValidation = false)
+
+	public void WriteStartAttribute(System.ReadOnlySpan<char> name)
+
+	public void WriteStartAttribute(string name)
+
+	public void WriteStartAttribute(string? prefix, string localName, string? namespaceUri)
+
+	public void WriteStartElement(CloudNimble.Text.Xml.XmlEncodedText localName)
+
+	public void WriteStartElement(System.ReadOnlySpan<byte> utf8LocalName)
+
+	public void WriteStartElement(System.ReadOnlySpan<byte> utf8LocalName, System.ReadOnlySpan<byte> utf8NamespaceUri)
+
+	public void WriteStartElement(System.ReadOnlySpan<byte> utf8Prefix, System.ReadOnlySpan<byte> utf8LocalName, System.ReadOnlySpan<byte> utf8NamespaceUri)
+
+	public void WriteStartElement(System.ReadOnlySpan<char> localName)
+
+	public void WriteStartElement(System.ReadOnlySpan<char> localName, System.ReadOnlySpan<char> namespaceUri)
+
+	public void WriteStartElement(string localName)
+
+	public void WriteStartElement(string localName, string? namespaceUri)
+
+	public void WriteStartElement(string? prefix, string localName, string? namespaceUri)
+
+	public void WriteStringValue(System.DateOnly value)
+
+	public void WriteStringValue(System.DateTime value)
+
+	public void WriteStringValue(System.DateTimeOffset value)
+
+	public void WriteStringValue(System.Guid value)
+
+	public void WriteStringValue(System.ReadOnlySpan<byte> utf8Value)
+
+	public void WriteStringValue(System.ReadOnlySpan<char> value)
+
+	public void WriteStringValue(System.TimeOnly value)
+
+	public void WriteStringValue(System.TimeSpan value)
+
+	public void WriteStringValue(string? value)
+
+	public void WriteStringValueSegment(System.ReadOnlySpan<byte> value, bool isFinalSegment)
+
+	public void WriteStringValueSegment(System.ReadOnlySpan<char> value, bool isFinalSegment)
+
+	public void WriteXmlDeclaration()
+
+}
+
+public enum CloudNimble.Text.Xml.XmlAttributeStyle : byte
+{
+
+	Inline = 0
+
+	PerLine = 1
+
+}
+
+public static class CloudNimble.Text.Xml.XmlAttributes
+{
+
+	public const string Nil = "nil"
+
+	public const string Type = "type"
+
+}
+
+public enum CloudNimble.Text.Xml.XmlCharHandling : byte
+{
+
+	Character = 0
+
+	Number = 1
+
+}
+
+public enum CloudNimble.Text.Xml.XmlCollectionMapping : byte
+{
+
+	Unwrapped = 0
+
+	Wrapped = 1
+
+}
+
+public enum CloudNimble.Text.Xml.XmlCommentHandling : byte
+{
+
+	Allow = 0
+
+	Skip = 1
+
+	Disallow = 2
+
+}
+
+public readonly struct CloudNimble.Text.Xml.XmlDeclarationInfo
+{
+
+	public XmlDeclarationInfo(string version, string encoding, bool? standalone)
+
+	public string Encoding { get; }
+
+	public bool? Standalone { get; }
+
+	public string Version { get; }
+
+}
+
+public enum CloudNimble.Text.Xml.XmlDiscriminatorPlacement : byte
+{
+
+	ElementName = 0
+
+	Attribute = 1
+
+	XsiType = 2
+
+}
+
+public sealed class CloudNimble.Text.Xml.XmlDocument : System.IDisposable
+{
+
+	public CloudNimble.Text.Xml.XmlDeclarationInfo? Declaration { get; }
+
+	public CloudNimble.Text.Xml.XmlElement RootElement { get; }
+
+	public static System.Collections.Generic.OrderedDictionary<string, string> DiscoverNamespaces(System.IO.Stream xml, CloudNimble.Text.Xml.XmlDocumentOptions options = default(CloudNimble.Text.Xml.XmlDocumentOptions))
+
+	public static System.Collections.Generic.OrderedDictionary<string, string> DiscoverNamespaces(System.ReadOnlySpan<byte> xml, CloudNimble.Text.Xml.XmlDocumentOptions options = default(CloudNimble.Text.Xml.XmlDocumentOptions))
+
+	public static System.Collections.Generic.OrderedDictionary<string, string> DiscoverNamespaces(string xml, CloudNimble.Text.Xml.XmlDocumentOptions options = default(CloudNimble.Text.Xml.XmlDocumentOptions))
+
+	public void Dispose()
+
+	public static CloudNimble.Text.Xml.XmlDocument Parse(System.Buffers.ReadOnlySequence<byte> xml, CloudNimble.Text.Xml.XmlDocumentOptions options = default(CloudNimble.Text.Xml.XmlDocumentOptions))
+
+	public static CloudNimble.Text.Xml.XmlDocument Parse(System.IO.Stream xml, CloudNimble.Text.Xml.XmlDocumentOptions options = default(CloudNimble.Text.Xml.XmlDocumentOptions))
+
+	public static CloudNimble.Text.Xml.XmlDocument Parse(System.ReadOnlySpan<byte> xml, CloudNimble.Text.Xml.XmlDocumentOptions options = default(CloudNimble.Text.Xml.XmlDocumentOptions))
+
+	public static CloudNimble.Text.Xml.XmlDocument Parse(System.ReadOnlySpan<char> xml, CloudNimble.Text.Xml.XmlDocumentOptions options = default(CloudNimble.Text.Xml.XmlDocumentOptions))
+
+	public static CloudNimble.Text.Xml.XmlDocument Parse(string xml, CloudNimble.Text.Xml.XmlDocumentOptions options = default(CloudNimble.Text.Xml.XmlDocumentOptions))
+
+	public static System.Threading.Tasks.Task<CloudNimble.Text.Xml.XmlDocument> ParseAsync(System.IO.Stream xml, CloudNimble.Text.Xml.XmlDocumentOptions options = default(CloudNimble.Text.Xml.XmlDocumentOptions), System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+
+	public static CloudNimble.Text.Xml.XmlDocument ParseValue(ref CloudNimble.Text.Xml.Utf8XmlReader reader)
+
+	public static bool TryParse(System.ReadOnlySpan<byte> xml, CloudNimble.Text.Xml.XmlDocumentOptions options, out CloudNimble.Text.Xml.XmlDocument? document)
+
+	public static bool TryParseValue(ref CloudNimble.Text.Xml.Utf8XmlReader reader, [System.Diagnostics.CodeAnalysis.NotNullWhenAttribute(true)] out CloudNimble.Text.Xml.XmlDocument? document)
+
+	public void WriteTo(CloudNimble.Text.Xml.Utf8XmlWriter writer)
+
+}
+
+public struct CloudNimble.Text.Xml.XmlDocumentOptions
+{
+
+	public XmlDocumentOptions()
+
+	public CloudNimble.Text.Xml.XmlCommentHandling CommentHandling { readonly get; set; }
+
+	public int MaxAttributeCount { readonly get; set; }
+
+	public int MaxCommentByteCount { readonly get; set; }
+
+	public int MaxDepth { readonly get; set; }
+
+	public int MaxDocumentByteCount { readonly get; set; }
+
+	public int MaxNameByteCount { readonly get; set; }
+
+	public int MaxTextByteCount { readonly get; set; }
+
+	public CloudNimble.Text.Xml.XmlWhitespaceHandling WhitespaceHandling { readonly get; set; }
+
+}
+
+public readonly struct CloudNimble.Text.Xml.XmlElement : System.IEquatable<CloudNimble.Text.Xml.XmlElement>
+{
+
+	public int AttributeCount { get; }
+
+	public bool IsEmptyElement { get; }
+
+	public bool IsNil { get; }
+
+	public string LocalName { get; }
+
+	public string NamespaceUri { get; }
+
+	public string Prefix { get; }
+
+	public CloudNimble.Text.Xml.XmlTokenType TokenType { get; }
+
+	public CloudNimble.Text.Xml.XmlValueKind ValueKind { get; }
+
+	public CloudNimble.Text.Xml.Nodes.XmlNode CloneNode()
+
+	public CloudNimble.Text.Xml.XmlElement.AttributeEnumerator EnumerateAttributes()
+
+	public CloudNimble.Text.Xml.XmlElement.Enumerator EnumerateChildren()
+
+	public bool Equals(CloudNimble.Text.Xml.XmlElement other)
+
+	public override bool Equals(object? obj)
+
+	public CloudNimble.Text.Xml.XmlElement GetAttribute(System.ReadOnlySpan<byte> utf8LocalName)
+
+	public CloudNimble.Text.Xml.XmlElement GetAttribute(System.ReadOnlySpan<char> localName)
+
+	public CloudNimble.Text.Xml.XmlElement GetAttribute(string localName)
+
+	public CloudNimble.Text.Xml.XmlElement GetAttribute(string localName, string namespaceUri)
+
+	public bool GetBoolean()
+
+	public byte GetByte()
+
+	public byte[] GetBytesFromBase64()
+
+	public CloudNimble.Text.Xml.XmlElement GetChild(System.ReadOnlySpan<byte> utf8LocalName)
+
+	public CloudNimble.Text.Xml.XmlElement GetChild(System.ReadOnlySpan<char> localName)
+
+	public CloudNimble.Text.Xml.XmlElement GetChild(string localName)
+
+	public CloudNimble.Text.Xml.XmlElement GetChild(string localName, string namespaceUri)
+
+	public System.DateTime GetDateTime()
+
+	public System.DateTimeOffset GetDateTimeOffset()
+
+	public decimal GetDecimal()
+
+	public double GetDouble()
+
+	public System.Guid GetGuid()
+
+	public override int GetHashCode()
+
+	public string GetInnerText()
+
+	public short GetInt16()
+
+	public int GetInt32()
+
+	public long GetInt64()
+
+	public string GetRawXml()
+
+	[System.CLSCompliantAttribute(false)]
+	public sbyte GetSByte()
+
+	public float GetSingle()
+
+	public string? GetString()
+
+	[System.CLSCompliantAttribute(false)]
+	public ushort GetUInt16()
+
+	[System.CLSCompliantAttribute(false)]
+	public uint GetUInt32()
+
+	[System.CLSCompliantAttribute(false)]
+	public ulong GetUInt64()
+
+	public bool TryGetAttribute(System.ReadOnlySpan<byte> utf8LocalName, out CloudNimble.Text.Xml.XmlElement value)
+
+	public bool TryGetAttribute(System.ReadOnlySpan<char> localName, out CloudNimble.Text.Xml.XmlElement value)
+
+	public bool TryGetAttribute(string localName, out CloudNimble.Text.Xml.XmlElement value)
+
+	public bool TryGetByte(out byte value)
+
+	public bool TryGetBytesFromBase64([System.Diagnostics.CodeAnalysis.NotNullWhenAttribute(true)] out byte[]? value)
+
+	public bool TryGetChild(System.ReadOnlySpan<byte> utf8LocalName, out CloudNimble.Text.Xml.XmlElement value)
+
+	public bool TryGetChild(System.ReadOnlySpan<char> localName, out CloudNimble.Text.Xml.XmlElement value)
+
+	public bool TryGetChild(string localName, out CloudNimble.Text.Xml.XmlElement value)
+
+	public bool TryGetChild(string localName, string namespaceUri, out CloudNimble.Text.Xml.XmlElement value)
+
+	public bool TryGetDateTime(out System.DateTime value)
+
+	public bool TryGetDateTimeOffset(out System.DateTimeOffset value)
+
+	public bool TryGetDecimal(out decimal value)
+
+	public bool TryGetDouble(out double value)
+
+	public bool TryGetGuid(out System.Guid value)
+
+	public bool TryGetInt16(out short value)
+
+	public bool TryGetInt32(out int value)
+
+	public bool TryGetInt64(out long value)
+
+	[System.CLSCompliantAttribute(false)]
+	public bool TryGetSByte(out sbyte value)
+
+	public bool TryGetSingle(out float value)
+
+	[System.CLSCompliantAttribute(false)]
+	public bool TryGetUInt16(out ushort value)
+
+	[System.CLSCompliantAttribute(false)]
+	public bool TryGetUInt32(out uint value)
+
+	[System.CLSCompliantAttribute(false)]
+	public bool TryGetUInt64(out ulong value)
+
+	public void WriteTo(CloudNimble.Text.Xml.Utf8XmlWriter writer)
+
+	public static bool operator ==(CloudNimble.Text.Xml.XmlElement left, CloudNimble.Text.Xml.XmlElement right)
+
+	public static bool operator !=(CloudNimble.Text.Xml.XmlElement left, CloudNimble.Text.Xml.XmlElement right)
+
+}
+
+public struct CloudNimble.Text.Xml.XmlElement.AttributeEnumerator
+{
+
+	public readonly CloudNimble.Text.Xml.XmlElement Current { get; }
+
+	public readonly CloudNimble.Text.Xml.XmlElement.AttributeEnumerator GetEnumerator()
+
+	public bool MoveNext()
+
+}
+
+public struct CloudNimble.Text.Xml.XmlElement.Enumerator
+{
+
+	public readonly CloudNimble.Text.Xml.XmlElement Current { get; }
+
+	public readonly CloudNimble.Text.Xml.XmlElement.Enumerator GetEnumerator()
+
+	public bool MoveNext()
+
+}
+
+public enum CloudNimble.Text.Xml.XmlEmptyElementStyle : byte
+{
+
+	SelfClosing = 0
+
+	SelfClosingWithSpace = 1
+
+	StartAndEndTag = 2
+
+}
+
+public readonly struct CloudNimble.Text.Xml.XmlEncodedText : System.IEquatable<CloudNimble.Text.Xml.XmlEncodedText>
+{
+
+	public System.ReadOnlySpan<byte> EncodedUtf8Bytes { get; }
+
+	public static CloudNimble.Text.Xml.XmlEncodedText Encode(System.ReadOnlySpan<byte> utf8Value)
+
+	public static CloudNimble.Text.Xml.XmlEncodedText Encode(System.ReadOnlySpan<char> value)
+
+	public static CloudNimble.Text.Xml.XmlEncodedText Encode(string value)
+
+	public bool Equals(CloudNimble.Text.Xml.XmlEncodedText other)
+
+	public override bool Equals(object? obj)
+
+	public override int GetHashCode()
+
+	public override string ToString()
+
+	public static bool operator ==(CloudNimble.Text.Xml.XmlEncodedText left, CloudNimble.Text.Xml.XmlEncodedText right)
+
+	public static bool operator !=(CloudNimble.Text.Xml.XmlEncodedText left, CloudNimble.Text.Xml.XmlEncodedText right)
+
+}
+
+public enum CloudNimble.Text.Xml.XmlEnumHandling : byte
+{
+
+	Name = 0
+
+	Integer = 1
+
+}
+
+public sealed class CloudNimble.Text.Xml.XmlException : System.Exception
+{
+
+	public XmlException(string message)
+
+	public XmlException(string message, System.Exception? innerException)
+
+	public XmlException(string message, long? bytePosition, long? lineNumber, long? linePosition, string? path)
+
+	public long? BytePosition { get; }
+
+	public long? LineNumber { get; }
+
+	public long? LinePosition { get; }
+
+	public override string Message { get; }
+
+	public string? Path { get; }
+
+}
+
+public enum CloudNimble.Text.Xml.XmlMemberOrder : byte
+{
+
+	PropertiesFirst = 0
+
+	FieldsFirst = 1
+
+}
+
+public readonly struct CloudNimble.Text.Xml.XmlName : System.IEquatable<CloudNimble.Text.Xml.XmlName>
+{
+
+	public XmlName(string localName, string? namespaceUri = null, string? prefix = null)
+
+	public string LocalName { get; }
+
+	public string NamespaceUri { get; }
+
+	public string Prefix { get; }
+
+	public bool Equals(CloudNimble.Text.Xml.XmlName other)
+
+	public override bool Equals(object? obj)
+
+	public override int GetHashCode()
+
+	public override string ToString()
+
+	public static bool operator ==(CloudNimble.Text.Xml.XmlName left, CloudNimble.Text.Xml.XmlName right)
+
+	public static bool operator !=(CloudNimble.Text.Xml.XmlName left, CloudNimble.Text.Xml.XmlName right)
+
+}
+
+public static class CloudNimble.Text.Xml.XmlNamespaces
+{
+
+	public const string Refs = "urn:CloudNimble.Text.Xml:refs"
+
+	public const string Xml = "http://www.w3.org/XML/1998/namespace"
+
+	public const string Xmlns = "http://www.w3.org/2000/xmlns/"
+
+	public const string Xsd = "http://www.w3.org/2001/XMLSchema"
+
+	public const string Xsi = "http://www.w3.org/2001/XMLSchema-instance"
+
+}
+
+public abstract class CloudNimble.Text.Xml.XmlNamingPolicy
+{
+
+	protected XmlNamingPolicy()
+
+	public static CloudNimble.Text.Xml.XmlNamingPolicy CamelCase { get; }
+
+	public static CloudNimble.Text.Xml.XmlNamingPolicy KebabCaseLower { get; }
+
+	public static CloudNimble.Text.Xml.XmlNamingPolicy KebabCaseUpper { get; }
+
+	public static CloudNimble.Text.Xml.XmlNamingPolicy PascalCase { get; }
+
+	public static CloudNimble.Text.Xml.XmlNamingPolicy SnakeCaseLower { get; }
+
+	public static CloudNimble.Text.Xml.XmlNamingPolicy SnakeCaseUpper { get; }
+
+	public abstract string ConvertName(string name)
+
+}
+
+public enum CloudNimble.Text.Xml.XmlPropertyMapping : byte
+{
+
+	Element = 0
+
+	Attribute = 1
+
+}
+
+public struct CloudNimble.Text.Xml.XmlReaderOptions
+{
+
+	public XmlReaderOptions()
+
+	public bool AllowMultipleRoots { readonly get; set; }
+
+	public CloudNimble.Text.Xml.XmlCommentHandling CommentHandling { readonly get; set; }
+
+	public int MaxAttributeCount { readonly get; set; }
+
+	public int MaxCommentByteCount { readonly get; set; }
+
+	public int MaxDepth { readonly get; set; }
+
+	public int MaxDocumentByteCount { readonly get; set; }
+
+	public int MaxNameByteCount { readonly get; set; }
+
+	public int MaxTextByteCount { readonly get; set; }
+
+	public CloudNimble.Text.Xml.XmlWhitespaceHandling WhitespaceHandling { readonly get; set; }
+
+}
+
+public readonly struct CloudNimble.Text.Xml.XmlReaderState
+{
+
+	public XmlReaderState(CloudNimble.Text.Xml.XmlReaderOptions options = default(CloudNimble.Text.Xml.XmlReaderOptions))
+
+	public CloudNimble.Text.Xml.XmlReaderOptions Options { get; }
+
+}
+
+public static class CloudNimble.Text.Xml.XmlSerializer
+{
+
+	[System.Diagnostics.CodeAnalysis.FeatureSwitchDefinitionAttribute("CloudNimble.Text.Xml.XmlSerializer.IsReflectionEnabledByDefault")]
+	public static bool IsReflectionEnabledByDefault { get; }
+
+	public static TValue? Deserialize<TValue>(CloudNimble.Text.Xml.Nodes.XmlNode node, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	public static TValue? Deserialize<TValue>(CloudNimble.Text.Xml.Nodes.XmlNode node, CloudNimble.Text.Xml.Serialization.XmlTypeInfo<TValue> xmlTypeInfo)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static TValue? Deserialize<TValue>(CloudNimble.Text.Xml.Nodes.XmlNode node, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static TValue? Deserialize<TValue>(CloudNimble.Text.Xml.XmlDocument document, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	public static TValue? Deserialize<TValue>(CloudNimble.Text.Xml.XmlDocument document, CloudNimble.Text.Xml.Serialization.XmlTypeInfo<TValue> xmlTypeInfo)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static TValue? Deserialize<TValue>(CloudNimble.Text.Xml.XmlDocument document, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static TValue? Deserialize<TValue>(CloudNimble.Text.Xml.XmlElement element, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	public static TValue? Deserialize<TValue>(CloudNimble.Text.Xml.XmlElement element, CloudNimble.Text.Xml.Serialization.XmlTypeInfo<TValue> xmlTypeInfo)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static TValue? Deserialize<TValue>(CloudNimble.Text.Xml.XmlElement element, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static TValue? Deserialize<TValue>(System.Buffers.ReadOnlySequence<byte> xml, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	public static TValue? Deserialize<TValue>(System.Buffers.ReadOnlySequence<byte> xml, CloudNimble.Text.Xml.Serialization.XmlTypeInfo<TValue> xmlTypeInfo)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static TValue? Deserialize<TValue>(System.Buffers.ReadOnlySequence<byte> xml, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static TValue? Deserialize<TValue>(System.IO.Stream xml, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	public static TValue? Deserialize<TValue>(System.IO.Stream xml, CloudNimble.Text.Xml.Serialization.XmlTypeInfo<TValue> xmlTypeInfo)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static TValue? Deserialize<TValue>(System.IO.Stream xml, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static TValue? Deserialize<TValue>(System.ReadOnlySpan<byte> xml, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	public static TValue? Deserialize<TValue>(System.ReadOnlySpan<byte> xml, CloudNimble.Text.Xml.Serialization.XmlTypeInfo<TValue> xmlTypeInfo)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static TValue? Deserialize<TValue>(System.ReadOnlySpan<byte> xml, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static TValue? Deserialize<TValue>(System.ReadOnlySpan<char> xml, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	public static TValue? Deserialize<TValue>(System.ReadOnlySpan<char> xml, CloudNimble.Text.Xml.Serialization.XmlTypeInfo<TValue> xmlTypeInfo)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static TValue? Deserialize<TValue>(System.ReadOnlySpan<char> xml, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static TValue? Deserialize<TValue>(ref CloudNimble.Text.Xml.Utf8XmlReader reader, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	public static TValue? Deserialize<TValue>(ref CloudNimble.Text.Xml.Utf8XmlReader reader, CloudNimble.Text.Xml.Serialization.XmlTypeInfo<TValue> xmlTypeInfo)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static TValue? Deserialize<TValue>(ref CloudNimble.Text.Xml.Utf8XmlReader reader, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static TValue? Deserialize<TValue>(string xml, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	public static TValue? Deserialize<TValue>(string xml, CloudNimble.Text.Xml.Serialization.XmlTypeInfo<TValue> xmlTypeInfo)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static TValue? Deserialize<TValue>(string xml, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static object? Deserialize(CloudNimble.Text.Xml.Nodes.XmlNode node, System.Type returnType, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static object? Deserialize(CloudNimble.Text.Xml.Nodes.XmlNode node, System.Type returnType, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static object? Deserialize(CloudNimble.Text.Xml.XmlDocument document, System.Type returnType, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static object? Deserialize(CloudNimble.Text.Xml.XmlDocument document, System.Type returnType, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static object? Deserialize(CloudNimble.Text.Xml.XmlElement element, System.Type returnType, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static object? Deserialize(CloudNimble.Text.Xml.XmlElement element, System.Type returnType, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static object? Deserialize(System.Buffers.ReadOnlySequence<byte> xml, System.Type returnType, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static object? Deserialize(System.Buffers.ReadOnlySequence<byte> xml, System.Type returnType, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static object? Deserialize(System.IO.Stream xml, System.Type returnType, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static object? Deserialize(System.IO.Stream xml, System.Type returnType, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static object? Deserialize(System.ReadOnlySpan<byte> xml, System.Type returnType, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static object? Deserialize(System.ReadOnlySpan<byte> xml, System.Type returnType, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static object? Deserialize(System.ReadOnlySpan<char> xml, System.Type returnType, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static object? Deserialize(System.ReadOnlySpan<char> xml, System.Type returnType, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static object? Deserialize(ref CloudNimble.Text.Xml.Utf8XmlReader reader, System.Type returnType, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static object? Deserialize(ref CloudNimble.Text.Xml.Utf8XmlReader reader, System.Type returnType, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static object? Deserialize(string xml, System.Type returnType, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static object? Deserialize(string xml, System.Type returnType, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static System.Threading.Tasks.ValueTask<TValue?> DeserializeAsync<TValue>(System.IO.Pipelines.PipeReader xml, CloudNimble.Text.Xml.Serialization.XmlTypeInfo<TValue> xmlTypeInfo, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static System.Threading.Tasks.ValueTask<TValue?> DeserializeAsync<TValue>(System.IO.Pipelines.PipeReader xml, CloudNimble.Text.Xml.XmlSerializerOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+
+	public static System.Threading.Tasks.ValueTask<TValue?> DeserializeAsync<TValue>(System.IO.Stream xml, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+
+	public static System.Threading.Tasks.ValueTask<TValue?> DeserializeAsync<TValue>(System.IO.Stream xml, CloudNimble.Text.Xml.Serialization.XmlTypeInfo<TValue> xmlTypeInfo, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static System.Threading.Tasks.ValueTask<TValue?> DeserializeAsync<TValue>(System.IO.Stream xml, CloudNimble.Text.Xml.XmlSerializerOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+
+	public static System.Threading.Tasks.ValueTask<object?> DeserializeAsync(System.IO.Stream xml, System.Type returnType, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static System.Threading.Tasks.ValueTask<object?> DeserializeAsync(System.IO.Stream xml, System.Type returnType, CloudNimble.Text.Xml.XmlSerializerOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+
+	public static System.Collections.Generic.IAsyncEnumerable<TValue?> DeserializeAsyncEnumerable<TValue>(System.IO.Pipelines.PipeReader xml, CloudNimble.Text.Xml.Serialization.XmlTypeInfo<TValue> xmlTypeInfo, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static System.Collections.Generic.IAsyncEnumerable<TValue?> DeserializeAsyncEnumerable<TValue>(System.IO.Pipelines.PipeReader xml, bool topLevelValues, CloudNimble.Text.Xml.XmlSerializerOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+
+	public static System.Collections.Generic.IAsyncEnumerable<TValue?> DeserializeAsyncEnumerable<TValue>(System.IO.Stream xml, CloudNimble.Text.Xml.Serialization.XmlTypeInfo<TValue> xmlTypeInfo, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+
+	public static System.Collections.Generic.IAsyncEnumerable<TValue?> DeserializeAsyncEnumerable<TValue>(System.IO.Stream xml, CloudNimble.Text.Xml.Serialization.XmlTypeInfo<TValue> xmlTypeInfo, bool topLevelValues, [System.Runtime.CompilerServices.EnumeratorCancellationAttribute] System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static System.Collections.Generic.IAsyncEnumerable<TValue?> DeserializeAsyncEnumerable<TValue>(System.IO.Stream xml, CloudNimble.Text.Xml.XmlSerializerOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static System.Collections.Generic.IAsyncEnumerable<TValue?> DeserializeAsyncEnumerable<TValue>(System.IO.Stream xml, bool topLevelValues, CloudNimble.Text.Xml.XmlSerializerOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+
+	public static string Serialize(object? value, System.Type inputType, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static string Serialize(object? value, System.Type inputType, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static string Serialize<TValue>(TValue value, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	public static string Serialize<TValue>(TValue value, CloudNimble.Text.Xml.Serialization.XmlTypeInfo<TValue> xmlTypeInfo)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static string Serialize<TValue>(TValue value, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static void Serialize(CloudNimble.Text.Xml.Utf8XmlWriter writer, object? value, System.Type inputType, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static void Serialize(CloudNimble.Text.Xml.Utf8XmlWriter writer, object? value, System.Type inputType, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static void Serialize(System.Buffers.IBufferWriter<byte> bufferWriter, object? value, System.Type inputType, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static void Serialize(System.Buffers.IBufferWriter<byte> bufferWriter, object? value, System.Type inputType, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static void Serialize(System.IO.Stream utf8Xml, object? value, System.Type inputType, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static void Serialize(System.IO.Stream utf8Xml, object? value, System.Type inputType, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static void Serialize<TValue>(CloudNimble.Text.Xml.Utf8XmlWriter writer, TValue value, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	public static void Serialize<TValue>(CloudNimble.Text.Xml.Utf8XmlWriter writer, TValue value, CloudNimble.Text.Xml.Serialization.XmlTypeInfo<TValue> xmlTypeInfo)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static void Serialize<TValue>(CloudNimble.Text.Xml.Utf8XmlWriter writer, TValue value, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static void Serialize<TValue>(System.Buffers.IBufferWriter<byte> bufferWriter, TValue value, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	public static void Serialize<TValue>(System.Buffers.IBufferWriter<byte> bufferWriter, TValue value, CloudNimble.Text.Xml.Serialization.XmlTypeInfo<TValue> xmlTypeInfo)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static void Serialize<TValue>(System.Buffers.IBufferWriter<byte> bufferWriter, TValue value, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static void Serialize<TValue>(System.IO.Stream utf8Xml, TValue value, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	public static void Serialize<TValue>(System.IO.Stream utf8Xml, TValue value, CloudNimble.Text.Xml.Serialization.XmlTypeInfo<TValue> xmlTypeInfo)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static void Serialize<TValue>(System.IO.Stream utf8Xml, TValue value, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static System.Threading.Tasks.Task SerializeAsync(System.IO.Stream utf8Xml, object? value, System.Type inputType, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static System.Threading.Tasks.Task SerializeAsync(System.IO.Stream utf8Xml, object? value, System.Type inputType, CloudNimble.Text.Xml.XmlSerializerOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static System.Threading.Tasks.Task SerializeAsync<TValue>(System.IO.Pipelines.PipeWriter utf8Xml, TValue value, CloudNimble.Text.Xml.XmlSerializerOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+
+	public static System.Threading.Tasks.Task SerializeAsync<TValue>(System.IO.Stream utf8Xml, TValue value, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+
+	public static System.Threading.Tasks.Task SerializeAsync<TValue>(System.IO.Stream utf8Xml, TValue value, CloudNimble.Text.Xml.Serialization.XmlTypeInfo<TValue> xmlTypeInfo, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static System.Threading.Tasks.Task SerializeAsync<TValue>(System.IO.Stream utf8Xml, TValue value, CloudNimble.Text.Xml.XmlSerializerOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static System.Threading.Tasks.Task SerializeAsyncEnumerable<TValue>(System.IO.Pipelines.PipeWriter utf8Xml, System.Collections.Generic.IAsyncEnumerable<TValue> values, bool topLevelValues, CloudNimble.Text.Xml.XmlSerializerOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+
+	public static System.Threading.Tasks.Task SerializeAsyncEnumerable<TValue>(System.IO.Stream utf8Xml, System.Collections.Generic.IAsyncEnumerable<TValue> values, CloudNimble.Text.Xml.Serialization.XmlTypeInfo<TValue> xmlTypeInfo, bool topLevelValues = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static System.Threading.Tasks.Task SerializeAsyncEnumerable<TValue>(System.IO.Stream utf8Xml, System.Collections.Generic.IAsyncEnumerable<TValue> values, CloudNimble.Text.Xml.XmlSerializerOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static System.Threading.Tasks.Task SerializeAsyncEnumerable<TValue>(System.IO.Stream utf8Xml, System.Collections.Generic.IAsyncEnumerable<TValue> values, bool topLevelValues, CloudNimble.Text.Xml.XmlSerializerOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+
+	public static CloudNimble.Text.Xml.XmlDocument SerializeToDocument(object? value, System.Type inputType, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static CloudNimble.Text.Xml.XmlDocument SerializeToDocument(object? value, System.Type inputType, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static CloudNimble.Text.Xml.XmlDocument SerializeToDocument<TValue>(TValue value, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	public static CloudNimble.Text.Xml.XmlDocument SerializeToDocument<TValue>(TValue value, CloudNimble.Text.Xml.Serialization.XmlTypeInfo<TValue> xmlTypeInfo)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static CloudNimble.Text.Xml.XmlDocument SerializeToDocument<TValue>(TValue value, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static CloudNimble.Text.Xml.XmlElement SerializeToElement(object? value, System.Type inputType, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static CloudNimble.Text.Xml.XmlElement SerializeToElement(object? value, System.Type inputType, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static CloudNimble.Text.Xml.XmlElement SerializeToElement<TValue>(TValue value, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	public static CloudNimble.Text.Xml.XmlElement SerializeToElement<TValue>(TValue value, CloudNimble.Text.Xml.Serialization.XmlTypeInfo<TValue> xmlTypeInfo)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static CloudNimble.Text.Xml.XmlElement SerializeToElement<TValue>(TValue value, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static CloudNimble.Text.Xml.Nodes.XmlNode? SerializeToNode(object? value, System.Type inputType, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static CloudNimble.Text.Xml.Nodes.XmlNode? SerializeToNode(object? value, System.Type inputType, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static CloudNimble.Text.Xml.Nodes.XmlNode? SerializeToNode<TValue>(TValue value, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	public static CloudNimble.Text.Xml.Nodes.XmlNode? SerializeToNode<TValue>(TValue value, CloudNimble.Text.Xml.Serialization.XmlTypeInfo<TValue> xmlTypeInfo)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static CloudNimble.Text.Xml.Nodes.XmlNode? SerializeToNode<TValue>(TValue value, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static byte[] SerializeToUtf8Bytes(object? value, System.Type inputType, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static byte[] SerializeToUtf8Bytes(object? value, System.Type inputType, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+	public static byte[] SerializeToUtf8Bytes<TValue>(TValue value, CloudNimble.Text.Xml.Serialization.XmlSerializerContext context)
+
+	public static byte[] SerializeToUtf8Bytes<TValue>(TValue value, CloudNimble.Text.Xml.Serialization.XmlTypeInfo<TValue> xmlTypeInfo)
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public static byte[] SerializeToUtf8Bytes<TValue>(TValue value, CloudNimble.Text.Xml.XmlSerializerOptions? options = null)
+
+}
+
+public enum CloudNimble.Text.Xml.XmlSerializerDefaults
+{
+
+	General = 0
+
+	Web = 1
+
+	Strict = 2
+
+	Bcl = 3
+
+}
+
+public sealed class CloudNimble.Text.Xml.XmlSerializerOptions
+{
+
+	public XmlSerializerOptions()
+
+	public XmlSerializerOptions(CloudNimble.Text.Xml.XmlSerializerDefaults defaults)
+
+	public XmlSerializerOptions(CloudNimble.Text.Xml.XmlSerializerOptions options)
+
+	public bool AllowDuplicateProperties { get; set; }
+
+	public CloudNimble.Text.Xml.XmlNamingPolicy? AttributeNamingPolicy { get; set; }
+
+	public CloudNimble.Text.Xml.XmlAttributeStyle AttributeStyle { get; set; }
+
+	public int AttributesPerLine { get; set; }
+
+	public static CloudNimble.Text.Xml.XmlSerializerOptions Bcl { get; }
+
+	public CloudNimble.Text.Xml.XmlCharHandling CharHandling { get; set; }
+
+	public System.Collections.Generic.IList<CloudNimble.Text.Xml.Serialization.XmlConverter> Converters { get; }
+
+	public static CloudNimble.Text.Xml.XmlSerializerOptions Default { get; }
+
+	public int DefaultBufferSize { get; set; }
+
+	public CloudNimble.Text.Xml.XmlCollectionMapping DefaultCollectionMapping { get; set; }
+
+	public CloudNimble.Text.Xml.Serialization.XmlIgnoreCondition DefaultIgnoreCondition { get; set; }
+
+	public string? DefaultNamespace { get; set; }
+
+	public CloudNimble.Text.Xml.XmlPropertyMapping DefaultPropertyMapping { get; set; }
+
+	public CloudNimble.Text.Xml.XmlNamingPolicy? DictionaryKeyPolicy { get; set; }
+
+	public CloudNimble.Text.Xml.XmlNamingPolicy? ElementNamingPolicy { get; set; }
+
+	public bool EmitByteOrderMark { get; set; }
+
+	public CloudNimble.Text.Xml.XmlEmptyElementStyle EmptyElementStyle { get; set; }
+
+	public CloudNimble.Text.Xml.XmlEnumHandling EnumHandling { get; set; }
+
+	public bool IgnoreReadOnlyFields { get; set; }
+
+	public bool IgnoreReadOnlyProperties { get; set; }
+
+	public bool IncludeFields { get; set; }
+
+	public char IndentCharacter { get; set; }
+
+	public int IndentSize { get; set; }
+
+	public bool InferClosedTypePolymorphism { get; set; }
+
+	public bool IsReadOnly { get; }
+
+	public int MaxAttributeCount { get; set; }
+
+	public int MaxCommentByteCount { get; set; }
+
+	public int MaxDepth { get; set; }
+
+	public int MaxDocumentByteCount { get; set; }
+
+	public int MaxNameByteCount { get; set; }
+
+	public int MaxTextByteCount { get; set; }
+
+	public CloudNimble.Text.Xml.XmlMemberOrder MemberOrder { get; set; }
+
+	public System.Collections.Generic.IReadOnlyDictionary<string, string>? Namespaces { get; set; }
+
+	public string NewLine { get; set; }
+
+	public CloudNimble.Text.Xml.Serialization.XmlNumberHandling NumberHandling { get; set; }
+
+	public bool OmitXmlDeclaration { get; set; }
+
+	public CloudNimble.Text.Xml.Serialization.XmlObjectCreationHandling PreferredObjectCreationHandling { get; set; }
+
+	public bool PropertyNameCaseInsensitive { get; set; }
+
+	public CloudNimble.Text.Xml.XmlNamingPolicy? PropertyNamingPolicy { get; set; }
+
+	public CloudNimble.Text.Xml.XmlCommentHandling ReadCommentHandling { get; set; }
+
+	public CloudNimble.Text.Xml.Serialization.XmlReferenceHandler? ReferenceHandler { get; set; }
+
+	public bool RespectNullableAnnotations { get; set; }
+
+	public bool RespectRequiredConstructorParameters { get; set; }
+
+	public static CloudNimble.Text.Xml.XmlSerializerOptions Strict { get; }
+
+	public CloudNimble.Text.Xml.Serialization.IXmlTypeInfoResolver? TypeInfoResolver { get; set; }
+
+	public System.Collections.Generic.IList<CloudNimble.Text.Xml.Serialization.IXmlTypeInfoResolver> TypeInfoResolverChain { get; }
+
+	public CloudNimble.Text.Xml.Serialization.XmlUnknownTypeHandling UnknownTypeHandling { get; set; }
+
+	public CloudNimble.Text.Xml.Serialization.XmlUnmappedMemberHandling UnmappedMemberHandling { get; set; }
+
+	public CloudNimble.Text.Xml.XmlUtcOffsetHandling UtcOffsetHandling { get; set; }
+
+	public static CloudNimble.Text.Xml.XmlSerializerOptions Web { get; }
+
+	public CloudNimble.Text.Xml.XmlWhitespaceHandling WhitespaceHandling { get; set; }
+
+	public bool WriteIndented { get; set; }
+
+	public CloudNimble.Text.Xml.XmlVersion XmlVersion { get; set; }
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public CloudNimble.Text.Xml.Serialization.XmlConverter GetConverter(System.Type typeToConvert)
+
+	public CloudNimble.Text.Xml.Serialization.XmlTypeInfo GetTypeInfo(System.Type type)
+
+	public CloudNimble.Text.Xml.Serialization.XmlTypeInfo<T> GetTypeInfo<T>()
+
+	public void MakeReadOnly()
+
+	[System.Diagnostics.CodeAnalysis.RequiresDynamicCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed and might not be supported for trimming or AOT. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	[System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("XML serialization and deserialization might require types that cannot be statically analyzed. Use the overload that takes an XmlTypeInfo or XmlSerializerContext, or make sure all of the required types are preserved.")]
+	public void MakeReadOnly(bool populateMissingResolver)
+
+	public bool TryGetTypeInfo(System.Type type, [System.Diagnostics.CodeAnalysis.NotNullWhenAttribute(true)] out CloudNimble.Text.Xml.Serialization.XmlTypeInfo? typeInfo)
+
+	public bool TryGetTypeInfo<T>([System.Diagnostics.CodeAnalysis.NotNullWhenAttribute(true)] out CloudNimble.Text.Xml.Serialization.XmlTypeInfo<T>? typeInfo)
+
+}
+
+public enum CloudNimble.Text.Xml.XmlTokenType : byte
+{
+
+	None = 0
+
+	StartElement = 1
+
+	EndElement = 2
+
+	Attribute = 3
+
+	Text = 4
+
+	CData = 5
+
+	Comment = 6
+
+	ProcessingInstruction = 7
+
+	XmlDeclaration = 8
+
+}
+
+public enum CloudNimble.Text.Xml.XmlUtcOffsetHandling : byte
+{
+
+	WriteOffset = 0
+
+	WriteZ = 1
+
+}
+
+public enum CloudNimble.Text.Xml.XmlValueKind : byte
+{
+
+	Undefined = 0
+
+	Element = 2
+
+	EmptyElement = 3
+
+	Attribute = 4
+
+	Text = 5
+
+	CData = 6
+
+	Comment = 7
+
+	ProcessingInstruction = 8
+
+	XmlDeclaration = 9
+
+	Nil = 10
+
+}
+
+public enum CloudNimble.Text.Xml.XmlVersion : byte
+{
+
+	Version10 = 0
+
+	Version11 = 1
+
+}
+
+public enum CloudNimble.Text.Xml.XmlWhitespaceHandling : byte
+{
+
+	Significant = 0
+
+	Insignificant = 1
+
+	None = 2
+
+}
+
+public struct CloudNimble.Text.Xml.XmlWriterOptions
+{
+
+	public XmlWriterOptions()
+
+	public CloudNimble.Text.Xml.XmlAttributeStyle AttributeStyle { readonly get; set; }
+
+	public int AttributesPerLine { readonly get; set; }
+
+	public bool EmitByteOrderMark { readonly get; set; }
+
+	public CloudNimble.Text.Xml.XmlEmptyElementStyle EmptyElementStyle { readonly get; set; }
+
+	public char IndentCharacter { readonly get; set; }
+
+	public int IndentSize { readonly get; set; }
+
+	public bool Indented { readonly get; set; }
+
+	public int MaxAttributeCount { readonly get; set; }
+
+	public int MaxDepth { readonly get; set; }
+
+	public int MaxNameByteCount { readonly get; set; }
+
+	public string NewLine { get; set; }
+
+	public bool OmitXmlDeclaration { readonly get; set; }
+
+	public bool SkipValidation { readonly get; set; }
+
+	public bool? Standalone { readonly get; set; }
+
+	public CloudNimble.Text.Xml.XmlVersion Version { readonly get; set; }
+
+}
+

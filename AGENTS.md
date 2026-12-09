@@ -96,17 +96,17 @@ If you create any temporary new files, scripts, or helper files for iteration, c
 
 ## Coverage gate
 
-The Tests gate fails below **100% line** or **100% branch** on `CloudNimble.XmlEssentials`. The Tests.SourceGeneration gate fails below **100% line** or **100% branch** on `CloudNimble.XmlEssentials.SourceGeneration`. The Samples gate fails below **97.5% line** or **93% branch** on `CloudNimble.XmlEssentials.Samples`. Process: `spec/14-testing.md`. From `/src`:
+The Tests gate fails below **100% line** or **100% branch** on `CloudNimble.XmlEssentials`. The Tests.SourceGeneration gate fails below **100% line** or **100% branch** on `CloudNimble.XmlEssentials.SourceGeneration`. The Samples gate fails below **99.5% line** or **97.5% branch** on `CloudNimble.XmlEssentials.Samples`. Process: `spec/14-testing.md`. From `/src`:
 
 ```bash
 pwsh ../scripts/collect-coverage.ps1
 pwsh ../scripts/check-coverage.ps1
 ```
 
-Collect runs each test project per TFM with SDK `--coverage` into `../artifacts/coverage/$(MSBuildProjectName)-$(TargetFramework).cobertura.xml`. Check restores the repo-local DotCov.Tool and runs `dotnet dotcov check` on each named file (`--exclude-test-code --exclude-generated`; Tests and Tests.SourceGeneration `--min-line 100 --min-branch 100`; Samples `--min-line 97.5 --min-branch 93`). Collection already excludes the runtime from the Samples reports and the generator from the Tests reports. Do not `dotcov check` a directory of reports (that merges hosts). `NoData` fails.
+Collect runs each test project per TFM with SDK `--coverage` into `../artifacts/coverage/$(MSBuildProjectName)-$(TargetFramework).cobertura.xml`. Check restores the repo-local DotCov.Tool and runs `dotnet dotcov check` on each named file (`--exclude-test-code --exclude-generated`; Tests and Tests.SourceGeneration `--min-line 100 --min-branch 100`; Samples `--min-line 99.5 --min-branch 97.5`). Collection already excludes the runtime from the Samples reports and the generator from the Tests reports. Do not `dotcov check` a directory of reports (that merges hosts). `NoData` fails.
 
 * Report the numbers `dotcov` prints. Do not infer coverage from the tests passing.
-* A gap is closed by testing the real behavior, testing an internal precondition in `*InternalsTests`, or deleting a member that has no caller outside tests. Never by a coverage-only test, an exclusion, or by removing a guard because the tool did not reach it. Do not lower the Tests or Tests.SourceGeneration 100/100 floors. Samples is 97.5/93 until the documented sample methods can be covered without rewriting them.
+* A gap is closed by testing the real behavior, testing an internal precondition in `*InternalsTests`, or deleting a member that has no caller outside tests. Never by a coverage-only test, an exclusion, or by removing a guard because the tool did not reach it. Do not lower the Tests or Tests.SourceGeneration 100/100 floors, or the Samples 99.5/97.5 floor, which sits just under what the documented sample methods allow without rewriting them.
 * Inner-loop `dotnet test` must stay a fast run with no coverage files.
 
 # Performance

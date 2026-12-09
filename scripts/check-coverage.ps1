@@ -6,7 +6,7 @@
 .DESCRIPTION
     Restores the repo-local DotCov.Tool and runs `dotnet dotcov check` on each
     file produced by scripts/collect-coverage.ps1. Tests and Tests.SourceGeneration
-    are 100/100. Samples is 97.5 line / 93 branch. A missing file or a NoData/FAIL
+    are 100/100. Samples is 99.5 line / 97.5 branch. A missing file or a NoData/FAIL
     verdict fails the script. Never pass a directory to `dotcov check`.
 #>
 [CmdletBinding()]
@@ -28,8 +28,8 @@ $reports = @(
     @{ Name = 'CloudNimble.XmlEssentials.Tests-net11.0.cobertura.xml'; MinLine = '100'; MinBranch = '100' }
     @{ Name = 'CloudNimble.XmlEssentials.Tests.SourceGeneration-net10.0.cobertura.xml'; MinLine = '100'; MinBranch = '100' }
     @{ Name = 'CloudNimble.XmlEssentials.Tests.SourceGeneration-net11.0.cobertura.xml'; MinLine = '100'; MinBranch = '100' }
-    @{ Name = 'CloudNimble.XmlEssentials.Tests.Samples-net10.0.cobertura.xml'; MinLine = '97.5'; MinBranch = '93' }
-    @{ Name = 'CloudNimble.XmlEssentials.Tests.Samples-net11.0.cobertura.xml'; MinLine = '97.5'; MinBranch = '93' }
+    @{ Name = 'CloudNimble.XmlEssentials.Tests.Samples-net10.0.cobertura.xml'; MinLine = '99.5'; MinBranch = '97.5' }
+    @{ Name = 'CloudNimble.XmlEssentials.Tests.Samples-net11.0.cobertura.xml'; MinLine = '99.5'; MinBranch = '97.5' }
 )
 
 Push-Location $repoRoot
