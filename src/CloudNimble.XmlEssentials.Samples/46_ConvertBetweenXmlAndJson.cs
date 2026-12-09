@@ -7,49 +7,19 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using CloudNimble.Text.Xml;
 using CloudNimble.Text.Xml.Nodes;
-using CloudNimble.Text.Xml.Serialization;
 using CloudNimble.XmlEssentials.Samples.Models.Migration;
 
 namespace CloudNimble.XmlEssentials.Samples
 {
 
     /// <summary>
-    /// Sample 46: converts XML to JSON and JSON to XML with <c>System.Text.Json</c> and XmlEssentials, through a
-    /// type both serializers map and through the two mutable trees.
+    /// Sample 46: converts a delivery from XML to JSON and from JSON to XML with <c>System.Text.Json</c> and XmlEssentials,
+    /// through a type both serializers map and through the two mutable trees.
     /// </summary>
     public static class ConvertBetweenXmlAndJson
     {
 
         #region Fields
-
-        /// <summary>
-        /// Specifies the JSON form of the delivery every method in this sample converts.
-        /// </summary>
-        private const string DeliveryJson = """
-            {
-              "carrier": "Contoso Freight",
-              "id": 1042,
-              "items": [
-                "Keyboard",
-                "Mouse"
-              ],
-              "signed": true,
-              "weight": 2.5
-            }
-            """;
-
-        /// <summary>
-        /// Specifies the XML form of the delivery every method in this sample converts.
-        /// </summary>
-        private const string DeliveryXml = """
-            <delivery id="1042">
-              <carrier>Contoso Freight</carrier>
-              <item>Keyboard</item>
-              <item>Mouse</item>
-              <signed>true</signed>
-              <weight>2.5</weight>
-            </delivery>
-            """;
 
         /// <summary>
         /// The JSON options of this sample, created once and reused.
@@ -64,11 +34,9 @@ namespace CloudNimble.XmlEssentials.Samples
         /// <summary>
         /// The XML options of this sample, created once and reused. They mirror the JSON options.
         /// </summary>
-        private static readonly XmlSerializerOptions s_xmlOptions = new()
+        private static readonly XmlSerializerOptions s_xmlOptions = new(XmlSerializerDefaults.Web)
         {
             NewLine = "\n",
-            OmitXmlDeclaration = true,
-            PropertyNamingPolicy = XmlNamingPolicy.CamelCase,
             WriteIndented = true,
         };
 
@@ -77,55 +45,54 @@ namespace CloudNimble.XmlEssentials.Samples
         #region Public Methods
 
         /// <summary>
-        /// Converts XML to JSON through a type that both serializers map.
+        /// Converts a delivery from XML to JSON through a type that both serializers map. A nil document becomes JSON
+        /// <c>null</c>.
         /// </summary>
+        /// <param name="xmlPath">The path of the XML delivery, such as <c>artifacts/shipping/delivery-1042.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void Run(TextWriter output)
+        public static void Run(string xmlPath, TextWriter output)
         {
-            Delivery? delivery = XmlSerializer.Deserialize<Delivery>(DeliveryXml, s_xmlOptions);
+            Delivery? delivery = XmlSerializer.Deserialize<Delivery>(File.ReadAllBytes(xmlPath), s_xmlOptions);
 
             string json = JsonSerializer.Serialize(delivery, s_jsonOptions);
             output.WriteLine(json);
         }
 
         /// <summary>
-        /// Converts JSON to XML through a type that both serializers map.
+        /// Converts a delivery from JSON to XML through a type that both serializers map. JSON <c>null</c> becomes a nil
+        /// document.
         /// </summary>
+        /// <param name="jsonPath">The path of the JSON delivery, such as <c>artifacts/shipping/delivery-1042.json</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void JsonToXml(TextWriter output)
+        public static void JsonToXml(string jsonPath, TextWriter output)
         {
-            Delivery? delivery = JsonSerializer.Deserialize<Delivery>(DeliveryJson, s_jsonOptions);
+            Delivery? delivery = JsonSerializer.Deserialize<Delivery>(File.ReadAllBytes(jsonPath), s_jsonOptions);
 
             string xml = XmlSerializer.Serialize(delivery, s_xmlOptions);
             output.WriteLine(xml);
         }
 
         /// <summary>
-        /// Converts UTF-8 XML to UTF-8 JSON and back with source-generated metadata, which needs no reflection
-        /// and no string of either document.
+        /// Converts a UTF-8 XML delivery to a UTF-8 JSON body with source-generated metadata, which needs no reflection and no
+        /// string of either document.
         /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void SourceGenerated(TextWriter output)
+        /// <param name="xmlPath">The path of the XML delivery, such as <c>artifacts/shipping/delivery-1042.xml</c>.</param>
+        /// <param name="jsonBody">The body that receives the JSON.</param>
+        public static void SourceGenerated(string xmlPath, Stream jsonBody)
         {
-            byte[] utf8Xml = Encoding.UTF8.GetBytes(DeliveryXml);
+            Delivery? delivery = XmlSerializer.Deserialize(File.ReadAllBytes(xmlPath), DeliveryXmlContext.Default.Delivery);
 
-            Delivery? fromXml = XmlSerializer.Deserialize(utf8Xml, DeliveryXmlContext.Default.Delivery);
-            byte[] utf8Json = JsonSerializer.SerializeToUtf8Bytes(fromXml, DeliveryJsonContext.Default.Delivery);
-            output.WriteLine(Encoding.UTF8.GetString(utf8Json));
-
-            Delivery? fromJson = JsonSerializer.Deserialize(utf8Json, DeliveryJsonContext.Default.Delivery);
-            var buffer = new ArrayBufferWriter<byte>();
-            XmlSerializer.Serialize(buffer, fromJson!, DeliveryXmlContext.Default.Delivery);
-            output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
+            JsonSerializer.Serialize(jsonBody, delivery, DeliveryJsonContext.Default.Delivery);
         }
 
         /// <summary>
         /// Converts XML to JSON with no type, by walking an <see cref="XmlNode"/> tree into a <see cref="JsonNode"/> tree.
         /// </summary>
+        /// <param name="xmlPath">The path of an XML document, such as <c>artifacts/shipping/delivery-1042.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void TreeToJson(TextWriter output)
+        public static void TreeToJson(string xmlPath, TextWriter output)
         {
-            var root = (XmlElementNode)XmlNode.Parse(DeliveryXml);
+            var root = (XmlElementNode)XmlNode.Parse(File.ReadAllText(xmlPath));
 
             var json = new JsonObject { [root.LocalName] = ToJson(root) };
             output.WriteLine(json.ToJsonString(s_jsonOptions));
@@ -134,29 +101,22 @@ namespace CloudNimble.XmlEssentials.Samples
         /// <summary>
         /// Converts JSON to XML with no type, by walking a <see cref="JsonNode"/> tree into an <see cref="XmlNode"/> tree.
         /// </summary>
+        /// <param name="jsonPath">The path of a JSON document, such as <c>artifacts/shipping/delivery-1042.json</c>.</param>
+        /// <param name="rootName">The name of the document element, which JSON doesn't have.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void TreeToXml(TextWriter output)
+        public static void TreeToXml(string jsonPath, string rootName, TextWriter output)
         {
-            JsonNode? json = JsonNode.Parse(DeliveryJson);
+            JsonNode json = JsonNode.Parse(File.ReadAllBytes(jsonPath))
+                ?? throw new InvalidDataException("The file holds JSON null.");
+            XmlElementNode root = ToXml(rootName, json);
 
-            XmlElementNode root = ToXml("delivery", json);
-            output.WriteLine(Write(root));
-        }
+            var buffer = new ArrayBufferWriter<byte>();
+            using (var writer = new Utf8XmlWriter(buffer, new XmlWriterOptions { Indented = true, NewLine = "\n", OmitXmlDeclaration = true }))
+            {
+                root.WriteTo(writer);
+            }
 
-        /// <summary>
-        /// Takes JSON to XML and back with no type, to show what the trees cannot carry across.
-        /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void TreeRoundTrip(TextWriter output)
-        {
-            const string json = """{"id":1042,"signed":true,"items":["Keyboard"],"note":null}""";
-            output.WriteLine(json);
-
-            XmlElementNode xml = ToXml("delivery", JsonNode.Parse(json));
-            output.WriteLine(xml.ToString());
-
-            JsonNode? back = ToJson(xml);
-            output.WriteLine(back!.ToJsonString());
+            output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
         }
 
         #endregion
@@ -180,7 +140,7 @@ namespace CloudNimble.XmlEssentials.Samples
             if (existing is not JsonArray array)
             {
                 // The second element of this name: the property becomes an array, where the first one was.
-                array = new JsonArray();
+                array = [];
                 json[name] = array;
                 array.Add(existing);
             }
@@ -189,77 +149,25 @@ namespace CloudNimble.XmlEssentials.Samples
         }
 
         /// <summary>
-        /// Gives an element the content that a JSON value describes.
-        /// </summary>
-        /// <param name="element">The element.</param>
-        /// <param name="json">The JSON value.</param>
-        private static void Fill(XmlElementNode element, JsonNode? json)
-        {
-            if (json is JsonObject properties)
-            {
-                foreach (KeyValuePair<string, JsonNode?> property in properties)
-                {
-                    if (property.Key.StartsWith('@'))
-                    {
-                        element.SetAttribute(property.Key[1..], Text(property.Value));
-                    }
-                    else if (property.Key == "#text")
-                    {
-                        element.Add(new XmlTextNode(Text(property.Value)));
-                    }
-                    else if (property.Value is JsonArray array)
-                    {
-                        // XML has no array. Each item is an element with the name of the property.
-                        foreach (JsonNode? item in array)
-                        {
-                            element.Add(ToXml(property.Key, item));
-                        }
-                    }
-                    else
-                    {
-                        element.Add(ToXml(property.Key, property.Value));
-                    }
-                }
-            }
-            else if (json is JsonArray items)
-            {
-                // An array inside an array has no name to give its items.
-                foreach (JsonNode? item in items)
-                {
-                    element.Add(ToXml("item", item));
-                }
-            }
-            else if (json is not null)
-            {
-                element.Add(new XmlTextNode(Text(json)));
-            }
-        }
-
-        /// <summary>
-        /// Returns the text that XML holds for a JSON string, number, or Boolean.
+        /// Returns the text that XML holds for a JSON value: a string as it is, and anything else as its JSON text.
         /// </summary>
         /// <param name="value">The JSON value.</param>
-        /// <returns>The text, which is empty for <see langword="null"/>.</returns>
-        private static string Text(JsonNode? value)
+        /// <returns>The text.</returns>
+        private static string Text(JsonNode value)
         {
-            if (value is null)
-            {
-                return string.Empty;
-            }
-
             return value.GetValueKind() is JsonValueKind.String ? value.GetValue<string>() : value.ToJsonString();
         }
 
         /// <summary>
         /// Converts an element to a JSON value: a string for an element that holds only text, <see langword="null"/>
-        /// for an empty element, and otherwise an object.
+        /// for an empty element, and otherwise an object with an <c>@</c> property for each attribute and a <c>#text</c>
+        /// property for text beside child elements.
         /// </summary>
         /// <param name="element">The element.</param>
         /// <returns>The JSON value.</returns>
         private static JsonNode? ToJson(XmlElementNode element)
         {
-            bool hasChildElements = element.Children.OfType<XmlElementNode>().Any();
-            if (element.Attributes.Count == 0 && !hasChildElements)
+            if (element.Attributes.Count == 0 && !element.Children.OfType<XmlElementNode>().Any())
             {
                 return element.Children.Count == 0 ? null : element.InnerText;
             }
@@ -297,32 +205,52 @@ namespace CloudNimble.XmlEssentials.Samples
         }
 
         /// <summary>
-        /// Converts a JSON value to an element with the given name.
+        /// Converts a JSON value to an element with the given name: an attribute for each <c>@</c> property, text for a
+        /// <c>#text</c> property, one element for each item of an array, and no element for a <see langword="null"/> property.
         /// </summary>
         /// <param name="name">The name of the element. A JSON value has no name of its own.</param>
         /// <param name="json">The JSON value.</param>
         /// <returns>The element.</returns>
-        private static XmlElementNode ToXml(string name, JsonNode? json)
+        private static XmlElementNode ToXml(string name, JsonNode json)
         {
             var element = new XmlElementNode(name);
-            Fill(element, json);
-            return element;
-        }
-
-        /// <summary>
-        /// Writes a tree as indented XML.
-        /// </summary>
-        /// <param name="node">The root of the tree.</param>
-        /// <returns>The XML.</returns>
-        private static string Write(XmlNode node)
-        {
-            var buffer = new ArrayBufferWriter<byte>();
-            using (var writer = new Utf8XmlWriter(buffer, new XmlWriterOptions { Indented = true, NewLine = "\n", OmitXmlDeclaration = true }))
+            if (json is JsonObject properties)
             {
-                node.WriteTo(writer);
+                foreach (KeyValuePair<string, JsonNode?> property in properties)
+                {
+                    if (property.Value is not JsonNode value)
+                    {
+                        continue;
+                    }
+
+                    if (property.Key.StartsWith('@'))
+                    {
+                        element.SetAttribute(property.Key[1..], Text(value));
+                    }
+                    else if (property.Key == "#text")
+                    {
+                        element.Add(new XmlTextNode(Text(value)));
+                    }
+                    else if (value is JsonArray items)
+                    {
+                        // XML has no array. Each item is an element with the name of the property, and a null item is left out.
+                        foreach (JsonNode item in items.OfType<JsonNode>())
+                        {
+                            element.Add(ToXml(property.Key, item));
+                        }
+                    }
+                    else
+                    {
+                        element.Add(ToXml(property.Key, value));
+                    }
+                }
+            }
+            else
+            {
+                element.Add(new XmlTextNode(Text(json)));
             }
 
-            return Encoding.UTF8.GetString(buffer.WrittenSpan);
+            return element;
         }
 
         #endregion

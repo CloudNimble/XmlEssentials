@@ -49,11 +49,7 @@ namespace CloudNimble.XmlEssentials.Samples
             };
 
             var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n", OmitXmlDeclaration = true };
-            string xml = XmlSerializer.Serialize(catalog, options);
-            output.WriteLine(xml);
-
-            Catalog? copy = XmlSerializer.Deserialize<Catalog>(xml, options);
-            output.WriteLine($"{copy!.Products[0].GetType().Name}, {copy.Products[1].GetType().Name}");
+            output.WriteLine(XmlSerializer.Serialize(catalog, options));
         }
 
         /// <summary>
@@ -95,7 +91,7 @@ namespace CloudNimble.XmlEssentials.Samples
             var reader = new Utf8XmlReader(utf8XmlSequence);
             Contact? person = XmlSerializer.Deserialize<Contact>(ref reader);
 
-            output.WriteLine($"{person!.Name} is {person.Age}");
+            output.WriteLine(person);
         }
 
         /// <summary>
@@ -137,15 +133,15 @@ namespace CloudNimble.XmlEssentials.Samples
             string xml = XmlSerializer.Serialize(person);
             Contact? p = XmlSerializer.Deserialize<Contact>(xml);
             output.WriteLine(xml);
-            output.WriteLine($"{p!.Name} is {p.Age}");
+            output.WriteLine(p);
 
             ReadOnlySpan<byte> utf8XmlSpan = "<Person><Name>Bob</Name></Person>"u8;
             Contact? p2 = XmlSerializer.Deserialize<Contact>(utf8XmlSpan);
-            output.WriteLine($"{p2!.Name} is {p2.Age}");
+            output.WriteLine(p2);
 
             ReadOnlySpan<char> xmlSpan = "<Person><Name>Alice</Name><Age>30</Age></Person>".AsSpan();
             Contact? p3 = XmlSerializer.Deserialize<Contact>(xmlSpan);
-            output.WriteLine($"{p3!.Name} is {p3.Age}");
+            output.WriteLine(p3);
         }
 
         /// <summary>
@@ -159,11 +155,11 @@ namespace CloudNimble.XmlEssentials.Samples
             string xml = XmlSerializer.Serialize(line, MigrationXmlContext.Default.OrderLine);
             OrderLine? copy = XmlSerializer.Deserialize(xml, MigrationXmlContext.Default.OrderLine);
             output.WriteLine(xml);
-            output.WriteLine($"{copy!.Sku}: {copy.Description}");
+            output.WriteLine(copy);
 
             ReadOnlySpan<byte> utf8 = Encoding.UTF8.GetBytes(xml);
             OrderLine? copy2 = XmlSerializer.Deserialize(utf8, MigrationXmlContext.Default.OrderLine);
-            output.WriteLine($"{copy2!.Sku}: {copy2.Description}");
+            output.WriteLine(copy2);
         }
 
         /// <summary>

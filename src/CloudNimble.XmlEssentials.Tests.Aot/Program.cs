@@ -128,9 +128,11 @@ namespace CloudNimble.XmlEssentials.Tests.Aot
             const string expected =
                 "<TrimmedShapes><Bag>4</Bag><Bag>5</Bag><ShapeFull><Value>9</Value></ShapeFull><Fit>Loose</Fit>" +
                 "<ShapeDisc><R>3</R></ShapeDisc><ShapeTile><Side>2</Side></ShapeTile>" +
-                "<NoFit xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:nil=\"true\"/><Points><X>1</X><Y>2</Y></Points>" +
-                "<Rates><a>1.5</a><b>2.5</b></Rates><Set>s</Set><Stack>2</Stack><Stack>1</Stack></TrimmedShapes>";
+                "<NoFit xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:nil=\"true\"/><ShapeSwap><Value>7</Value></ShapeSwap><ShapeHalf/>" +
+                "<Points><X>1</X><Y>2</Y></Points><Rates><a>1.5</a><b>2.5</b></Rates><Set>s</Set><Stack>2</Stack><Stack>1</Stack></TrimmedShapes>";
             var shapes = new TrimmedShapes { Fit = ShapeFit.Loose, Box = new ShapeFull<int> { Value = 9 } };
+            shapes.Pairs.Add(new ShapeSwap<int, string> { Value = 7 });
+            shapes.Pairs.Add(new ShapeHalf<string>());
             shapes.Bag.Add(4);
             shapes.Bag.Add(5);
             shapes.Kinds.Add(new ShapeDisc { R = 3 });
@@ -157,8 +159,8 @@ namespace CloudNimble.XmlEssentials.Tests.Aot
 
             CheckEqual(
                 string.Join(",", read.Bag) + "|" + (read.Box as ShapeFull<int>)?.Value + "|" + read.Fit + "|" + (read.Kinds[0] as ShapeDisc)?.R + "," + (read.Kinds[1] as ShapeTile)?.Side + "|" + (read.NoFit is null) + "|" + read.Points[0].X + "," + read.Points[0].Y
-                    + "|" + rates + "|" + string.Join(",", read.Set) + "|" + string.Join(",", read.Stack),
-                "4,5|9|Loose|3,2|True|1,2|a=1.5;b=2.5;|s|2,1",
+                    + "|" + rates + "|" + string.Join(",", read.Set) + "|" + string.Join(",", read.Stack) + "|" + (read.Pairs[0] as ShapeSwap<int, string>)?.Value + "," + (read.Pairs[1] is ShapeHalf<string>),
+                "4,5|9|Loose|3,2|True|1,2|a=1.5;b=2.5;|s|2,1|7,True",
                 "trimmed-shapes-values");
             CheckEqual(XmlSerializer.Serialize(read, TrimmedXmlContext.Default.TrimmedShapes), expected, "trimmed-shapes-roundtrip");
 

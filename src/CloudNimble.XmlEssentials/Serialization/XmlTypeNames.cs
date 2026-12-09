@@ -23,7 +23,8 @@ namespace CloudNimble.Text.Xml.Serialization
     /// </list>
     /// <para>
     /// <see cref="XmlRootAttribute"/> names a type wherever the type names an element, so a collection of a type
-    /// marked <c>[XmlRoot("rss")]</c> is <c>ArrayOfRss</c> with <c>rss</c> items.
+    /// marked <c>[XmlRoot("rss")]</c> is <c>ArrayOfRss</c> with <c>rss</c> items. It names only the type it is applied
+    /// to: a type derived from one marked <c>[XmlRoot("rss")]</c> has a name of its own.
     /// </para>
     /// </remarks>
     internal static class XmlTypeNames
@@ -133,7 +134,7 @@ namespace CloudNimble.Text.Xml.Serialization
         internal static string Of(Type type, out bool isFromAttribute)
         {
             var root = Nullable.GetUnderlyingType(type) ?? type;
-            if (((XmlRootAttribute?)Attribute.GetCustomAttribute(root, typeof(XmlRootAttribute), inherit: true))?.ElementName is { Length: > 0 } name)
+            if (((XmlRootAttribute?)Attribute.GetCustomAttribute(root, typeof(XmlRootAttribute), inherit: false))?.ElementName is { Length: > 0 } name)
             {
                 isFromAttribute = true;
                 return name;

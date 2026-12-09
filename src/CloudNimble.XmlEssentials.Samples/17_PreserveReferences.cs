@@ -17,28 +17,24 @@ namespace CloudNimble.XmlEssentials.Samples
         #region Public Methods
 
         /// <summary>
-        /// Serializes a graph with a cycle using <see cref="XmlReferenceHandler.Preserve"/> and reads it back with the
-        /// cycle intact.
+        /// Reads a team whose members point back to their manager, with <see cref="XmlReferenceHandler.Preserve"/>, so
+        /// every <c>Manager</c> is the one object at the root.
         /// </summary>
+        /// <param name="path">The path of the team, such as <c>artifacts/org/team.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void Run(TextWriter output)
+        /// <exception cref="InvalidDataException">The file holds a nil employee.</exception>
+        public static void Run(string path, TextWriter output)
         {
-            var tyler = new Employee { Name = "Tyler Stein" };
-            var adrian = new Employee { Name = "Adrian King", Manager = tyler };
-            tyler.DirectReports.Add(adrian);
+            var options = new XmlSerializerOptions { ReferenceHandler = XmlReferenceHandler.Preserve };
 
-            var options = new XmlSerializerOptions
+            using FileStream file = File.OpenRead(path);
+            Employee lead = XmlSerializer.Deserialize<Employee>(file, options)
+                ?? throw new InvalidDataException("The file holds a nil employee.");
+
+            foreach (Employee report in lead.DirectReports)
             {
-                ReferenceHandler = XmlReferenceHandler.Preserve,
-                WriteIndented = true,
-                NewLine = "\n",
-            };
-
-            string xml = XmlSerializer.Serialize(tyler, options);
-            output.WriteLine(xml);
-
-            Employee? copy = XmlSerializer.Deserialize<Employee>(xml, options);
-            output.WriteLine(ReferenceEquals(copy, copy!.DirectReports[0].Manager));
+                output.WriteLine($"{report.Name} reports to {lead.Name}: {ReferenceEquals(report.Manager, lead)}");
+            }
         }
 
         /// <summary>
@@ -61,14 +57,11 @@ namespace CloudNimble.XmlEssentials.Samples
 
             string xml = XmlSerializer.Serialize(tyler, options);
             output.WriteLine(xml);
-
-            Employee? copy = XmlSerializer.Deserialize<Employee>(xml, options);
-            output.WriteLine(copy!.DirectReports[0].Manager is null);
         }
 
         /// <summary>
-        /// Shows that an object held by two members is one object again after a round trip with
-        /// <see cref="XmlReferenceHandler.Preserve"/>, and two objects without it.
+        /// Serializes an object held by two members with <see cref="XmlReferenceHandler.Preserve"/>, which writes it
+        /// once, and without it, which writes it twice.
         /// </summary>
         /// <param name="output">The writer that receives what the sample prints.</param>
         public static void ShareOneObject(TextWriter output)
@@ -83,75 +76,52 @@ namespace CloudNimble.XmlEssentials.Samples
                 DefaultIgnoreCondition = XmlIgnoreCondition.WhenWritingNull,
             };
 
-            string xml = XmlSerializer.Serialize(project, preserve);
-            output.WriteLine(xml);
-
-            Project? shared = XmlSerializer.Deserialize<Project>(xml, preserve);
-            output.WriteLine(ReferenceEquals(shared!.Owner, shared.Reviewer));
+            output.WriteLine(XmlSerializer.Serialize(project, preserve));
 
             var plain = new XmlSerializerOptions { OmitXmlDeclaration = true, DefaultIgnoreCondition = XmlIgnoreCondition.WhenWritingNull };
-            xml = XmlSerializer.Serialize(project, plain);
-            output.WriteLine(xml);
-
-            Project? copied = XmlSerializer.Deserialize<Project>(xml, plain);
-            output.WriteLine(ReferenceEquals(copied!.Owner, copied.Reviewer));
+            output.WriteLine(XmlSerializer.Serialize(project, plain));
         }
 
         /// <summary>
-        /// Reads a document whose identifiers are resolved by a custom <see cref="XmlReferenceResolver"/>, so that
-        /// the caller can look the objects up afterward.
+        /// Reads a project whose identifiers are resolved by a custom <see cref="XmlReferenceResolver"/>, so the
+        /// application can look the objects up afterward, and writes it with identifiers the resolver makes.
         /// </summary>
+        /// <param name="path">The path of a project, such as <c>artifacts/org/project-atlas.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void UseCustomResolver(TextWriter output)
+        public static void UseCustomResolver(string path, TextWriter output)
         {
-            string xml = """
-                <Project xmlns:r="urn:CloudNimble.Text.Xml:refs" r:id="atlas">
-                  <Name>Atlas</Name>
-                  <Owner r:id="dana">
-                    <Name>Dana Birkby</Name>
-                  </Owner>
-                  <Reviewer r:ref="dana" />
-                </Project>
-                """;
-
             var handler = new DirectoryReferenceHandler();
             var options = new XmlSerializerOptions { ReferenceHandler = handler };
 
-            Project? project = XmlSerializer.Deserialize<Project>(xml, options);
-            output.WriteLine(ReferenceEquals(project!.Owner, project.Reviewer));
-
-            var dana = (Employee)handler.Directory["dana"];
-            output.WriteLine(dana.Name);
-            output.WriteLine(string.Join(", ", handler.Directory.Keys));
-
-            var writeOptions = new XmlSerializerOptions
+            try
             {
-                ReferenceHandler = new DirectoryReferenceHandler(),
-                OmitXmlDeclaration = true,
-            };
+                using FileStream file = File.OpenRead(path);
+                Project project = XmlSerializer.Deserialize<Project>(file, options)
+                    ?? throw new XmlException("The project is nil.");
 
-            output.WriteLine(XmlSerializer.Serialize(project, writeOptions));
+                output.WriteLine($"{project.Name}: owner and reviewer are one object: {ReferenceEquals(project.Owner, project.Reviewer)}");
+                output.WriteLine($"Directory: {string.Join(", ", handler.Directory.Keys)}");
+
+                var writeOptions = new XmlSerializerOptions { ReferenceHandler = new DirectoryReferenceHandler(), OmitXmlDeclaration = true };
+                output.WriteLine(XmlSerializer.Serialize(project, writeOptions));
+            }
+            catch (XmlException ex)
+            {
+                output.WriteLine($"Rejected {Path.GetFileName(path)}: {ex.Message}");
+            }
         }
 
         /// <summary>
-        /// Shows what happens when a graph with a cycle is serialized without a reference handler.
+        /// Serializes a graph with a cycle without a reference handler, which follows the cycle until the depth limit stops it.
         /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void WriteCycleWithoutHandler(TextWriter output)
+        /// <exception cref="XmlException">Always: the cycle exceeds <see cref="XmlSerializerOptions.MaxDepth"/>.</exception>
+        public static void WriteCycleWithoutHandler()
         {
             var tyler = new Employee { Name = "Tyler Stein" };
             var adrian = new Employee { Name = "Adrian King", Manager = tyler };
             tyler.DirectReports.Add(adrian);
 
-            try
-            {
-                XmlSerializer.Serialize(tyler);
-            }
-            catch (Exception ex)
-            {
-                output.WriteLine(ex.GetType().Name);
-                output.WriteLine(ex.Message);
-            }
+            XmlSerializer.Serialize(tyler);
         }
 
         #endregion

@@ -1,1 +1,10 @@
 D:\GitHub\XmlEssentials\src\CloudNimble.XmlEssentials\bin\Debug\net11.0\CloudNimble.XmlEssentials.dll
+D:\GitHub\XmlEssentials\src\CloudNimble.XmlEssentials.Samples\artifacts\build\bin\Debug\net10.0\Contoso.Inventory.Generated.dll
+D:\GitHub\XmlEssentials\src\CloudNimble.XmlEssentials.Samples\bin\Debug\net10.0\artifacts\build\bin\Debug\net10.0\Contoso.Inventory.Generated.dll
+D:\GitHub\XmlEssentials\src\CloudNimble.XmlEssentials.Samples\bin\Debug\net11.0\artifacts\build\bin\Debug\net10.0\Contoso.Inventory.Generated.dll
+D:\GitHub\XmlEssentials\src\CloudNimble.XmlEssentials.Samples\bin\Release\net10.0\artifacts\build\bin\Debug\net10.0\Contoso.Inventory.Generated.dll
+D:\GitHub\XmlEssentials\src\CloudNimble.XmlEssentials.Samples\bin\Release\net11.0\artifacts\build\bin\Debug\net10.0\Contoso.Inventory.Generated.dll
+D:\GitHub\XmlEssentials\src\CloudNimble.XmlEssentials.Tests.Samples\bin\Debug\net10.0\artifacts\build\bin\Debug\net10.0\Contoso.Inventory.Generated.dll
+D:\GitHub\XmlEssentials\src\CloudNimble.XmlEssentials.Tests.Samples\bin\Debug\net11.0\artifacts\build\bin\Debug\net10.0\Contoso.Inventory.Generated.dll
+D:\GitHub\XmlEssentials\src\CloudNimble.XmlEssentials.Tests.Samples\bin\Release\net10.0\artifacts\build\bin\Debug\net10.0\Contoso.Inventory.Generated.dll
+D:\GitHub\XmlEssentials\src\CloudNimble.XmlEssentials.Tests.Samples\bin\Release\net11.0\artifacts\build\bin\Debug\net10.0\Contoso.Inventory.Generated.dll

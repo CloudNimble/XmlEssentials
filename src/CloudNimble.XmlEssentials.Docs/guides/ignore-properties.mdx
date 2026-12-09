@@ -23,25 +23,28 @@ public sealed class UserAccount
 }
 ```
 
+A client posts a sign-up form, [*artifacts/accounts/signup.xml*](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/artifacts/accounts/signup.xml), with a `Password` element in it. The server reads the form, sets the password itself, and writes the account:
+
 ```csharp Program.cs
-var account = new UserAccount { UserName = "ada", Password = "hunter2", Email = "ada@contoso.example" };
+using FileStream file = File.OpenRead(path);
+UserAccount signup = XmlSerializer.Deserialize<UserAccount>(file)
+    ?? throw new InvalidDataException("The file holds a nil account.");
+
+output.WriteLine($"{signup.UserName} <{signup.Email}>, password read: {signup.Password is not null}");
+
+signup.Password = "a hash the server computed";
 var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-
-output.WriteLine(XmlSerializer.Serialize(account, options));
-
-UserAccount? copy = XmlSerializer.Deserialize<UserAccount>(
-    "<UserAccount><UserName>ada</UserName><Password>injected</Password></UserAccount>");
-output.WriteLine($"Password: {copy!.Password ?? "(null)"}");
+output.WriteLine(XmlSerializer.Serialize(signup, options));
 ```
 
 The code produces the following output:
 
 ```text
+ada <ada@contoso.example>, password read: False
 <UserAccount><UserName>ada</UserName><Email>ada@contoso.example</Email></UserAccount>
-Password: (null)
 ```
 
-The second half matters as much as the first. A `Password` element in incoming XML is treated like any other element that no member maps to: it's skipped, and the property isn't set.
+Both directions matter. The `Password` element in the posted XML is treated like any other element that no member maps to: it's skipped, and the property isn't set. And the password the server set never leaves in the XML it writes.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/09_IgnoreProperties.cs)
 
@@ -95,20 +98,7 @@ In the first document, `Bio` and `SignInCount` are gone. `Website` has no condit
 
 A `null` collection that is wrapped with `[XmlArray]` is left out by both conditions, as any other `null` member is. See [Empty and null collections](/guides/collections#empty-and-null-collections).
 
-The two `WhenWriting` conditions affect writing only. The member is still read when the XML has it:
-
-```csharp Program.cs
-UserProfile? profile = XmlSerializer.Deserialize<UserProfile>(
-    "<UserProfile><DisplayName>Ada</DisplayName><Bio>Mathematician</Bio><SignInCount>3</SignInCount></UserProfile>");
-
-output.WriteLine($"{profile!.DisplayName}: {profile.Bio}, {profile.SignInCount} sign-ins");
-```
-
-The code produces the following output:
-
-```text
-Ada: Mathematician, 3 sign-ins
-```
+The two `WhenWriting` conditions affect writing only. The member is still read when the XML has it: a document with `<Bio>Mathematician</Bio><SignInCount>3</SignInCount>` sets both.
 
 ## Ignore all null or default values
 
@@ -190,10 +180,6 @@ output.WriteLine(XmlSerializer.Serialize(rectangle, options));
 
 var skipReadOnly = new XmlSerializerOptions { OmitXmlDeclaration = true, IgnoreReadOnlyProperties = true };
 output.WriteLine(XmlSerializer.Serialize(rectangle, skipReadOnly));
-
-Rectangle? copy = XmlSerializer.Deserialize<Rectangle>(
-    "<Rectangle><Width>4</Width><Height>3</Height><Area>99</Area></Rectangle>");
-output.WriteLine($"Area: {copy!.Area}");
 ```
 
 The code produces the following output:
@@ -201,10 +187,9 @@ The code produces the following output:
 ```text
 <Rectangle><Width>4</Width><Height>3</Height><Area>12</Area></Rectangle>
 <Rectangle><Width>4</Width><Height>3</Height></Rectangle>
-Area: 12
 ```
 
-When reading, a read-only property can't be set, so the `Area` element in the last document has no effect.
+When reading, a read-only property can't be set, so an `<Area>99</Area>` in a document has no effect: `Area` is still computed from `Width` and `Height`.
 
 Keep these details in mind:
 

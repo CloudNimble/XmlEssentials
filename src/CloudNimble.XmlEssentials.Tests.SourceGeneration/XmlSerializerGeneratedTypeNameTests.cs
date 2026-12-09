@@ -223,14 +223,286 @@ namespace CloudNimble.XmlEssentials.Tests
                 // A generic type is its name, Of, and the CLR names of its type arguments, those of a containing type first.
                 + "<Boxes><BoxOfInt32><Value>4</Value></BoxOfInt32></Boxes><ArrayBoxes><BoxOfArrayOfInt32><Value>5</Value></BoxOfArrayOfInt32></ArrayBoxes>"
                 + "<NestedBoxes><BoxOfBoxOfString><Value><Value>n</Value></Value></BoxOfBoxOfString></NestedBoxes><Inners><InnerOfInt32><Value>6</Value></InnerOfInt32></Inners>"
-                // [XmlRoot] names a type wherever the type names an element, and a type that derives from one inherits it,
-                // unless its own [XmlRoot] names nothing.
+                // [XmlRoot] names a type wherever the type names an element, and names only that type: one that derives
+                // from it is named for itself, as System.Xml.Serialization names it.
                 + "<Feeds><rss><Id>7</Id></rss></Feeds><Unnamed><Unnamed><Id>8</Id></Unnamed></Unnamed><Plains><Plain><Id>9</Id></Plain></Plains>"
-                + "<FeedLists><ArrayOfRss><rss><Id>10</Id></rss></ArrayOfRss></FeedLists><Entries><rss><Id>11</Id></rss></Entries><Shadows><Shadow><Id>13</Id></Shadow></Shadows>"
+                + "<FeedLists><ArrayOfRss><rss><Id>10</Id></rss></ArrayOfRss></FeedLists><Entries><Entry><Id>11</Id></Entry></Entries><Shadows><Shadow><Id>13</Id></Shadow></Shadows>"
                 + "<Maps><DictionaryOfStringInt32><k>12</k></DictionaryOfStringInt32></Maps></Shapes>\n"
                 + "fast path: same\nreflection: same\n"
                 + "[AQI=]|[8]|[Green]|[[1,2]]|[[3]]|[[h]]|[box 4]|[box [5]]|[box n]|[inner 6]|[feed 7]|[unnamed 8]|[plain 9]|[[feed 10]]|[entry 11]|[shadow 13]|[[k=12]]\n"
                 + "[AQI=]|[8]|[Green]|[[1,2]]|[[3]]|[[h]]|[box 4]|[box [5]]|[box n]|[inner 6]|[feed 7]|[unnamed 8]|[plain 9]|[[feed 10]]|[entry 11]|[shadow 13]|[[k=12]]");
+        }
+
+        [TestMethod]
+        public void TypeDerivedFromOneInANamespace_TakesItWithInheritNamespace_AsTheReflectionResolverDoes()
+        {
+            // The namespace is resolved when the type info is created, under the options that ask for it, so a chain
+            // that ends in a type with no namespace of its own takes the options' default namespace in both.
+            XmlSerializerGeneratorTests.RunGenerated(GeneratedProgram.Usings + """
+                [XmlRoot("rss", Namespace = "urn:base")]
+                [XmlNamespaceDeclaration("b", "urn:base")]
+                public class RssBase
+                {
+                    public string? Title { get; set; }
+                }
+
+                [XmlRoot(InheritNamespace = true)]
+                public class Feed : RssBase
+                {
+                    public string? Extra { get; set; }
+                }
+
+                [XmlRoot("leaf", InheritNamespace = true)]
+                public sealed class Leaf : Feed
+                {
+                }
+
+                public class Middle : RssBase
+                {
+                }
+
+                [XmlRoot(InheritNamespace = true)]
+                public sealed class MiddleLeaf : Middle
+                {
+                }
+
+                [XmlRoot("plain")]
+                public class PlainBase
+                {
+                    public string? Title { get; set; }
+                }
+
+                [XmlRoot(InheritNamespace = true)]
+                public sealed class PlainFeed : PlainBase
+                {
+                }
+
+                public sealed class Holder
+                {
+                    public Feed? Feed { get; set; }
+
+                    [XmlArray]
+                    public List<Feed> Feeds { get; set; } = [];
+                }
+
+                [XmlRoot(Namespace = "urn:own", InheritNamespace = true)]
+                public sealed class Both_ : RssBase
+                {
+                }
+
+                [XmlRoot(InheritNamespace = true)]
+                public sealed class Baseless
+                {
+                    public string? Title { get; set; }
+                }
+
+                [XmlSerializable<Feed>]
+                [XmlSerializable<Leaf>]
+                [XmlSerializable<MiddleLeaf>]
+                [XmlSerializable<PlainFeed>]
+                [XmlSerializable<List<Feed>>]
+                [XmlSerializable<Holder>]
+                [XmlSerializable<Both_>]
+                [XmlSerializable<Baseless>]
+                internal partial class AppXmlContext : XmlSerializerContext
+                {
+                }
+
+                [XmlSourceGenerationOptions(GenerationMode = XmlSourceGenerationMode.Serialization)]
+                [XmlSerializable<Feed>]
+                [XmlSerializable<Leaf>]
+                [XmlSerializable<MiddleLeaf>]
+                [XmlSerializable<PlainFeed>]
+                [XmlSerializable<List<Feed>>]
+                [XmlSerializable<Holder>]
+                internal partial class FastXmlContext : XmlSerializerContext
+                {
+                }
+
+                public static class Use
+                {
+                    private static XmlSerializerOptions Plain() => new() { OmitXmlDeclaration = true };
+
+                    private static XmlSerializerOptions Default() => new() { OmitXmlDeclaration = true, DefaultNamespace = "urn:default" };
+
+                    private static string F(RssBase? feed) => feed switch
+                    {
+                        null => "null",
+                        Feed derived => "feed " + derived.Title + " " + derived.Extra,
+                        _ => "base " + feed.Title,
+                    };
+
+                    public static string Run()
+                    {
+                        var app = new AppXmlContext(Plain());
+                        var fast = new FastXmlContext(Plain());
+                        var appDefault = new AppXmlContext(Default());
+                        var fastDefault = new FastXmlContext(Default());
+                        var holder = new Holder { Feed = new Feed { Title = "f", Extra = "2" }, Feeds = [new Feed { Title = "i", Extra = "3" }] };
+                        return string.Join("\n",
+                            app.Feed.RootName + " | " + appDefault.Feed.RootName + " | " + app.Leaf.RootName + " | " + appDefault.Leaf.RootName,
+                            app.MiddleLeaf.RootName + " | " + appDefault.MiddleLeaf.RootName + " | " + app.PlainFeed.RootName + " | " + appDefault.PlainFeed.RootName,
+                            Both.Write(new Feed { Title = "t", Extra = "e" }, app.Feed, fast.Feed, Plain(), F),
+                            Both.Write(new Leaf { Title = "t", Extra = "e" }, appDefault.Leaf, fastDefault.Leaf, Default(), F),
+                            Both.Write(new MiddleLeaf { Title = "t" }, appDefault.MiddleLeaf, fastDefault.MiddleLeaf, Default(), F),
+                            Both.Write(new PlainFeed { Title = "t" }, appDefault.PlainFeed, fastDefault.PlainFeed, Default(), feed => "plain " + feed.Title),
+                            Both.Write([new Feed { Title = "a", Extra = "1" }], app.ListFeed, fast.ListFeed, Plain(), items => string.Join(",", items.Select(F))),
+                            Both.Write(holder, app.Holder, fast.Holder, Plain(), h => F(h.Feed) + "|" + string.Join(",", h.Feeds.Select(F))),
+                            Both.Read("<Feed><Title>t</Title></Feed>", app.Feed, Plain(), F),
+                            Both.Try(() => XmlSerializer.Serialize(new Both_(), app.Both_)) + " | " + Both.Try(() => XmlSerializer.Serialize(new Both_(), typeof(Both_), Plain())),
+                            Both.Try(() => XmlSerializer.Serialize(new Baseless(), app.Baseless)) + " | " + Both.Try(() => XmlSerializer.Serialize(new Baseless(), typeof(Baseless), Plain())));
+                    }
+                }
+                """ + GeneratedProgram.Harness).Should().Be(
+                "{urn:base}Feed | {urn:base}Feed | {urn:base}leaf | {urn:base}leaf\n"
+                + "MiddleLeaf | {urn:default}MiddleLeaf | PlainFeed | {urn:default}PlainFeed\n"
+                + "<b:Feed xmlns:b=\"urn:base\"><Title>t</Title><Extra>e</Extra></b:Feed>\nfast path: same\nreflection: same\nfeed t e\nfeed t e\n"
+                + "<b:leaf xmlns:b=\"urn:base\"><Title>t</Title><Extra>e</Extra></b:leaf>\nfast path: same\nreflection: same\nfeed t e\nfeed t e\n"
+                // The middle type has no attribute, so it and the type that inherits its namespace are in the default
+                // namespace; the prefix its base declares, and it inherits, is declared still.
+                + "<MiddleLeaf xmlns=\"urn:default\" xmlns:b=\"urn:base\"><Title>t</Title></MiddleLeaf>\nfast path: same\nreflection: same\nbase t\nbase t\n"
+                + "<PlainFeed xmlns=\"urn:default\"><Title>t</Title></PlainFeed>\nfast path: same\nreflection: same\nplain t\nplain t\n"
+                // An item of a collection that is the document element is in the namespace of its type, and declares it.
+                + "<ArrayOfFeed><Feed xmlns=\"urn:base\"><Title>a</Title><Extra>1</Extra></Feed></ArrayOfFeed>\nfast path: same\nreflection: same\nfeed a 1\nfeed a 1\n"
+                // A member and the items of a wrapped member are in the namespace their member names.
+                + "<Holder><Feed><Title>f</Title><Extra>2</Extra></Feed><Feeds><Feed><Title>i</Title><Extra>3</Extra></Feed></Feeds></Holder>\nfast path: same\nreflection: same\n"
+                + "feed f 2|feed i 3\nfeed f 2|feed i 3\n"
+                + "XmlException: The root element is not in namespace 'urn:base'. Path: /Feed | LineNumber: 1 | BytePositionInLine: 7.\n"
+                + "InvalidOperationException: The type 'Both_' sets both XmlRootAttribute.Namespace and InheritNamespace. Remove InheritNamespace."
+                + " | InvalidOperationException: The type 'Both_' sets both XmlRootAttribute.Namespace and InheritNamespace. Remove InheritNamespace.\n"
+                + "InvalidOperationException: The type 'Baseless' sets XmlRootAttribute.InheritNamespace and has no base class. Remove InheritNamespace."
+                + " | InvalidOperationException: The type 'Baseless' sets XmlRootAttribute.InheritNamespace and has no base class. Remove InheritNamespace.");
+        }
+
+        [TestMethod]
+        public void TypeDerivedFromOneNamedByXmlRoot_IsNamedForItself_AsTheReflectionResolverNamesIt()
+        {
+            // System.Xml.Serialization on .NET 11 names a class with no [XmlRoot] of its own for itself, in no
+            // namespace, under a base marked [XmlRoot("rss", Namespace = "urn:base")]: at the root, as a member, as
+            // an item, and as a derived type written with xsi:type.
+            XmlSerializerGeneratorTests.RunGenerated(GeneratedProgram.Usings + """
+                [XmlRoot("rss", Namespace = "urn:base")]
+                public class RssBase
+                {
+                    public string? Title { get; set; }
+                }
+
+                public class RssFeed : RssBase
+                {
+                    public string? Extra { get; set; }
+                }
+
+                [XmlRoot("gen")]
+                public class GenericBase<T>
+                {
+                    public T? Value { get; set; }
+                }
+
+                public sealed class Int32Feed : GenericBase<int>
+                {
+                }
+
+                [XmlRoot("poly")]
+                [XmlPolymorphic(DiscriminatorPlacement = XmlDiscriminatorPlacement.XsiType)]
+                [XmlDerivedType<PolyFeed>("PolyFeed")]
+                public class PolyBase
+                {
+                    public string? Title { get; set; }
+                }
+
+                public sealed class PolyFeed : PolyBase
+                {
+                    public string? Extra { get; set; }
+                }
+
+                public sealed class Holder
+                {
+                    public RssFeed? Feed { get; set; }
+
+                    [XmlArray]
+                    public List<RssFeed> Feeds { get; set; } = [];
+                }
+
+                public sealed class ChoiceHolder
+                {
+                    [XmlElement<RssBase>]
+                    [XmlElement<RssFeed>]
+                    public RssBase? Chosen { get; set; }
+
+                    public PolyBase? Poly { get; set; }
+                }
+
+                [XmlSerializable<RssFeed>]
+                [XmlSerializable<List<RssFeed>>]
+                [XmlSerializable<Int32Feed>]
+                [XmlSerializable<PolyBase>]
+                [XmlSerializable<Holder>]
+                [XmlSerializable<ChoiceHolder>]
+                internal partial class AppXmlContext : XmlSerializerContext
+                {
+                }
+
+                [XmlSourceGenerationOptions(GenerationMode = XmlSourceGenerationMode.Serialization)]
+                [XmlSerializable<RssFeed>]
+                [XmlSerializable<List<RssFeed>>]
+                [XmlSerializable<Int32Feed>]
+                [XmlSerializable<PolyBase>]
+                [XmlSerializable<Holder>]
+                [XmlSerializable<ChoiceHolder>]
+                internal partial class FastXmlContext : XmlSerializerContext
+                {
+                }
+
+                public static class Use
+                {
+                    private static XmlSerializerOptions Plain() => new() { OmitXmlDeclaration = true };
+
+                    private static string F(RssBase? feed) => feed switch
+                    {
+                        null => "null",
+                        RssFeed derived => "feed " + derived.Title + " " + derived.Extra,
+                        _ => "base " + feed.Title,
+                    };
+
+                    private static string P(PolyBase? poly) => poly switch
+                    {
+                        null => "null",
+                        PolyFeed derived => "poly feed " + derived.Title + " " + derived.Extra,
+                        _ => "poly " + poly.Title,
+                    };
+
+                    public static string Run()
+                    {
+                        var app = new AppXmlContext(Plain());
+                        var fast = new FastXmlContext(Plain());
+                        var holder = new Holder { Feed = new RssFeed { Title = "f", Extra = "2" }, Feeds = [new RssFeed { Title = "i", Extra = "3" }] };
+                        var choices = new ChoiceHolder { Chosen = new RssFeed { Title = "c", Extra = "1" }, Poly = new PolyFeed { Title = "p", Extra = "4" } };
+                        return string.Join("\n",
+                            Both.Write(new RssFeed { Title = "t", Extra = "e" }, app.RssFeed, fast.RssFeed, Plain(), F),
+                            Both.Write([new RssFeed { Title = "a", Extra = "1" }], app.ListRssFeed, fast.ListRssFeed, Plain(), items => string.Join(",", items.Select(F))),
+                            Both.Write(new Int32Feed { Value = 1 }, app.Int32Feed, fast.Int32Feed, Plain(), feed => "int " + feed.Value),
+                            Both.Write<PolyBase>(new PolyFeed { Title = "p", Extra = "x" }, app.PolyBase, fast.PolyBase, Plain(), P),
+                            Both.Write(holder, app.Holder, fast.Holder, Plain(), h => F(h.Feed) + "|" + string.Join(",", h.Feeds.Select(F))),
+                            Both.Write(choices, app.ChoiceHolder, fast.ChoiceHolder, Plain(), h => F(h.Chosen) + "|" + P(h.Poly)),
+                            Both.Read("<rss xmlns=\"urn:base\"><Title>t</Title></rss>", app.RssFeed, Plain(), F));
+                    }
+                }
+                """ + GeneratedProgram.Harness).Should().Be(
+                "<RssFeed><Title>t</Title><Extra>e</Extra></RssFeed>\nfast path: same\nreflection: same\nfeed t e\nfeed t e\n"
+                + "<ArrayOfRssFeed><RssFeed><Title>a</Title><Extra>1</Extra></RssFeed></ArrayOfRssFeed>\nfast path: same\nreflection: same\nfeed a 1\nfeed a 1\n"
+                + "<Int32Feed><Value>1</Value></Int32Feed>\nfast path: same\nreflection: same\nint 1\nint 1\n"
+                + "<poly xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:type=\"PolyFeed\"><Title>p</Title><Extra>x</Extra></poly>\nfast path: same\nreflection: same\npoly feed p x\npoly feed p x\n"
+                // The write fast path names the items of the wrapped collection itself.
+                + "<Holder><Feed><Title>f</Title><Extra>2</Extra></Feed><Feeds><RssFeed><Title>i</Title><Extra>3</Extra></RssFeed></Feeds></Holder>\nfast path: same\nreflection: same\n"
+                + "feed f 2|feed i 3\nfeed f 2|feed i 3\n"
+                // A choice and a polymorphic member have no write fast path; the context writes them through metadata.
+                + "<ChoiceHolder><RssFeed><Title>c</Title><Extra>1</Extra></RssFeed>"
+                + "<Poly xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:type=\"PolyFeed\"><Title>p</Title><Extra>4</Extra></Poly></ChoiceHolder>\n"
+                + "fast path: InvalidOperationException: The type info for 'ChoiceHolder' was generated in XmlSourceGenerationMode.Serialization, which provides no property metadata. "
+                + "It can only write a type that has a write fast path, with the options it was compiled for. Use XmlSourceGenerationMode.Default or XmlSourceGenerationMode.Metadata.\n"
+                + "reflection: same\nfeed c 1|poly feed p 4\nfeed c 1|poly feed p 4\n"
+                // The element of the base, in the namespace of the base, is not the element of the derived type.
+                + "XmlException: The root element does not match 'RssFeed'. Path: /RssFeed | LineNumber: 1 | BytePositionInLine: 23.");
         }
 
         #endregion

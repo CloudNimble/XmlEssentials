@@ -88,6 +88,9 @@ project.fragment.lock.json
 artifacts/
 .artifacts/
 
+# The documents the samples read are source, not build output.
+!src/CloudNimble.XmlEssentials.Samples/artifacts/
+
 # ASP.NET Scaffolding
 ScaffoldingReadMe.txt
 

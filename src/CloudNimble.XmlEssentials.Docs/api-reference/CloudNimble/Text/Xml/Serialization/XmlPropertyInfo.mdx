@@ -24,26 +24,27 @@ Provides XML serialization-related metadata about a property or field. This clas
 
 ## Usage
 
-An `XmlPropertyInfo` describes how one member of an object is mapped: its XML name, whether it's an attribute, an element, or the text of its parent, whether it's required, and the type of its value. You read these objects from `XmlTypeInfo.Properties`. You don't create them.
+An `XmlPropertyInfo` describes how one member of an object is mapped: its XML name, whether it's an attribute, an element, or the text of its parent, whether it's required, and the type of its value. You read these objects from `XmlTypeInfo.Properties`. You don't create them. The following example describes the order format a partner has to send:
 
 ```csharp
-XmlTypeInfo<Order> metadata = MetadataOrderXmlContext.Default.Order;
+XmlTypeInfo<PurchaseOrder> contract = OrdersXmlContext.Default.PurchaseOrder;
 
-output.WriteLine($"Root element: {metadata.RootName.LocalName}");
-foreach (XmlPropertyInfo property in metadata.Properties)
+output.WriteLine($"<{contract.RootName.LocalName}> holds:");
+foreach (XmlPropertyInfo property in contract.Properties)
 {
-    string kind = property.IsAttribute ? "attribute" : "element";
-    output.WriteLine($"{property.Name.LocalName}: {kind}, {property.PropertyType.Name}");
+    output.WriteLine($"  <{property.Name.LocalName}> {property.PropertyType.Name}");
 }
 ```
 
 The code produces the following output:
 
 ```text
-Root element: Order
-Id: attribute, Int32
-Customer: element, String
-Line: element, List`1
+<PurchaseOrder> holds:
+  <Id> Int32
+  <Customer> String
+  <Placed> DateOnly
+  <ShipTo> Address
+  <Line> List`1
 ```
 
 `Name` is the XML name, after attributes and naming policies: the `Lines` property appears as `Line` because of `[XmlElement("Line")]`. `Order` is the order the member sets among its siblings, or `null` when it sets none.

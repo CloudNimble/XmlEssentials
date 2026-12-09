@@ -8,7 +8,7 @@ This file is the design and the record of making source generation work the way 
 
 - `XmlSourceGenerationMode.Metadata` generates no metadata. For an object type the generator emits `DefaultXmlTypeInfoResolver.Instance.GetTypeInfo(typeof(T), options)`, the reflection resolver, so a metadata context is neither trim-safe nor Native AOT-safe.
 - `Default` and `Serialization` emit the same code. `GenerationMode` on `[XmlSerializable<T>]` is read and discarded.
-- The generated converters hand-write reading and writing, so the library has two engines. Everything the reflection engine does and the emitter does not is a refusal or a diagnostic: `ReferenceHandler`, populating an object, derived types (XMLESS008), member converters (XMLESS009), mixed content (XMLESS014), extension data, non-public members, and the naming policies and `DefaultPropertyMapping`, which are compiled in and refused when the options differ.
+- The generated converters hand-write reading and writing, so the library has two engines. Everything the reflection engine does and the emitter does not is a refusal or a diagnostic: `ReferenceHandler`, populating an object, derived types (XMLESS008), member converters (XMLESS009), mixed content (XMLESS014; the three ids were retired, and [diagnostic ids](29-diagnostic-ids.md) has what each number means now), extension data, non-public members, and the naming policies and `DefaultPropertyMapping`, which are compiled in and refused when the options differ.
 
 ## What System.Text.Json does
 
@@ -106,7 +106,7 @@ The generated **read** code is deleted: reading is the engine's, as in System.Te
 ## What this replaces
 
 - Decision 31 in [doc findings resolution](24-doc-findings-resolution.md) ("a generated converter either follows an option or refuses it") and `XmlMetadataServices.VerifyGeneratedOptions`: under `Default` and `Metadata` nothing is refused.
-- XMLESS008 (derived types), XMLESS009 (member converters), XMLESS014 (mixed content) and XMLESS016 (populate): the engine does all four. XMLESS017 stays as the engine's own error, reported at compile time by `RequiredMemberAnalyzer` for the properties of every type ([decision 91](24-doc-findings-resolution.md)), and by the generator for a field of a type a context binds with `IncludeFields` ([decision 92](24-doc-findings-resolution.md)).
+- XMLESS008 (derived types), XMLESS009 (member converters), XMLESS014 (mixed content) and XMLESS016 (populate): the engine does all four. XMLESS2100 (was XMLESS017) stays as the engine's own error, reported at compile time by `RequiredMemberAnalyzer` for the properties of every type ([decision 91](24-doc-findings-resolution.md)), and by the generator for a field of a type a context binds with `IncludeFields` ([decision 92](24-doc-findings-resolution.md)).
 - The `NotSupportedException` for `ReferenceHandler` and for `Populate` on an object member.
 - The naming policies, `DefaultPropertyMapping`, `IncludeFields` and the read-only switches being compiled in: they are applied when the type info is created.
 - The open items in [open questions](20-open-questions.md) about what generated converters cannot do, D2, and the generated-converter part of D6.

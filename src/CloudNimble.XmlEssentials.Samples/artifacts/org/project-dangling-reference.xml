@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The reviewer points to an employee the file never defines. -->
+<Project xmlns:r="urn:CloudNimble.Text.Xml:refs" r:id="borealis">
+  <Name>Borealis</Name>
+  <Owner r:id="dana">
+    <Name>Dana Birkby</Name>
+  </Owner>
+  <Reviewer r:ref="kai" />
+</Project>

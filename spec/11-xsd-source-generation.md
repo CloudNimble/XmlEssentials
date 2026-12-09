@@ -13,7 +13,7 @@ No `XmlSchemaSet`. No `XmlUrlResolver`. No schema documents on the Native AOT pu
 
 ## Input
 
-MSBuild `AdditionalFiles` with `*.xsd` (and `*.wsdl` **ignored** — WSDL is out of scope). `xsd:include` / `xsd:import` resolve **only** to other AdditionalFiles in the same compilation, by file name or relative URI that maps to an AdditionalFile. Network, `file://` outside the compilation, and DTD inside a schema document are **errors** (XMLESS010), and so is an `.xsd` file that is empty, not well-formed, cannot be read, or whose document element is not `xs:schema`.
+MSBuild `AdditionalFiles` with `*.xsd` (and `*.wsdl` **ignored** — WSDL is out of scope). `xsd:include` / `xsd:import` resolve **only** to other AdditionalFiles in the same compilation, by file name or relative URI that maps to an AdditionalFile. Network, `file://` outside the compilation, and DTD inside a schema document are **errors** (XMLESS8000), and so is an `.xsd` file that is empty, not well-formed, cannot be read, or whose document element is not `xs:schema`.
 
 ```xml
 <ItemGroup>
@@ -36,7 +36,7 @@ Defaults: C# namespace = root namespace + `.Generated`; context name = `{FileNam
 
 For each schema (and its includes/imports):
 
-1. One `partial` class per named `xs:complexType`, named for the type, and one per global `xs:element` with an anonymous complex type, named for the element. A global element whose type is a named complex type gets no class of its own: its name is the `[XmlRoot]` name of the type's class (the first such element, with XMLESS018 when there are several).
+1. One `partial` class per named `xs:complexType`, named for the type, and one per global `xs:element` with an anonymous complex type, named for the element. A global element whose type is a named complex type gets no class of its own: its name is the `[XmlRoot]` name of the type's class (the first such element, with XMLESS9100 when there are several).
 2. Our mapping attributes: `[XmlRoot]`, `[XmlElement]`, `[XmlAttribute]`, `[XmlArray]` / `[XmlArrayItem]`, `[XmlText]`, nillable → nillable members.
 3. `xs:extension` and `xs:restriction` of a named complex type → a derived class, and `[XmlPolymorphic(DiscriminatorPlacement = XsiType)]` + `[XmlDerivedType<T>("TypeName")]` on every class it derives from (not BCL `[XmlInclude]`). `xs:choice`, a group that repeats, and a `ref` to the head of a substitution group → one member that holds a per-member choice of elements (`[XmlElement<T>]` for each; K35), which needs the elements to be of different CLR types. See decisions 73 and 75 in [`24`](24-doc-findings-resolution.md).
 4. `xs:simpleType` restrictions → the CLR type of the type they restrict, named or inline (enumerations → enum, with `[XmlPropertyName]` on a member whose value is not a C# identifier; patterns are **not** validated at runtime unless a converter is generated that enforces them — default: map to `string` and do not emit a regex validator; AOT must not pull `Regex` unless the consumer asked).
@@ -86,16 +86,16 @@ Hand-written contexts that reference generated types still go through Serializer
 | `xs:any` | an `[XmlExtensionData]` member of type `XmlExtensionData` |
 | `xs:extension` of a named complex type (complex or simple content) | CLR inheritance, with only the extension's own members on the derived class; **default** member order is base then derived. `[XmlPropertyOrder]` is **not** auto-emitted (schema sequence is per type, which matches default walk). |
 | `abstract="true"` | an `abstract` class |
-| anonymous complex type | nested class named `{Parent}_{Element}`; two anonymous types whose names meet (`A`/`B_C` and `A_B`/`C`) are XMLESS012, and neither takes the other's class |
+| anonymous complex type | nested class named `{Parent}_{Element}`; two anonymous types whose names meet (`A`/`B_C` and `A_B`/`C`) are XMLESS9000, and neither takes the other's class |
 | `xs:simpleContent` extension of a simple type | the attributes, and `[XmlText] Value` of the base type's CLR type, which is never null: an empty element has the empty value of its type, and `xsi:nil` makes the element nil, not its value. A reference type starts empty (`""`, an empty `byte[]`, a relative empty `Uri`) |
 | a name that is a C# keyword (`class`, `default`, `fixed`, `public`) | a member or enum value written `@class`, whose name is the XML name |
 | `xs:choice` of elements | one member `Item` with `[XmlElement<T>]` per alternative; its type is the nearest class all alternatives derive from (the class of an anonymous type derives from the class of the named type it extends or restricts), or `object`, or `XmlNamedValue` when two alternatives have one CLR type |
 | a choice or sequence that repeats | one `List<T>` member `Items` with `[XmlElement<T>]` per element, including the elements of the groups nested in it, which keeps the order of the document; `List<XmlNamedValue>` when two elements have one CLR type. `Item` and `Items` are the generator's names: they take a number when the type, or a type it extends, uses the name |
 | a choice or sequence that repeats around one element | a `List<T>` of that element, and the item of a wrapper when the group is all an anonymous type holds |
-| `ref` to the head of a substitution group | one member with `[XmlElement<T>]` for the head (unless `abstract`) and each element that may stand for it, transitively; `XmlNamedValue` when two of them have one CLR type. The member is of the head's class when the head has a named complex type, since every element of the group has a type derived from it (XML Schema Part 1, 3.3.6), named or anonymous. An element whose type does not derive from it makes the schema invalid: each is XMLESS018, and the member is `object` |
+| `ref` to the head of a substitution group | one member with `[XmlElement<T>]` for the head (unless `abstract`) and each element that may stand for it, transitively; `XmlNamedValue` when two of them have one CLR type. The member is of the head's class when the head has a named complex type, since every element of the group has a type derived from it (XML Schema Part 1, 3.3.6), named or anonymous. An element whose type does not derive from it makes the schema invalid: each is XMLESS8101, and the member is `object` |
 | `mixed="true"` | the attributes, one `[XmlMixed] List<XmlMixedContentItem> Content`, and for `xs:anyAttribute` (in the type or one of its attribute groups) an `[XmlExtensionData]` member after it, which holds the attributes no member names; the context lists `XmlMixedText` |
-| schema files in one C# namespace | one class for each named complex type and each global element with an anonymous type, and one enumeration for each enumerated simple type, written by the first file that reaches it; each file is checked for what XML Schema does not allow once, as it is read, so an included file's problems are reported once under its own name; a file that includes another, or that the same file is included in, shares the class, and every file still gets a context that lists the types it declares or reaches. A shared class keeps the root name it was written with, and an element of another file with that type is XMLESS018. A second, different definition of a type name (in one file, through an include, or in another file of the namespace) is XMLESS012, and the first is generated |
-| `default` / `fixed` on an attribute, or on an element that must be present | a property initializer; a value type with a default is not nullable. A number beyond the range of the member's type (`1E39` for `xs:float`) has no C# constant and is not applied (XMLESS011) |
+| schema files in one C# namespace | one class for each named complex type and each global element with an anonymous type, and one enumeration for each enumerated simple type, written by the first file that reaches it; each file is checked for what XML Schema does not allow once, as it is read, so an included file's problems are reported once under its own name; a file that includes another, or that the same file is included in, shares the class, and every file still gets a context that lists the types it declares or reaches. A shared class keeps the root name it was written with, and an element of another file with that type is XMLESS9100. A second, different definition of a type name in one schema (in one file, or through an include) breaks XML Schema and is XMLESS8102; one in another file of the namespace is a valid schema whose class name is taken, XMLESS9000. The first is generated |
+| `default` / `fixed` on an attribute, or on an element that must be present | a property initializer; a value type with a default is not nullable. A number beyond the range of the member's type (`1E39` for `xs:float`) has no C# constant and is not applied (XMLESS9200) |
 | element and attribute form | when every element is in the target namespace, members name none; otherwise each element member names its own (`""` for an unqualified local element, the target namespace for a global element or `form="qualified"`). A global attribute, a `ref` to one and `form="qualified"` / `attributeFormDefault="qualified"` put an attribute in the target namespace |
 
 ### Nullability
@@ -127,30 +127,40 @@ Not mapped to `IsNullable`: the alternatives of a choice member (`[XmlElement<T>
 
 ### Schemas that XML Schema does not allow
 
-Each construct that XML Schema rejects is reported (XMLESS018) and left out, so the rest of the schema is still generated. The wording of each report:
+Each construct that XML Schema rejects is input that is wrong, so it is reported in the XSD input band and left out, and the rest of the schema is still generated. A name that is not an XML name is XMLESS8100, two complex types of one name are XMLESS8102, and every other construct is XMLESS8101 with one of these messages (each a template of `XsdMessages`; the rule for messages is in [29](29-diagnostic-ids.md#messages)). What the generated code does with a construct it leaves out (a `string` member for a missing type or `ref`, no members for a missing group or base, an `object` member for a substitution group whose types do not derive from the head's) is in the guide, not in the message.
 
-| Construct | Report |
+| Construct | Message |
 | --- | --- |
-| a global declaration with no `name` | `A global xs:{kind} in '{file}' has no name, so it is not generated.` |
-| a local element or attribute with both `name` and `ref` | `The xs:{kind} '{name}' in '{owner}' has both a name and a ref, so it is not generated.` |
-| a local element or attribute with neither | `The xs:{kind} in '{owner}' has no name and no ref, so it is not generated.` |
-| a group or attribute group reference with no `ref` | `The xs:{kind} in '{owner}' has no ref, so it is not generated.` |
-| a `ref` with nothing after its prefix (`":"`, `"p:"`) | `The xs:{kind} in '{owner}' has ref '{ref}', which has no local name, so it is not generated.` |
-| an extension or restriction of complex or simple content with no `base` | `The xs:{kind} in '{owner}' has no base, so its members are not generated.` |
-| a simple type restriction with neither or both of `base` and an inline simple type | `The simple type '{name}' has a restriction with neither a base nor a simple type, so it is mapped as a string.` (or `both a base and a simple type`) |
-| `minOccurs` that is not a `nonNegativeInteger` | `The xs:{kind} '{name}' in '{owner}' has minOccurs '{value}', which is not a number, so it is not generated.` |
-| `maxOccurs` that is neither a `nonNegativeInteger` nor `unbounded` | `... has maxOccurs '{value}', which is not a number or 'unbounded', so it is not generated.` |
-| `minOccurs` above `maxOccurs` (each defaults to 1) | `... has minOccurs '{min}' greater than maxOccurs '{max}', so it is not generated.` |
-| an element of another namespace outside `xs:annotation` | `The element '{name}' in {namespace} in '{owner}' is not an element of XML Schema, so it is not generated.` |
-| a type in the XML Schema namespace that XML Schema does not define (`xs:integre`) | `The type '{qname}' that '{owner}' refers to is not a type of XML Schema. It is mapped as a string.` |
-| a type of another namespace the schema does not define | `The type '{qname}' that '{owner}' refers to is not in the schema. It is mapped as a string.` |
-| a type whose prefix no declaration binds | `The type '{qname}' that '{owner}' refers to has a prefix that no namespace declaration binds. It is mapped as a string.` |
+| a global declaration with no `name` | `A global xs:{kind} in '{file}' has no name. Add a name attribute.` |
+| a local element or attribute with both `name` and `ref` | `The xs:{kind} '{name}' in '{owner}' has both a name and a ref. Remove the ref.` |
+| a local element or attribute with neither | `The xs:{kind} in '{owner}' has no name. Add a name attribute.` |
+| a group or attribute group reference with no `ref` | `The xs:{kind} in '{owner}' has no ref. Add a ref attribute.` |
+| a `ref` with nothing after its prefix (`":"`, `"p:"`) | `The xs:{kind} in '{owner}' has ref '{ref}', which has no local name. Add the local name after the prefix.` |
+| an extension or restriction of complex or simple content with no `base` | `The xs:{kind} in '{owner}' has no base. Add a base attribute.` |
+| a simple type restriction with neither `base` nor an inline simple type | `The restriction of the simple type '{name}' has no base. Add a base attribute.` |
+| a simple type restriction with both | `The restriction of the simple type '{name}' has both a base and a nested simple type. Remove the base.` |
+| `minOccurs` that is not a `nonNegativeInteger` | `The xs:{kind} '{name}' in '{owner}' has minOccurs '{value}', which is not a number. Set minOccurs to a non-negative integer.` |
+| `maxOccurs` that is neither a `nonNegativeInteger` nor `unbounded` | `... has maxOccurs '{value}', which is neither a number nor 'unbounded'. Set maxOccurs to a non-negative integer.` |
+| `minOccurs` above `maxOccurs` (each defaults to 1) | `... has minOccurs '{min}' greater than maxOccurs '{max}'. Lower minOccurs to {max}.` |
+| an element in no namespace outside `xs:annotation`, most often one whose prefix was left off | `The element '{name}' in '{owner}' is in no namespace. Give it the XML Schema prefix.` |
+| an element of another namespace outside `xs:annotation` | `The element '{name}' in '{owner}' is in the namespace '{namespace}', outside an annotation. Move it into an xs:appinfo.` |
+| `xs:element` or `xs:any` straight in a complex type, outside a compositor | `The xs:{kind} in '{owner}' is outside a compositor. Wrap it in an xs:sequence.` |
+| `xs:appinfo` or `xs:documentation` outside `xs:annotation` | `The xs:{kind} in '{owner}' is outside an xs:annotation. Move it into one.` |
+| any other element of XML Schema where its parent's content model does not allow it (`xs:attribute` in a sequence) | `The xs:{kind} in '{owner}' is not allowed there. Remove it.` |
+| `xs:key`, `xs:keyref` or `xs:unique` in a schema or a complex type, not an element declaration (Part 1, 3.11.2) | `The xs:{kind} in '{owner}' is outside an element declaration. Move it into the xs:element it constrains.` |
+| `substitutionGroup` on a local element (Part 1, 3.3.3) | `The local element '{name}' in '{owner}' has a substitutionGroup. Move substitutionGroup to a global element declaration.` |
+| a type in the XML Schema namespace that XML Schema does not define (`xs:integre`) | `The type '{qname}' that '{owner}' refers to is not a type of XML Schema. Name a built-in type.` |
+| a type of another namespace the schema does not define | `The type '{qname}' that '{owner}' refers to is not in the schema. Define a type named '{local}'.` |
+| a type whose prefix no declaration binds | `The type '{qname}' that '{owner}' refers to has an undeclared prefix. Declare xmlns:{prefix}.` |
+| an element, attribute, group or attribute group that a `ref` names and the schema does not have | `The element '{name}' that '{owner}' refers to is not in the schema. Declare a global element named '{name}'.` (and the same for the others) |
+| a complex content base that is not a complex type of the schema | `The base type '{name}' of '{owner}' is not a complex type of the schema. Name a complex type in base.` |
+| an element of a substitution group whose type does not derive from the head's | `The type of '{name}' does not derive from '{type}', the type of its substitution group head '{head}'. Derive it from '{type}'.` |
 
 A particle with `minOccurs="0" maxOccurs="0"` is valid and never occurs, so it is left out with no report; `maxOccurs="0"` alone leaves the minimum at 1, which is above it, and is reported.
 
 The built-in types are one table, `XsdBuiltInTypes`, local name to CLR type, used by the mapping and by the check that reports a name XML Schema does not define. The generator writes a scalar member through `ScalarKind`, found once per member by `ScalarKinds` and kept in the member's `TypeRef`: the walker takes it from the symbol, the XSD generator from the CLR name that table gives, with whether the member holds the nullable form of a value type kept beside it rather than in a `?` on the name; the write fast path, the default literals and the value-type test decide by the kind, not by comparing names. A `nonNegativeInteger` occurrence may have a `+` sign, `-` before zeros, leading zeros and surrounding whitespace, and has no upper bound. A type name is a qualified name: `int` with no prefix is the schema's own type when no default namespace is declared, and `xs:int` is the built-in type, whatever the schema defines.
 
-Not mapped, and reported: a choice that holds a sequence, a group or an element that repeats, which one value cannot hold (an optional member each, XMLESS011; no document is lost); a repeating group that holds `xs:any` or one element name with two types (a list each, which loses the order between them, XMLESS018); a `ref`, group or base type that is not in the schema (XMLESS018); `xs:restriction` of a named complex type, which is a derived class with no members (XMLESS011); `default` and `fixed` on an element that may be absent or of a type with no C# constant (XMLESS011). Members keep the order of the schema: the generator does not sort them with an unstable sort.
+Not mapped, and reported: a choice that holds a sequence, a group or an element that repeats, which one value cannot hold (an optional member each, XMLESS9200; no document is lost); a repeating group that holds `xs:any` or one element name with two types (a list each, which loses the order between them, XMLESS9100); `xs:openContent` of XML Schema 1.1, whose elements no member holds (XMLESS9100); `xs:redefine`, whose components are not generated (XMLESS9100); `xs:restriction` of a named complex type, which is a derived class with no members (XMLESS9200); `xs:assert` and `xs:notation` (XMLESS9200); `default` and `fixed` on an element that may be absent or of a type with no C# constant (XMLESS9200). A message about a valid schema states what the generated types do and asks for no change. Members keep the order of the schema: the generator does not sort them with an unstable sort.
 A type has no write fast path when it is abstract or has derived types, or a member holds one of those, a choice of elements, mixed content, extension data, or an element or item that names its own empty or other namespace through the form rules.
 
 ### Documentation comments
@@ -180,15 +190,15 @@ The XSD generator ships as a **preview** (2026-11-25, the owner's decision). The
 5. **`xs:integer` is `int`.** The schema type is unbounded and the library reads and writes `BigInteger`. A value over `int.MaxValue` that the schema allows is refused. `xs:nonNegativeInteger`, `xs:positiveInteger`, `xs:nonPositiveInteger` and `xs:negativeInteger` are `string`.
 6. **`xs:hexBinary` is `string`,** and so is a simple type that is a list. A list has a member type and should be a collection of it written as one value.
 7. **A type named `guid` in any namespace is `Guid`.** The match is by local name, so it is not limited to the namespace that defines such a type.
-8. **Several global elements of one type have one root name** (XMLESS018), in one schema file or in several that share the class. A document whose root is any but the first cannot be written.
-9. **A repeating group that holds `xs:any`, or one element name with two types, loses the order between its elements** (XMLESS018).
+8. **Several global elements of one type have one root name** (XMLESS9100), in one schema file or in several that share the class. A document whose root is any but the first cannot be written.
+9. **A repeating group that holds `xs:any`, or one element name with two types, loses the order between its elements** (XMLESS9100).
 10. **A global element of a simple type generates nothing,** so a document whose root is that element has no type info.
 
-**Not acted on, documents unchanged (XMLESS011)**
+**Not acted on, documents unchanged (XMLESS9200)**
 
 11. A choice that holds a sequence, a group or a repeating element becomes optional members; that one alternative is present is not kept.
 12. `default` and `fixed` are not applied to an element that may be absent, or to a type with no C# constant.
-13. `xs:redefine` and `xs:notation` are ignored.
+13. `xs:notation` and `xs:assert` are ignored, and `xs:redefine` is not read (XMLESS9100, since its components are then missing).
 14. `xs:documentation` on a child element or an attribute is not copied to its property.
 
 **Generators**
@@ -201,17 +211,21 @@ The XSD generator ships as a **preview** (2026-11-25, the owner's decision). The
 
 ## Diagnostics
 
-- XMLESS010: include/import not in AdditionalFiles, DTD in a schema document, a file that is not well-formed (an empty one included), cannot be read, or whose document element is not `xs:schema`
-- XMLESS011 (info): the schema says something the generated code does not act on, and the documents stay the same (`xs:redefine`, `xs:notation`, identity constraints, `xs:choice`, `default`, `fixed`, a restriction of a complex type)
-- XMLESS012: name collision in generated C#: two types in one namespace, two members of one class, a member named like its class, or two values of one enumeration
-- XMLESS013: invalid XML name for a generated member
-- XMLESS019 to XMLESS022: an `IsNullable` of `XmlElementAttribute` or `XmlArrayAttribute` that cannot count, reported by `NillableAnnotationAnalyzer` for every property and field (only XMLESS020 on one the binder never maps, and nothing on one XMLESS023 reports), not by the generators ([09](09-object-mapping.md#null-empty-and-nillable)); generated code is not analyzed
-- XMLESS023: attributes that put a member in two places, reported by `MemberPlacementAnalyzer` on a member the binder maps ([10](10-source-generation.md)); the classes this generator writes never have them, and generated code is not analyzed
-- XMLESS018 (warning): the schema allows a document the generated types cannot read or write as the schema describes it (a repeating group that holds a wildcard or one element name with two types, a missing `ref`, group or base type, several global elements of one type), and each construct XML Schema does not allow ([above](#schemas-that-xml-schema-does-not-allow))
+Each diagnostic is filed by its cause: a schema that is wrong is XSD input (8xxx) whatever it does to the generated types, and a valid schema whose generated types cannot follow it is XSD output (9xxx). Each message says what is wrong and gives one concrete fix, and one about a valid schema states what the generated types do ([29](29-diagnostic-ids.md#messages)).
+
+- XMLESS8000 (Schema files): include/import not in AdditionalFiles, DTD in a schema document, a file that is not well-formed (an empty one included), cannot be read, or whose document element is not `xs:schema`
+- XMLESS8100 (Invalid schemas): a name the schema declares or refers to is not a valid XML name
+- XMLESS8101 (Invalid schemas, warning): each construct XML Schema does not allow ([above](#schemas-that-xml-schema-does-not-allow))
+- XMLESS8102 (Invalid schemas): two complex types of one name in one schema
+- XMLESS9000 (Generated names): name collision in generated C# among valid components: two types in one namespace, two members of one class, a member named like its class, or two values of one enumeration
+- XMLESS9100 (Fidelity, warning): a valid schema allows a document the generated types cannot read or write as it describes (a repeating group that holds a wildcard or one element name with two types, several global elements of one type, `xs:openContent`, `xs:redefine`)
+- XMLESS9200 (Not acted on, info): a valid schema says something the generated code does not act on, and the documents stay the same (`xs:notation`, `xs:assert`, `xs:choice` of non-elements, `default`, `fixed`, a restriction of a complex type)
+- XMLESS2200 to XMLESS2203: an `IsNullable` of `XmlElementAttribute` or `XmlArrayAttribute` that cannot count, reported by `NillableAnnotationAnalyzer` for every property and field (only XMLESS2201 on one the binder never maps, and nothing on one XMLESS2003 reports), not by the generators ([09](09-object-mapping.md#null-empty-and-nillable)); generated code is not analyzed
+- XMLESS2003: attributes that put a member in two places, reported by `MemberPlacementAnalyzer` on a member the binder maps ([10](10-source-generation.md)); the classes this generator writes never have them, and generated code is not analyzed
 
 ### Where a schema diagnostic points
 
-Every schema diagnostic (XMLESS010 to XMLESS013, XMLESS018) has a location in the `.xsd` file it is about, so an IDE takes the reader to it and a build log names the file, line and column. The span covers the name of one node as the file writes it, prefix included:
+Every schema diagnostic (XMLESS8000 to XMLESS8102, XMLESS9000, XMLESS9100 and XMLESS9200) has a location in the `.xsd` file it is about, so an IDE takes the reader to it and a build log names the file, line and column. The span covers the name of one node as the file writes it, prefix included:
 
 - **An attribute** when what is wrong is its value: an unknown or unbound `type`, `base` or `itemType`; a `ref` that names nothing or is not an XML name; a `name` that collides or is not an XML name; a `minOccurs` or `maxOccurs` that is not a number; the `maxOccurs` of a group that repeats; a `default` or `fixed` value that is not applied; a `substitutionGroup` on a local element; a `schemaLocation` that is not an AdditionalFile.
 - **An element** when what is wrong is the element or what it holds: an invalid construct (no name, no `ref`, both, no `base`), a `minOccurs` above `maxOccurs` (one of the two may be the default), an element of another namespace, a construct that is ignored, an include with no `schemaLocation`, a document element that is not `xs:schema`. A collision between two members of one class points at the complex type the class is written for, and one between two values of an enumeration at its simple type, since the members and values keep no node of their own.

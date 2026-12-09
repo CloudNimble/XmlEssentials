@@ -51,6 +51,218 @@ namespace CloudNimble.XmlEssentials.Tests
             """;
 #endif
 
+        /// <summary>
+        /// A closed generic type whose derived types put a constraint on the type arguments they pass to it, a
+        /// drawing that holds it closed over arguments that meet some of the constraints and break others, and a
+        /// context for the drawing.
+        /// </summary>
+        private const string ConstrainedClosedTypes = """
+
+            namespace Lib
+            {
+                public closed class Pick<X, Y>
+                {
+                }
+
+                public sealed class Valued<A, B> : Pick<A, B> where A : struct
+                {
+                }
+
+                public sealed class Plain<A, B> : Pick<A, B> where A : unmanaged
+                {
+                }
+
+                public sealed class Made<A, B> : Pick<A, B> where A : new()
+                {
+                }
+
+                public sealed class Classy<A, B> : Pick<A, B> where A : class
+                {
+                }
+
+                public sealed class Sorted<A, B> : Pick<A, B> where A : IComparable<B>
+                {
+                }
+
+                public sealed class Wider<A, B> : Pick<A, B> where A : B
+                {
+                }
+
+                public sealed class Shaped<A, B> : Pick<A, B> where A : Shape
+                {
+                }
+
+                public sealed class Rows<A, B> : Pick<A, B> where A : IEnumerable<B[]>
+                {
+                }
+
+                public struct Point
+                {
+                    public string? Name { get; set; }
+                }
+
+                public abstract class Shape
+                {
+                }
+
+                public sealed class Square : Shape
+                {
+                }
+
+                public sealed class Locked
+                {
+                    private Locked()
+                    {
+                    }
+                }
+            }
+
+            public sealed class Drawing
+            {
+                [XmlArray]
+                public List<Lib.Pick<int, string>> IntText { get; set; } = new();
+
+                [XmlArray]
+                public List<Lib.Pick<string, int>> TextInt { get; set; } = new();
+
+                [XmlArray]
+                public List<Lib.Pick<int, int>> IntInt { get; set; } = new();
+
+                [XmlArray]
+                public List<Lib.Pick<string, string>> TextText { get; set; } = new();
+
+                [XmlArray]
+                public List<Lib.Pick<Lib.Point, int>> PointInt { get; set; } = new();
+
+                [XmlArray]
+                public List<Lib.Pick<int[], int>> ArrayInt { get; set; } = new();
+
+                [XmlArray]
+                public List<Lib.Pick<Lib.Shape, int>> ShapeInt { get; set; } = new();
+
+                [XmlArray]
+                public List<Lib.Pick<Lib.Square, int>> SquareInt { get; set; } = new();
+
+                [XmlArray]
+                public List<Lib.Pick<List<int>, int>> ListInt { get; set; } = new();
+
+                [XmlArray]
+                public List<Lib.Pick<int?, int>> NullableInt { get; set; } = new();
+
+                [XmlArray]
+                public List<Lib.Pick<Lib.Locked, int>> LockedInt { get; set; } = new();
+
+                [XmlArray]
+                public List<Lib.Pick<string, object>> TextObject { get; set; } = new();
+
+                [XmlArray]
+                public List<Lib.Pick<object, string>> ObjectText { get; set; } = new();
+
+                [XmlArray]
+                public List<Lib.Pick<int, object>> IntObject { get; set; } = new();
+
+                [XmlArray]
+                public List<Lib.Pick<int, long>> IntLong { get; set; } = new();
+
+                [XmlArray]
+                public List<Lib.Pick<List<int[]>, int>> RowsInt { get; set; } = new();
+            }
+
+            [XmlSerializable<Drawing>]
+            internal partial class AppXmlContext : XmlSerializerContext
+            {
+            }
+
+            """;
+
+        /// <summary>
+        /// A closed generic type whose derived types pass their type parameters to it in other orders and shapes.
+        /// </summary>
+        private const string GenericClosedShapes = """
+
+            namespace Lib
+            {
+                public closed class Duo<X, Y>
+                {
+                }
+
+                public sealed class Same<A, B> : Duo<A, B>
+                {
+                }
+
+                public sealed class Flip<A, B> : Duo<B, A>
+                {
+                    public A? First { get; set; }
+                }
+
+                public sealed class Half<T> : Duo<T, int>
+                {
+                }
+
+                public sealed class Twin<T> : Duo<T, T>
+                {
+                }
+
+                public sealed class Wrap<T> : Duo<List<T>, T>
+                {
+                }
+
+                public sealed class Nest<T> : Duo<List<T>, string>
+                {
+                }
+
+                public sealed class Grid<T> : Duo<T[], T>
+                {
+                }
+
+                public closed class Mid<T> : Duo<T, long>
+                {
+                }
+
+                public sealed class Leaf<T> : Mid<T>
+                {
+                }
+
+                public sealed class Outer<T>
+                {
+                    public sealed class Inner : Duo<T, short>
+                    {
+                    }
+                }
+            }
+
+            """;
+
+        /// <summary>
+        /// Gives the name of a type with its type arguments, as C# writes it.
+        /// </summary>
+        private const string Names = """
+
+            public static class Names
+            {
+                public static string Of(Type type)
+                {
+                    var name = type.Name;
+                    var arity = name.IndexOf('`');
+                    return arity < 0 && !type.IsGenericType
+                        ? name
+                        : (arity < 0 ? name : name.Substring(0, arity)) + "<" + string.Join(",", Array.ConvertAll(type.GetGenericArguments(), Of)) + ">";
+                }
+
+                public static string Of<T>(IEnumerable<T> items)
+                {
+                    var names = new List<string>();
+                    foreach (var item in items)
+                    {
+                        names.Add(Of(item!.GetType()));
+                    }
+
+                    return "[" + string.Join(" ", names) + "]";
+                }
+            }
+
+            """;
+
         private const string Usings = """
             using System;
             using System.Collections.Generic;
@@ -670,10 +882,10 @@ namespace CloudNimble.XmlEssentials.Tests
         [DataRow("public sealed class Bad { [XmlRequired] [XmlIgnore(Condition = XmlIgnoreCondition.WhenReading)] public string Name { get; set; } = \"n\"; }", "", "", DisplayName = "when reading, the attribute")]
         [DataRow("public sealed class Bad { [XmlIgnore(Condition = XmlIgnoreCondition.WhenReading)] public required string Name; }", "", "", DisplayName = "when reading, a required field the options leave out")]
         [DataRow("public sealed class Bad { public Bad(string name) { Name = name; } [XmlIgnore(Condition = XmlIgnoreCondition.WhenReading), XmlRequired] public readonly string Name; }", "[XmlSourceGenerationOptions(IncludeFields = true)]\n", "", DisplayName = "when reading, a field a constructor parameter fills")]
-        [DataRow("public sealed class Bad { public Bad(string name, string other) { Name = name; } [XmlIgnore(Condition = XmlIgnoreCondition.WhenReading), XmlRequired] public readonly string Name; }", "[XmlSourceGenerationOptions(IncludeFields = true)]\n", "(3,21): error XMLESS002: The type 'Bad' cannot be serialized by XmlEssentials", DisplayName = "when reading, a field of a type the generator refuses")]
+        [DataRow("public sealed class Bad { public Bad(string name, string other) { Name = name; } [XmlIgnore(Condition = XmlIgnoreCondition.WhenReading), XmlRequired] public readonly string Name; }", "[XmlSourceGenerationOptions(IncludeFields = true)]\n", "(3,21): error XMLESS1102: Constructor parameter 'other' of 'Bad' is not a serialized member. Give it a default value.", DisplayName = "when reading, a field of a type the generator refuses")]
         public void IgnoreConditions_OnARequiredMember_AreLeftToTheAnalyzer(string types, string options, string refused)
         {
-            // RequiredMemberAnalyzer reports XMLESS017 for a property on every type, a type a context lists among them,
+            // RequiredMemberAnalyzer reports XMLESS2100 for a property on every type, a type a context lists among them,
             // so the generator does not report it a second time. A field is bound only when the options include fields:
             // these leave fields out, or a parameter fills the field, or the type is refused for something else first,
             // and then that is all the generator reports.
@@ -697,16 +909,16 @@ namespace CloudNimble.XmlEssentials.Tests
                 + "[XmlSourceGenerationOptions(IncludeFields = true)]\n[XmlSerializable<Bad>]\ninternal partial class AppXmlContext : XmlSerializerContext\n{\n}\n";
             var (_, diagnostics, _) = GeneratorTestHost.Run(source);
             diagnostics.Where(d => d.Severity is not DiagnosticSeverity.Hidden).Select(d => d.ToString()).Should().Equal(
-                "(3,21): error XMLESS017: 'Bad.Always' is required, and its ignore condition is XmlIgnoreCondition.Always, so it would never be read",
-                "(3,21): error XMLESS017: 'Bad.Reading' is required, and its ignore condition is XmlIgnoreCondition.WhenReading, so it would never be read",
-                "(3,21): error XMLESS017: 'Bad.Included' is required, and its ignore condition is XmlIgnoreCondition.WhenReading, so it would never be read");
+                "(3,21): error XMLESS2100: 'Bad.Always' is required and has XmlIgnoreCondition.Always. Remove [XmlIgnore].",
+                "(3,21): error XMLESS2100: 'Bad.Reading' is required and has XmlIgnoreCondition.WhenReading. Remove [XmlIgnore].",
+                "(3,21): error XMLESS2100: 'Bad.Included' is required and has XmlIgnoreCondition.WhenReading. Remove [XmlIgnore].");
         }
 
         [TestMethod]
         public void IgnoreConditions_OnARequiredMember_AreTreatedAlike_ByTheContextAndByReflection()
         {
             // A required member that is ignored always or when reading is refused when the type is first used, to write
-            // or to read, with the same exception for each condition. Each is an XMLESS017 error, compiled here without
+            // or to read, with the same exception for each condition. Each is an XMLESS2100 error, compiled here without
             // the analyzer, as a project that suppresses the error compiles it.
             XmlSerializerGeneratorTests.RunGenerated("#nullable enable\n" + Usings + """
                 public sealed class Skipped
@@ -772,11 +984,11 @@ namespace CloudNimble.XmlEssentials.Tests
                     }
                 }
                 """).Should().Be(string.Join("\n",
-                "InvalidOperationException: The member 'Name' on type 'Skipped' is required, and its ignore condition is XmlIgnoreCondition.Always, so it would never be read.",
-                "InvalidOperationException: The member 'Name' on type 'Skipped' is required, and its ignore condition is XmlIgnoreCondition.Always, so it would never be read.",
-                "InvalidOperationException: The member 'Name' on type 'Refused' is required, and its ignore condition is XmlIgnoreCondition.WhenReading, so it would never be read.",
-                "InvalidOperationException: The member 'Name' on type 'Refused' is required, and its ignore condition is XmlIgnoreCondition.WhenReading, so it would never be read.",
-                "InvalidOperationException: The member 'Content' on type 'MixedRefused' is required, and its ignore condition is XmlIgnoreCondition.WhenReading, so it would never be read."));
+                "InvalidOperationException: The member 'Name' on type 'Skipped' is required and has XmlIgnoreCondition.Always. Remove [XmlIgnoreAttribute].",
+                "InvalidOperationException: The member 'Name' on type 'Skipped' is required and has XmlIgnoreCondition.Always. Remove [XmlIgnoreAttribute].",
+                "InvalidOperationException: The member 'Name' on type 'Refused' is required and has XmlIgnoreCondition.WhenReading. Remove [XmlIgnoreAttribute].",
+                "InvalidOperationException: The member 'Name' on type 'Refused' is required and has XmlIgnoreCondition.WhenReading. Remove [XmlIgnoreAttribute].",
+                "InvalidOperationException: The member 'Content' on type 'MixedRefused' is required and has XmlIgnoreCondition.WhenReading. Remove [XmlIgnoreAttribute]."));
         }
 
         [TestMethod]
@@ -785,7 +997,7 @@ namespace CloudNimble.XmlEssentials.Tests
             // The shapes of RequiredMemberAnalyzerTests, run through the serializer: what the binder refuses for being
             // required and never read, what it refuses first for something else, and what works. A type a context lists
             // runs through the context and through reflection, with the same options, and one result is reported when
-            // they agree. Each is compiled here without the analyzer, as a project that suppresses XMLESS017 compiles it.
+            // they agree. Each is compiled here without the analyzer, as a project that suppresses XMLESS2100 compiles it.
             XmlSerializerGeneratorTests.RunGenerated("#nullable enable\n" + Usings + """
                 public sealed class RequiredField { [XmlIgnore(Condition = XmlIgnoreCondition.WhenReading)] public required string Name; }
                 public sealed class IgnoredField { [XmlIgnore] public required string Name; }
@@ -1040,7 +1252,7 @@ namespace CloudNimble.XmlEssentials.Tests
                 NeverRead("FullName", "Snake", "WhenReading"),
                 "x",
                 "x",
-                "NotSupportedException: The constructor parameter 'full_name' is not a serialized member.",
+                "NotSupportedException: The constructor parameter 'full_name' is not a serialized member. Give it a default value.",
                 NeverRead("Name", "Base", "WhenReading"),
                 "<Derived><Name>x</Name></Derived>",
                 NeverRead("Name", "Shape", "WhenReading"),
@@ -1053,11 +1265,11 @@ namespace CloudNimble.XmlEssentials.Tests
                 "<Impl><Name>n</Name></Impl>",
                 "NotSupportedException: The type 'IUnshaped' is not supported.",
                 "NotSupportedException: Member 'MixedText.Content' is marked [XmlMixedAttribute] but is not a collection of XmlMixedContentItem.",
-                "NotSupportedException: Member 'ComplexAttribute.P' is mapped as an XML attribute. Complex types cannot be attributes.",
-                "NotSupportedException: Member 'ComplexText.P' is mapped as XML text. Complex types cannot be simple content.",
+                "NotSupportedException: Member 'ComplexAttribute.P' has a complex type and is mapped as an XML attribute. Map it with [XmlElementAttribute].",
+                "NotSupportedException: Member 'ComplexText.P' has a complex type and is mapped as XML text. Map it with [XmlElementAttribute].",
                 NeverRead("P", "ComplexAttributeIgnored", "Always"),
-                "NotSupportedException: Member 'TwoPlaces.P' is mapped as both an XML attribute and an element.",
-                "NotSupportedException: Member 'Beside.Other' is mapped as an XML attribute. Complex types cannot be attributes.",
+                "NotSupportedException: Member 'TwoPlaces.P' is mapped as both an XML attribute and an element. Remove the attribute that maps it as an element.",
+                "NotSupportedException: Member 'Beside.Other' has a complex type and is mapped as an XML attribute. Map it with [XmlElementAttribute].",
                 NeverRead("Name", "Converted", "WhenReading"),
                 NeverRead("Name", "NillableList", "WhenReading"),
                 NeverRead("Name", "TypeConverted", "WhenReading"),
@@ -1068,11 +1280,11 @@ namespace CloudNimble.XmlEssentials.Tests
                 NeverRead("Name", "IgnoredParameter", "Always"),
                 NeverRead("Name", "SetsMembers", "WhenReading"),
                 NeverRead("Name", "SetsMembersIgnored", "Always"),
-                "NotSupportedException: The constructor parameter 'other' is not a serialized member.",
+                "NotSupportedException: The constructor parameter 'other' is not a serialized member. Give it a default value.",
                 NeverRead("Name", "OtherNameOptional", "WhenReading"),
                 NeverRead("Name", "NotChosen", "WhenReading"),
-                "NotSupportedException: The type 'Ambiguous' has more than one constructor that can bind its members. Mark one with [XmlConstructorAttribute].",
-                "NotSupportedException: The constructor parameter 'n' is not a serialized member.",
+                "NotSupportedException: The type 'Ambiguous' has more than one constructor that can bind its members. Mark only one with [XmlConstructorAttribute].",
+                "NotSupportedException: The constructor parameter 'n' is not a serialized member. Give it a default value.",
                 "<OneTyped><n>1</n></OneTyped>",
                 NeverRead("NAME", "ByCase", "WhenReading"),
                 NeverRead("Name", "ByRank", "WhenReading"),
@@ -1086,7 +1298,7 @@ namespace CloudNimble.XmlEssentials.Tests
                 NeverRead("FullName", "PolicyNamed", "WhenReading"),
                 NeverRead("Body", "PolicyNamed", "WhenReading"),
                 "NotSupportedException: The type 'TextAndElement' maps simple content and child elements. Use [XmlMixedAttribute] for mixed content.",
-                "NotSupportedException: The type 'TwoTexts' has more than one [XmlTextAttribute] or [XmlCDataAttribute].",
+                "NotSupportedException: The type 'TwoTexts' maps more than one member to its text. Keep [XmlTextAttribute] and [XmlCDataAttribute] on one member.",
                 "NotSupportedException: The type 'TwoMixed' has more than one [XmlMixedAttribute].",
                 "NotSupportedException: The type 'MixedAndElement' maps [XmlMixedAttribute] with other element or text members.",
                 "NotSupportedException: The type 'TwoExtra' has more than one [XmlExtensionDataAttribute].",
@@ -1109,7 +1321,7 @@ namespace CloudNimble.XmlEssentials.Tests
                 "null <Secretive><Name>x</Name></Secretive>"));
 
             static string NeverRead(string member, string type, string condition) =>
-                "InvalidOperationException: The member '" + member + "' on type '" + type + "' is required, and its ignore condition is XmlIgnoreCondition." + condition + ", so it would never be read.";
+                "InvalidOperationException: The member '" + member + "' on type '" + type + "' is required and has XmlIgnoreCondition." + condition + ". Remove [XmlIgnoreAttribute].";
         }
 
         [TestMethod]
@@ -1513,8 +1725,7 @@ namespace CloudNimble.XmlEssentials.Tests
         public void GenericClosedTypesInANamespace_AreInferredByAGeneratedContext_WithTheirTypeArguments()
         {
             // A box of int has Full<int> and IntBox; a box of string has only Full<string>. Pair derives from a box of
-            // a type built from its type parameters, and the compiler does not list such a type among the derived
-            // types of Box, so neither the context nor the reflection resolver has it.
+            // a pair, so it is no derived type of either.
             XmlSerializerGeneratorTests.RunGenerated("#nullable enable\n" + Usings + ClosedTypes + """
                 namespace Lib
                 {
@@ -1640,10 +1851,9 @@ namespace CloudNimble.XmlEssentials.Tests
         public void GenericClosedTypes_OfTheNet11BaseLibrary_AreConstructedByTheGeneratedContext_OnEveryHost()
         {
             // The generator reads the compilation, so a compilation against the .NET 11 base library has closed types
-            // whatever runtime runs the generator. Each generic derived type is constructed over the arguments of the
-            // closed type it stands for. The compiler does not list Pair, which derives from a box of a type built
-            // from its type parameters. It lists Half, which takes one argument where a duo has two, so Half is left
-            // out, as the reflection resolver leaves it out; it is no derived type of a duo of int and string.
+            // whatever runtime runs the generator. Each generic derived type is constructed with the type arguments it
+            // passes to the closed type it stands for. Pair derives from a box of a pair, and Half from a duo whose
+            // second argument is int, so neither is a derived type of these boxes or of a duo of int and string.
             var (_, diagnostics, generated) = GeneratorTestHost.RunOnNet11("#nullable enable\n" + Usings + """
                 namespace Lib
                 {
@@ -1703,6 +1913,310 @@ namespace CloudNimble.XmlEssentials.Tests
                     "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Box<int>, global::Lib.Full<int>>();",
                     "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Box<string>, global::Lib.Full<string>>();",
                     "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Duo<int, string>, global::Lib.Same<int, string>>();");
+        }
+
+        [TestMethod]
+        public void GenericDerivedTypes_ThatPassTheirTypeParametersInOtherShapes_AreInferredByAGeneratedContext()
+        {
+            // Each derived type is given the type arguments it passes to the duo, wherever it passes them: in another
+            // order, once fixed, twice, inside a list or an array, through a closed type between, or from the type
+            // that holds it.
+            XmlSerializerGeneratorTests.RunGenerated("#nullable enable\n" + Usings + ClosedTypes + GenericClosedShapes + Names + """
+                public sealed class Drawing
+                {
+                    [XmlArray]
+                    public List<Lib.Duo<int, string>> IntText { get; set; } = new();
+
+                    [XmlArray]
+                    public List<Lib.Duo<int, int>> IntInt { get; set; } = new();
+
+                    [XmlArray]
+                    public List<Lib.Duo<List<int>, int>> ListInt { get; set; } = new();
+
+                    [XmlArray]
+                    public List<Lib.Duo<List<int>, string>> ListText { get; set; } = new();
+
+                    [XmlArray]
+                    public List<Lib.Duo<int[], int>> ArrayInt { get; set; } = new();
+
+                    [XmlArray]
+                    public List<Lib.Duo<string, long>> TextLong { get; set; } = new();
+
+                    [XmlArray]
+                    public List<Lib.Duo<string, short>> TextShort { get; set; } = new();
+                }
+
+                [XmlSerializable<Drawing>]
+                internal partial class AppXmlContext : XmlSerializerContext
+                {
+                }
+
+                public static class Use
+                {
+                    private static XmlSerializerOptions Options() => new XmlSerializerOptions { InferClosedTypePolymorphism = true, OmitXmlDeclaration = true };
+
+                    private static string Same(string generated, string reflected) => generated == reflected ? generated : generated + " <> reflection: " + reflected;
+
+                    private static string Show(Drawing drawing) => string.Join(" ", Names.Of(drawing.IntText), Names.Of(drawing.IntInt), Names.Of(drawing.ListInt), Names.Of(drawing.ListText), Names.Of(drawing.ArrayInt), Names.Of(drawing.TextLong), Names.Of(drawing.TextShort));
+
+                    private static string Thrown(Func<string> action)
+                    {
+                        try
+                        {
+                            return action();
+                        }
+                        catch (Exception ex)
+                        {
+                            return ex.GetType().Name + ": " + ex.Message;
+                        }
+                    }
+
+                    public static string Run()
+                    {
+                        const string document = "<Drawing><IntText><Same/><Flip><First>a</First></Flip></IntText><IntInt><Same/><Flip><First>1</First></Flip><Half/><Twin/></IntInt>"
+                            + "<ListInt><Half/><Wrap/></ListInt><ListText><Nest/></ListText><ArrayInt><Grid/></ArrayInt><TextLong><Leaf/></TextLong><TextShort><Inner/></TextShort></Drawing>";
+                        const string refused = "<Drawing><IntText><Half/></IntText></Drawing>";
+                        var value = new Drawing
+                        {
+                            IntText = { new Lib.Same<int, string>(), new Lib.Flip<string, int> { First = "a" } },
+                            IntInt = { new Lib.Same<int, int>(), new Lib.Flip<int, int> { First = 1 }, new Lib.Half<int>(), new Lib.Twin<int>() },
+                            ListInt = { new Lib.Half<List<int>>(), new Lib.Wrap<int>() },
+                            ListText = { new Lib.Nest<int>() },
+                            ArrayInt = { new Lib.Grid<int>() },
+                            TextLong = { new Lib.Leaf<string>() },
+                            TextShort = { new Lib.Outer<string>.Inner() },
+                        };
+                        var generated = Thrown(() => XmlSerializer.Serialize(value, new AppXmlContext(Options()).Drawing));
+                        var reflected = Thrown(() => XmlSerializer.Serialize(value, Options()));
+                        var read = Thrown(() => Show(XmlSerializer.Deserialize(document, new AppXmlContext(Options()).Drawing)!));
+                        var readReflected = Thrown(() => Show(XmlSerializer.Deserialize<Drawing>(document, Options())!));
+                        var refusedByContext = Thrown(() => Show(XmlSerializer.Deserialize(refused, new AppXmlContext(Options()).Drawing)!));
+                        var refusedByReflection = Thrown(() => Show(XmlSerializer.Deserialize<Drawing>(refused, Options())!));
+                        return string.Join("\n", Same(generated, reflected), Same(read, readReflected), Same(refusedByContext, refusedByReflection));
+                    }
+                }
+                """).Should().Be(
+#if NET11_0_OR_GREATER
+                    "<Drawing><IntText><Same/><Flip><First>a</First></Flip></IntText><IntInt><Same/><Flip><First>1</First></Flip><Half/><Twin/></IntInt>"
+                    + "<ListInt><Half/><Wrap/></ListInt><ListText><Nest/></ListText><ArrayInt><Grid/></ArrayInt><TextLong><Leaf/></TextLong><TextShort><Inner/></TextShort></Drawing>\n"
+                    + "[Same<Int32,String> Flip<String,Int32>] [Same<Int32,Int32> Flip<Int32,Int32> Half<Int32> Twin<Int32>] [Half<List<Int32>> Wrap<Int32>] [Nest<Int32>] [Grid<Int32>] [Leaf<String>] [Inner<String>]\n"
+                    + "XmlException: The type 'Lib.Duo`2[System.Int32,System.String]' is abstract or an interface, so the element must identify one of its derived types. "
+                    + "Path: /Drawing/IntText/DuoOfInt32String[0] | LineNumber: 1 | BytePositionInLine: 26.");
+#else
+                    // Before .NET 11 no derived type of a closed type is inferred, and a closed class is abstract.
+                    "NotSupportedException: The type 'Lib.Duo`2[System.Int32,System.String]' is not supported.\n" +
+                    "NotSupportedException: The type 'Lib.Duo`2[System.Int32,System.String]' is not supported.\n" +
+                    "NotSupportedException: The type 'Lib.Duo`2[System.Int32,System.String]' is not supported.");
+#endif
+        }
+
+        [TestMethod]
+        public void GenericDerivedTypes_ThatPassTheirTypeParametersInOtherShapes_AreConstructedByTheGeneratedContext_OnEveryHost()
+        {
+            // A context names each constructed derived type, because the runtime cannot construct one under Native
+            // AOT. Mid is closed, so it is named with the duo it derives from and Leaf with it.
+            var (_, diagnostics, generated) = GeneratorTestHost.RunOnNet11("#nullable enable\n" + Usings + GenericClosedShapes + """
+                public sealed class Drawing
+                {
+                    [XmlArray]
+                    public List<Lib.Duo<int, string>> IntText { get; set; } = new();
+
+                    [XmlArray]
+                    public List<Lib.Duo<int, int>> IntInt { get; set; } = new();
+
+                    [XmlArray]
+                    public List<Lib.Duo<List<int>, int>> ListInt { get; set; } = new();
+
+                    [XmlArray]
+                    public List<Lib.Duo<List<int>, string>> ListText { get; set; } = new();
+
+                    [XmlArray]
+                    public List<Lib.Duo<int[], int>> ArrayInt { get; set; } = new();
+
+                    [XmlArray]
+                    public List<Lib.Duo<string, long>> TextLong { get; set; } = new();
+
+                    [XmlArray]
+                    public List<Lib.Duo<string, short>> TextShort { get; set; } = new();
+                }
+
+                [XmlSerializable<Drawing>]
+                internal partial class AppXmlContext : XmlSerializerContext
+                {
+                }
+                """);
+
+            diagnostics.Where(diagnostic => diagnostic.Severity is DiagnosticSeverity.Error).Select(diagnostic => diagnostic.ToString()).Should().BeEmpty();
+            generated.SelectMany(tree => tree.ToString().Split('\n'))
+                .Select(line => line.Trim())
+                .Where(line => line.StartsWith("XmlMetadataServices.RegisterClosedDerivedType<", System.StringComparison.Ordinal))
+                .Order(System.StringComparer.Ordinal)
+                .Should().Equal(
+                    "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Duo<global::System.Collections.Generic.List<int>, int>, global::Lib.Flip<int, global::System.Collections.Generic.List<int>>>();",
+                    "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Duo<global::System.Collections.Generic.List<int>, int>, global::Lib.Half<global::System.Collections.Generic.List<int>>>();",
+                    "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Duo<global::System.Collections.Generic.List<int>, int>, global::Lib.Same<global::System.Collections.Generic.List<int>, int>>();",
+                    "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Duo<global::System.Collections.Generic.List<int>, int>, global::Lib.Wrap<int>>();",
+                    "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Duo<global::System.Collections.Generic.List<int>, string>, global::Lib.Flip<string, global::System.Collections.Generic.List<int>>>();",
+                    "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Duo<global::System.Collections.Generic.List<int>, string>, global::Lib.Nest<int>>();",
+                    "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Duo<global::System.Collections.Generic.List<int>, string>, global::Lib.Same<global::System.Collections.Generic.List<int>, string>>();",
+                    "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Duo<int, int>, global::Lib.Flip<int, int>>();",
+                    "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Duo<int, int>, global::Lib.Half<int>>();",
+                    "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Duo<int, int>, global::Lib.Same<int, int>>();",
+                    "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Duo<int, int>, global::Lib.Twin<int>>();",
+                    "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Duo<int, string>, global::Lib.Flip<string, int>>();",
+                    "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Duo<int, string>, global::Lib.Same<int, string>>();",
+                    "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Duo<int[], int>, global::Lib.Flip<int, int[]>>();",
+                    "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Duo<int[], int>, global::Lib.Grid<int>>();",
+                    "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Duo<int[], int>, global::Lib.Half<int[]>>();",
+                    "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Duo<int[], int>, global::Lib.Same<int[], int>>();",
+                    "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Duo<string, long>, global::Lib.Flip<long, string>>();",
+                    "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Duo<string, long>, global::Lib.Mid<string>>();",
+                    "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Duo<string, long>, global::Lib.Same<string, long>>();",
+                    "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Duo<string, short>, global::Lib.Flip<short, string>>();",
+                    "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Duo<string, short>, global::Lib.Outer<string>.Inner>();",
+                    "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Duo<string, short>, global::Lib.Same<string, short>>();",
+                    "XmlMetadataServices.RegisterClosedDerivedType<global::Lib.Mid<string>, global::Lib.Leaf<string>>();");
+        }
+
+        [TestMethod]
+        public void GenericDerivedTypes_WhoseConstraintTheArgumentsBreak_AreLeftOutByAGeneratedContext()
+        {
+            // A derived type whose constraint the arguments of the closed type break is no derived type of it. The
+            // context cannot name it, and the reflection resolver leaves it out too.
+            XmlSerializerGeneratorTests.RunGenerated("#nullable enable\n" + Usings + ClosedTypes + ConstrainedClosedTypes + Names + """
+                public static class Use
+                {
+                    private static XmlSerializerOptions Options() => new XmlSerializerOptions { InferClosedTypePolymorphism = true, OmitXmlDeclaration = true };
+
+                    private static string Same(string generated, string reflected) => generated == reflected ? generated : generated + " <> reflection: " + reflected;
+
+                    private static string Show(Drawing drawing) => string.Join(" ",
+                        Names.Of(drawing.IntText), Names.Of(drawing.TextInt), Names.Of(drawing.IntInt), Names.Of(drawing.TextText), Names.Of(drawing.PointInt), Names.Of(drawing.ArrayInt),
+                        Names.Of(drawing.ShapeInt), Names.Of(drawing.SquareInt), Names.Of(drawing.ListInt), Names.Of(drawing.NullableInt), Names.Of(drawing.LockedInt), Names.Of(drawing.TextObject),
+                        Names.Of(drawing.ObjectText), Names.Of(drawing.IntObject), Names.Of(drawing.IntLong), Names.Of(drawing.RowsInt));
+
+                    private static string Thrown(Func<string> action)
+                    {
+                        try
+                        {
+                            return action();
+                        }
+                        catch (Exception ex)
+                        {
+                            return ex.GetType().Name + ": " + ex.Message;
+                        }
+                    }
+
+                    public static string Run()
+                    {
+                        const string document = "<Drawing><IntText><Valued/><Plain/><Made/></IntText><TextInt><Classy/></TextInt><IntInt><Valued/><Plain/><Made/><Sorted/><Wider/></IntInt>"
+                            + "<TextText><Classy/><Sorted/><Wider/></TextText><PointInt><Valued/><Made/></PointInt><ArrayInt><Classy/></ArrayInt><ShapeInt><Classy/><Shaped/></ShapeInt>"
+                            + "<SquareInt><Made/><Classy/><Shaped/></SquareInt><ListInt><Made/><Classy/></ListInt><NullableInt><Made/></NullableInt><LockedInt><Classy/></LockedInt>"
+                            + "<TextObject><Classy/><Wider/></TextObject><ObjectText><Made/><Classy/></ObjectText><IntObject><Valued/><Plain/><Made/><Wider/></IntObject>"
+                            + "<IntLong><Valued/><Plain/><Made/></IntLong><RowsInt><Made/><Classy/><Rows/></RowsInt></Drawing>";
+                        const string refused = "<Drawing><PointInt><Plain/></PointInt></Drawing>";
+                        var value = new Drawing
+                        {
+                            IntText = { new Lib.Valued<int, string>(), new Lib.Plain<int, string>(), new Lib.Made<int, string>() },
+                            TextInt = { new Lib.Classy<string, int>() },
+                            IntInt = { new Lib.Valued<int, int>(), new Lib.Plain<int, int>(), new Lib.Made<int, int>(), new Lib.Sorted<int, int>(), new Lib.Wider<int, int>() },
+                            TextText = { new Lib.Classy<string, string>(), new Lib.Sorted<string, string>(), new Lib.Wider<string, string>() },
+                            PointInt = { new Lib.Valued<Lib.Point, int>(), new Lib.Made<Lib.Point, int>() },
+                            ArrayInt = { new Lib.Classy<int[], int>() },
+                            ShapeInt = { new Lib.Classy<Lib.Shape, int>(), new Lib.Shaped<Lib.Shape, int>() },
+                            SquareInt = { new Lib.Made<Lib.Square, int>(), new Lib.Classy<Lib.Square, int>(), new Lib.Shaped<Lib.Square, int>() },
+                            ListInt = { new Lib.Made<List<int>, int>(), new Lib.Classy<List<int>, int>() },
+                            NullableInt = { new Lib.Made<int?, int>() },
+                            LockedInt = { new Lib.Classy<Lib.Locked, int>() },
+                            TextObject = { new Lib.Classy<string, object>(), new Lib.Wider<string, object>() },
+                            ObjectText = { new Lib.Made<object, string>(), new Lib.Classy<object, string>() },
+                            IntObject = { new Lib.Valued<int, object>(), new Lib.Plain<int, object>(), new Lib.Made<int, object>(), new Lib.Wider<int, object>() },
+                            IntLong = { new Lib.Valued<int, long>(), new Lib.Plain<int, long>(), new Lib.Made<int, long>() },
+                            RowsInt = { new Lib.Made<List<int[]>, int>(), new Lib.Classy<List<int[]>, int>(), new Lib.Rows<List<int[]>, int>() },
+                        };
+                        var generated = Thrown(() => XmlSerializer.Serialize(value, new AppXmlContext(Options()).Drawing));
+                        var reflected = Thrown(() => XmlSerializer.Serialize(value, Options()));
+                        var read = Thrown(() => Show(XmlSerializer.Deserialize(document, new AppXmlContext(Options()).Drawing)!));
+                        var readReflected = Thrown(() => Show(XmlSerializer.Deserialize<Drawing>(document, Options())!));
+                        var refusedByContext = Thrown(() => Show(XmlSerializer.Deserialize(refused, new AppXmlContext(Options()).Drawing)!));
+                        var refusedByReflection = Thrown(() => Show(XmlSerializer.Deserialize<Drawing>(refused, Options())!));
+                        return string.Join("\n", Same(generated, reflected), Same(read, readReflected), Same(refusedByContext, refusedByReflection));
+                    }
+                }
+                """).Should().Be(
+#if NET11_0_OR_GREATER
+                    "<Drawing><IntText><Valued/><Plain/><Made/></IntText><TextInt><Classy/></TextInt><IntInt><Valued/><Plain/><Made/><Sorted/><Wider/></IntInt>"
+                    + "<TextText><Classy/><Sorted/><Wider/></TextText><PointInt><Valued/><Made/></PointInt><ArrayInt><Classy/></ArrayInt><ShapeInt><Classy/><Shaped/></ShapeInt>"
+                    + "<SquareInt><Made/><Classy/><Shaped/></SquareInt><ListInt><Made/><Classy/></ListInt><NullableInt><Made/></NullableInt><LockedInt><Classy/></LockedInt>"
+                    + "<TextObject><Classy/><Wider/></TextObject><ObjectText><Made/><Classy/></ObjectText><IntObject><Valued/><Plain/><Made/><Wider/></IntObject>"
+                    + "<IntLong><Valued/><Plain/><Made/></IntLong><RowsInt><Made/><Classy/><Rows/></RowsInt></Drawing>\n"
+                    + "[Valued<Int32,String> Plain<Int32,String> Made<Int32,String>] [Classy<String,Int32>] [Valued<Int32,Int32> Plain<Int32,Int32> Made<Int32,Int32> Sorted<Int32,Int32> Wider<Int32,Int32>] "
+                    + "[Classy<String,String> Sorted<String,String> Wider<String,String>] [Valued<Point,Int32> Made<Point,Int32>] [Classy<Int32[],Int32>] [Classy<Shape,Int32> Shaped<Shape,Int32>] "
+                    + "[Made<Square,Int32> Classy<Square,Int32> Shaped<Square,Int32>] [Made<List<Int32>,Int32> Classy<List<Int32>,Int32>] [Made<Nullable<Int32>,Int32>] [Classy<Locked,Int32>] "
+                    + "[Classy<String,Object> Wider<String,Object>] [Made<Object,String> Classy<Object,String>] [Valued<Int32,Object> Plain<Int32,Object> Made<Int32,Object> Wider<Int32,Object>] "
+                    + "[Valued<Int32,Int64> Plain<Int32,Int64> Made<Int32,Int64>] [Made<List<Int32[]>,Int32> Classy<List<Int32[]>,Int32> Rows<List<Int32[]>,Int32>]\n"
+                    + "XmlException: The type 'Lib.Pick`2[Lib.Point,System.Int32]' is abstract or an interface, so the element must identify one of its derived types. "
+                    + "Path: /Drawing/PointInt/PickOfPointInt32[0] | LineNumber: 1 | BytePositionInLine: 28.");
+#else
+                    // Before .NET 11 no derived type of a closed type is inferred, and a closed class is abstract.
+                    "NotSupportedException: The type 'Lib.Pick`2[System.Int32,System.String]' is not supported.\n" +
+                    "NotSupportedException: The type 'Lib.Pick`2[System.Int32,System.String]' is not supported.\n" +
+                    "NotSupportedException: The type 'Lib.Pick`2[System.Int32,System.String]' is not supported.");
+#endif
+        }
+
+        [TestMethod]
+        public void GenericDerivedTypes_WhoseConstraintTheArgumentsBreak_AreNotNamedByTheGeneratedContext_OnEveryHost()
+        {
+            // Naming a type whose arguments break its constraints is an error in C#, so the context names only the
+            // derived types the arguments satisfy.
+            var (_, diagnostics, generated) = GeneratorTestHost.RunOnNet11("#nullable enable\n" + Usings + ConstrainedClosedTypes);
+
+            diagnostics.Where(diagnostic => diagnostic.Severity is DiagnosticSeverity.Error).Select(diagnostic => diagnostic.ToString()).Should().BeEmpty();
+            generated.SelectMany(tree => tree.ToString().Split('\n'))
+                .Select(line => line.Trim())
+                .Where(line => line.StartsWith("XmlMetadataServices.RegisterClosedDerivedType<", System.StringComparison.Ordinal))
+                .Select(line => line["XmlMetadataServices.RegisterClosedDerivedType<".Length..^">();".Length].Replace("global::", "", System.StringComparison.Ordinal))
+                .Order(System.StringComparer.Ordinal)
+                .Should().Equal(
+                    "Lib.Pick<Lib.Locked, int>, Lib.Classy<Lib.Locked, int>",
+                    "Lib.Pick<Lib.Point, int>, Lib.Made<Lib.Point, int>",
+                    "Lib.Pick<Lib.Point, int>, Lib.Valued<Lib.Point, int>",
+                    "Lib.Pick<Lib.Shape, int>, Lib.Classy<Lib.Shape, int>",
+                    "Lib.Pick<Lib.Shape, int>, Lib.Shaped<Lib.Shape, int>",
+                    "Lib.Pick<Lib.Square, int>, Lib.Classy<Lib.Square, int>",
+                    "Lib.Pick<Lib.Square, int>, Lib.Made<Lib.Square, int>",
+                    "Lib.Pick<Lib.Square, int>, Lib.Shaped<Lib.Square, int>",
+                    "Lib.Pick<System.Collections.Generic.List<int>, int>, Lib.Classy<System.Collections.Generic.List<int>, int>",
+                    "Lib.Pick<System.Collections.Generic.List<int>, int>, Lib.Made<System.Collections.Generic.List<int>, int>",
+                    "Lib.Pick<System.Collections.Generic.List<int[]>, int>, Lib.Classy<System.Collections.Generic.List<int[]>, int>",
+                    "Lib.Pick<System.Collections.Generic.List<int[]>, int>, Lib.Made<System.Collections.Generic.List<int[]>, int>",
+                    "Lib.Pick<System.Collections.Generic.List<int[]>, int>, Lib.Rows<System.Collections.Generic.List<int[]>, int>",
+                    "Lib.Pick<int, int>, Lib.Made<int, int>",
+                    "Lib.Pick<int, int>, Lib.Plain<int, int>",
+                    "Lib.Pick<int, int>, Lib.Sorted<int, int>",
+                    "Lib.Pick<int, int>, Lib.Valued<int, int>",
+                    "Lib.Pick<int, int>, Lib.Wider<int, int>",
+                    "Lib.Pick<int, long>, Lib.Made<int, long>",
+                    "Lib.Pick<int, long>, Lib.Plain<int, long>",
+                    "Lib.Pick<int, long>, Lib.Valued<int, long>",
+                    "Lib.Pick<int, object>, Lib.Made<int, object>",
+                    "Lib.Pick<int, object>, Lib.Plain<int, object>",
+                    "Lib.Pick<int, object>, Lib.Valued<int, object>",
+                    "Lib.Pick<int, object>, Lib.Wider<int, object>",
+                    "Lib.Pick<int, string>, Lib.Made<int, string>",
+                    "Lib.Pick<int, string>, Lib.Plain<int, string>",
+                    "Lib.Pick<int, string>, Lib.Valued<int, string>",
+                    "Lib.Pick<int?, int>, Lib.Made<int?, int>",
+                    "Lib.Pick<int[], int>, Lib.Classy<int[], int>",
+                    "Lib.Pick<object, string>, Lib.Classy<object, string>",
+                    "Lib.Pick<object, string>, Lib.Made<object, string>",
+                    "Lib.Pick<string, int>, Lib.Classy<string, int>",
+                    "Lib.Pick<string, object>, Lib.Classy<string, object>",
+                    "Lib.Pick<string, object>, Lib.Wider<string, object>",
+                    "Lib.Pick<string, string>, Lib.Classy<string, string>",
+                    "Lib.Pick<string, string>, Lib.Sorted<string, string>",
+                    "Lib.Pick<string, string>, Lib.Wider<string, string>");
         }
 
         [TestMethod]

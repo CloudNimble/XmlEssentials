@@ -81,7 +81,8 @@ rsync -a --delete \
 	--exclude .git \
 	--exclude bin \
 	--exclude obj \
-	--exclude artifacts \
+	--exclude /artifacts \
+	--exclude /src/artifacts \
 	--exclude TestResults \
 	--exclude .vs \
 	'$windowsWslPath/' '$linuxRepo/'

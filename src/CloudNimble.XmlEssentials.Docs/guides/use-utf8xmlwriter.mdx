@@ -11,46 +11,41 @@ Use the writer when you produce XML by hand, when the output is too large to bui
 
 If you know `Utf8JsonWriter` from System.Text.Json, the shape is the same: a class that writes to an `IBufferWriter<byte>` or a `Stream`, with `WriteStart*` and `WriteEnd*` methods, typed value methods, `Flush`, `Reset`, and options in a struct.
 
-## Write to a buffer
+## Write a file
 
-Create the writer over an `IBufferWriter<byte>`, such as an `ArrayBufferWriter<byte>` or a `PipeWriter`, and dispose it when the document is complete. Every element is a `WriteStartElement` call, then its attributes, then its content, then `WriteEndElement`.
+Create the writer over a `Stream`, write each element, and dispose the writer when the document is complete. The sample writes the shipping manifest for an order.
 
 ```csharp
-var buffer = new ArrayBufferWriter<byte>();
-var options = new XmlWriterOptions { Indented = true, NewLine = "\n" };
+using FileStream file = File.Create(path);
+using var writer = new Utf8XmlWriter(file, new XmlWriterOptions { Indented = true, NewLine = "\n" });
 
-using (var writer = new Utf8XmlWriter(buffer, options))
-{
-    writer.WriteStartElement("Order");
-    writer.WriteAttributeString("id", "1042");
-
-    writer.WriteStartElement("Customer");
-    writer.WriteStringValue("Ada Lovelace");
-    writer.WriteEndElement();
-
-    writer.WriteStartElement("Total");
-    writer.WriteAttributeString("currency", "EUR");
-    writer.WriteNumberValue(129.90m);
-    writer.WriteEndElement();
-
-    writer.WriteStartElement("Notes");
-    writer.WriteEndElement();
-
-    writer.WriteEndElement();
-}
-
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
+writer.WriteStartElement("Shipment");
+writer.WriteAttributeNumber("order", 1042);
+writer.WriteElementString("Id", new Guid("6f1c2e0a-8d3b-4a57-9e21-0c4b7d5f9a13"));
+writer.WriteElementString("Shipped", new DateTimeOffset(2026, 3, 16, 9, 42, 0, TimeSpan.Zero));
+writer.WriteElementString("Carrier", "Contoso Freight");
+writer.WriteElementNumber("Parcels", 3);
+writer.WriteElementNumber("WeightKg", 18.4);
+writer.WriteElementBoolean("Insured", true);
+writer.WriteElementString("Handling", "Monitors & docks: keep upright, <= 2 high");
+writer.WriteNilElement("SignedBy");
+writer.WriteEndElement();
 ```
 
-The code produces the following output:
+The file contains:
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
-<Order id="1042">
-  <Customer>Ada Lovelace</Customer>
-  <Total currency="EUR">129.90</Total>
-  <Notes/>
-</Order>
+<Shipment order="1042">
+  <Id>6f1c2e0a-8d3b-4a57-9e21-0c4b7d5f9a13</Id>
+  <Shipped>2026-03-16T09:42:00+00:00</Shipped>
+  <Carrier>Contoso Freight</Carrier>
+  <Parcels>3</Parcels>
+  <WeightKg>18.4</WeightKg>
+  <Insured>true</Insured>
+  <Handling>Monitors &amp; docks: keep upright, &lt;= 2 high</Handling>
+  <SignedBy xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:nil="true"/>
+</Shipment>
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/23_WriteElementsAndValues.cs)
@@ -58,124 +53,48 @@ The code produces the following output:
 What to notice:
 
 - **The writer adds the XML declaration.** It writes it before the first element unless you [turn it off](#the-xml-declaration).
-- **A start tag stays open until you write content or end the element.** Attributes go in that window. Writing an attribute after the element has content throws an `XmlException`.
-- **`WriteEndElement` takes no name.** The writer knows which element is open. An element with no content, like `Notes`, is closed as an empty element.
-- **Disposing the writer finishes the document.** It flushes the output. If an element is still open, it throws instead. See [Validation](#validation).
-- **The output is bytes.** The sample decodes them to print them. In an application, send `buffer.WrittenSpan` or `buffer.WrittenMemory` where the XML is going.
+- **Values go in as .NET types.** The `Guid`, the `DateTimeOffset`, the numbers, and the Boolean are written in the forms XML Schema defines. See [Write typed values](#write-typed-values).
+- **Text is escaped for you.** `&` and `<` in the handling instructions became `&amp;` and `&lt;`. See [How the writer escapes values](#how-the-writer-escapes-values).
+- **`WriteNilElement` declares the `xsi` prefix** it needs, on the element itself.
+- **Disposing the writer finishes the document.** It flushes the output to the stream. It doesn't close or dispose the stream, so the stream stays yours. If an element is still open, it throws instead. See [Validation](#validation).
+
+With a `Stream`, the writer collects output in a buffer rented from the array pool and writes it to the stream when the buffer fills and when you flush.
 
 Most methods take names and values as a `string`, as a `ReadOnlySpan<char>`, or as UTF-8 in a `ReadOnlySpan<byte>`, such as a `u8` literal, and element names also as an [`XmlEncodedText`](#encode-names-you-write-often). The UTF-8 overloads skip the transcoding step. A few methods, such as `WriteAttributeNumber` and `WriteProcessingInstruction`, take only `string`.
 
-## Write to a stream
+## Write to a buffer
 
-Pass a `Stream` instead, and the writer collects output in a buffer rented from the array pool and writes it to the stream when the buffer fills and when you flush.
+Pass an `IBufferWriter<byte>` instead, such as the `BodyWriter` of an ASP.NET Core response, a `PipeWriter`, or an `ArrayBufferWriter<byte>`, and the writer writes into the memory it hands out. The sample writes the status of an order to a response body.
 
 ```csharp
-using var stream = new MemoryStream();
+using var writer = new Utf8XmlWriter(body);
 
-using (var writer = new Utf8XmlWriter(stream))
-{
-    writer.WriteStartElement("Order");
-    writer.WriteAttributeString("id", "1042");
-    writer.WriteElementString("Item", "Keyboard");
-    writer.WriteEndElement();
-}
-
-output.WriteLine($"{stream.Length} bytes");
-output.WriteLine(Encoding.UTF8.GetString(stream.ToArray()));
+writer.WriteStartElement("OrderStatus");
+writer.WriteElementNumber("OrderId", 1042);
+writer.WriteElementString("State", "Shipped");
+writer.WriteElementString("Shipped", new DateTimeOffset(2026, 3, 16, 9, 42, 0, TimeSpan.Zero));
+writer.WriteEndElement();
 ```
 
-The code produces the following output:
+The body contains:
 
-```text
-84 bytes
-<?xml version="1.0" encoding="utf-8"?><Order id="1042"><Item>Keyboard</Item></Order>
+```xml
+<?xml version="1.0" encoding="utf-8"?><OrderStatus><OrderId>1042</OrderId><State>Shipped</State><Shipped>2026-03-16T09:42:00+00:00</Shipped></OrderStatus>
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/23_WriteElementsAndValues.cs)
 
-Disposing the writer flushes the stream and returns the rented buffer. It doesn't close or dispose the stream, so the stream stays yours to use. The output isn't indented here because the sample uses the default options.
+The output isn't indented, because the sample uses the default options: the smallest output for the wire. A start tag stays open until you write content or end the element, so attributes go in that window. `WriteEndElement` takes no name: the writer knows which element is open.
 
 ## Write typed values
 
-A value method writes one value where the writer is: inside the element that's open, or inside an attribute that you opened with `WriteStartAttribute`. The methods format .NET values in the lexical forms of XML Schema, with the invariant culture, so that any XML tool reads them the same way.
-
-```csharp
-var buffer = new ArrayBufferWriter<byte>();
-var options = new XmlWriterOptions { Indented = true, NewLine = "\n", OmitXmlDeclaration = true };
-
-using (var writer = new Utf8XmlWriter(buffer, options))
-{
-    writer.WriteStartElement("Shipment");
-    writer.WriteAttributeNumber("boxes", 3);
-    writer.WriteStartAttribute("insured");
-    writer.WriteBooleanValue(true);
-    writer.WriteEndAttribute();
-
-    writer.WriteStartElement("Id");
-    writer.WriteStringValue(new Guid("3f2504e0-4f89-11d3-9a0c-0305e82c3301"));
-    writer.WriteEndElement();
-
-    writer.WriteStartElement("Sent");
-    writer.WriteStringValue(new DateTimeOffset(2026, 3, 14, 9, 30, 0, TimeSpan.FromHours(1)));
-    writer.WriteEndElement();
-
-    writer.WriteStartElement("Due");
-    writer.WriteStringValue(new DateOnly(2026, 3, 17));
-    writer.WriteEndElement();
-
-    writer.WriteStartElement("Cutoff");
-    writer.WriteStringValue(new TimeOnly(17, 0, 0));
-    writer.WriteEndElement();
-
-    writer.WriteStartElement("Transit");
-    writer.WriteStringValue(TimeSpan.FromHours(36));
-    writer.WriteEndElement();
-
-    writer.WriteStartElement("WeightKg");
-    writer.WriteNumberValue(2.5);
-    writer.WriteEndElement();
-
-    writer.WriteStartElement("MaxWeightKg");
-    writer.WriteNumberValue(double.PositiveInfinity);
-    writer.WriteEndElement();
-
-    writer.WriteStartElement("Fragile");
-    writer.WriteBooleanValue(false);
-    writer.WriteEndElement();
-
-    writer.WriteStartElement("Signature");
-    writer.WriteBase64StringValue([0x58, 0x4D, 0x4C, 0x21]);
-    writer.WriteEndElement();
-
-    writer.WriteEndElement();
-}
-
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
-```
-
-The code produces the following output:
-
-```xml
-<Shipment boxes="3" insured="true">
-  <Id>3f2504e0-4f89-11d3-9a0c-0305e82c3301</Id>
-  <Sent>2026-03-14T09:30:00+01:00</Sent>
-  <Due>2026-03-17</Due>
-  <Cutoff>17:00:00</Cutoff>
-  <Transit>P1DT12H</Transit>
-  <WeightKg>2.5</WeightKg>
-  <MaxWeightKg>INF</MaxWeightKg>
-  <Fragile>false</Fragile>
-  <Signature>WE1MIQ==</Signature>
-</Shipment>
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/23_WriteElementsAndValues.cs)
+The value methods format .NET values in the lexical forms of XML Schema, with the invariant culture, so that any XML tool reads them the same way. A value method writes one value where the writer is: inside the element that's open, or inside an attribute that you opened with `WriteStartAttribute`.
 
 | Method | Accepts | Written as |
 | --- | --- | --- |
 | `WriteStringValue` | `string`, `ReadOnlySpan<char>`, UTF-8 `ReadOnlySpan<byte>` | Escaped text. |
-| `WriteStringValue` | `DateTime`, `DateTimeOffset` | `xs:dateTime`, such as `2026-03-14T09:30:00+01:00`. |
-| `WriteStringValue` | `DateOnly`, `TimeOnly` | `xs:date` and `xs:time`. |
+| `WriteStringValue` | `DateTime`, `DateTimeOffset` | `xs:dateTime`, such as `2026-03-16T09:42:00+00:00`. |
+| `WriteStringValue` | `DateOnly`, `TimeOnly` | `xs:date` and `xs:time`, such as `2026-03-17` and `17:00:00`. |
 | `WriteStringValue` | `TimeSpan` | `xs:duration`, such as `P1DT12H`. |
 | `WriteStringValue` | `Guid` | The 36-character form with hyphens. |
 | `WriteNumberValue` | `int`, `long`, `uint`, `ulong`, `decimal`, `float`, `double` | Digits, with `.` as the decimal separator. `float` and `double` write `INF`, `-INF`, and `NaN`. |
@@ -184,7 +103,7 @@ The code produces the following output:
 
 The typed methods of [`Utf8XmlReader`](/guides/use-utf8xmlreader#read-text-and-typed-values) read every one of these forms back.
 
-`WriteAttributeNumber` takes an `int`, a `long`, or a `double`. For an attribute of any other type, do as the sample does for `insured`: open the attribute with `WriteStartAttribute`, call a value method, and close it with `WriteEndAttribute`.
+`WriteAttributeNumber` takes an `int`, a `long`, or a `double`, as the manifest's `order` attribute shows. For an attribute of any other type, open the attribute with `WriteStartAttribute`, call a value method, and close it with `WriteEndAttribute`.
 
 Call a value method more than once in the same element and the values are written one after the other, as one run of text.
 
@@ -197,52 +116,7 @@ After a segment that isn't final, the next write must be the next segment of the
 
 ## Write a complete element in one call
 
-Most elements hold one value. For those, a `WriteElement*` method writes the start tag, the value, and the end tag together.
-
-```csharp
-var buffer = new ArrayBufferWriter<byte>();
-var options = new XmlWriterOptions { Indented = true, NewLine = "\n", OmitXmlDeclaration = true };
-
-using (var writer = new Utf8XmlWriter(buffer, options))
-{
-    writer.WriteStartElement("Order");
-    writer.WriteElementString("Item", "Keyboard");
-    writer.WriteElementNumber("Quantity", 2);
-    writer.WriteElementNumber("Total", 129.90m);
-    writer.WriteElementBoolean("Rush", true);
-    writer.WriteElementString("Placed", new DateTime(2026, 3, 14, 9, 30, 0, DateTimeKind.Utc));
-    writer.WriteElementBase64String("Signature", [0x58, 0x4D, 0x4C, 0x21]);
-    writer.WriteElementString("Comment", (string?)null);
-    writer.WriteEmptyElement("Gift");
-    writer.WriteNilElement("Discount");
-
-    writer.WriteStartElement("Notes");
-    writer.WriteFullEndElement();
-
-    writer.WriteEndElement();
-}
-
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
-```
-
-The code produces the following output:
-
-```xml
-<Order>
-  <Item>Keyboard</Item>
-  <Quantity>2</Quantity>
-  <Total>129.90</Total>
-  <Rush>true</Rush>
-  <Placed>2026-03-14T09:30:00Z</Placed>
-  <Signature>WE1MIQ==</Signature>
-  <Comment/>
-  <Gift/>
-  <Discount xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:nil="true"/>
-  <Notes></Notes>
-</Order>
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/23_WriteElementsAndValues.cs)
+Most elements hold one value. For those, a `WriteElement*` method writes the start tag, the value, and the end tag together, as every line of the manifest does.
 
 | Method | Writes |
 | --- | --- |
@@ -265,87 +139,12 @@ To choose between the two ways of closing an element:
 
 Every `WriteElement*` method takes the name of the element as a `string`, a `ReadOnlySpan<char>`, a `ReadOnlySpan<byte>` of UTF-8, or an [`XmlEncodedText`](#encode-names-you-write-often), as the `Write*` methods of `Utf8JsonWriter` take a property name. `WriteElementString` takes its text in the same three forms. Each form writes the same element.
 
-```csharp
-private static readonly XmlEncodedText TotalName = XmlEncodedText.Encode("Total");
-```
-
-```csharp
-var buffer = new ArrayBufferWriter<byte>();
-var options = new XmlWriterOptions { Indented = true, NewLine = "\n", OmitXmlDeclaration = true };
-ReadOnlySpan<char> header = "Placed;Rush";
-int separator = header.IndexOf(';');
-
-using (var writer = new Utf8XmlWriter(buffer, options))
-{
-    writer.WriteStartElement("Order"u8);
-    writer.WriteElementString("Item"u8, "Keyboard");
-    writer.WriteElementNumber("Quantity"u8, 2);
-    writer.WriteElementNumber(TotalName, 129.90m);
-    writer.WriteElementString(header[..separator], new DateTime(2026, 3, 14, 9, 30, 0, DateTimeKind.Utc));
-    writer.WriteElementBoolean(header[(separator + 1)..], true);
-    writer.WriteElementString(TotalName, (string?)null);
-    writer.WriteEndElement();
-}
-
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
-```
-
-The code produces the following output:
-
-```xml
-<Order>
-  <Item>Keyboard</Item>
-  <Quantity>2</Quantity>
-  <Total>129.90</Total>
-  <Placed>2026-03-14T09:30:00Z</Placed>
-  <Rush>true</Rush>
-  <Total/>
-</Order>
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/23_WriteElementsAndValues.cs)
-
-What to notice:
-
 - A `u8` literal or an `XmlEncodedText` is already UTF-8, so the writer copies the name without converting it.
-- A `null` literal for the text doesn't say which overload you mean, and the call doesn't compile. Cast it, as `(string?)null` in the sample, or pass a `string` variable. `Utf8JsonWriter.WriteString` has the same rule.
+- A `null` literal for the text doesn't say which overload you mean, and the call doesn't compile. Cast it, as in `WriteElementString("Comment", (string?)null)`, or pass a `string` variable. `Utf8JsonWriter.WriteString` has the same rule.
 
 ## How the writer escapes values
 
-You pass values as they are. The writer escapes the characters that would otherwise change meaning or be changed by a reader, so a value is read back exactly as you wrote it.
-
-```csharp
-var buffer = new ArrayBufferWriter<byte>();
-var options = new XmlWriterOptions { NewLine = "\n", OmitXmlDeclaration = true };
-
-using (var writer = new Utf8XmlWriter(buffer, options))
-{
-    writer.WriteStartElement("Note");
-    writer.WriteAttributeString("title", "Tom & \"Jerry\" <draft>\tline one\nline two");
-    writer.WriteStringValue("if (a < b && b > c) { x = \"y\"; } ]]> done\r\n");
-    writer.WriteEndElement();
-}
-
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
-
-var reader = new Utf8XmlReader(buffer.WrittenSpan);
-reader.Read();
-reader.MoveToNextAttribute();
-output.WriteLine($"Attribute read back unchanged: {reader.GetString() == "Tom & \"Jerry\" <draft>\tline one\nline two"}");
-reader.Read();
-output.WriteLine($"Text read back unchanged: {reader.GetString() == "if (a < b && b > c) { x = \"y\"; } ]]> done\r\n"}");
-```
-
-The code produces the following output:
-
-```text
-<Note title="Tom &amp; &quot;Jerry&quot; &lt;draft>&#x9;line one&#xA;line two">if (a &lt; b &amp;&amp; b > c) { x = "y"; } ]]&gt; done&#xD;
-</Note>
-Attribute read back unchanged: True
-Text read back unchanged: True
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/23_WriteElementsAndValues.cs)
+You pass values as they are. The writer escapes the characters that would otherwise change meaning or be changed by a reader, so a value is read back exactly as you wrote it. In the manifest, `Monitors & docks: keep upright, <= 2 high` is written as `Monitors &amp; docks: keep upright, &lt;= 2 high`.
 
 | Where | What the writer escapes |
 | --- | --- |
@@ -356,70 +155,54 @@ Text read back unchanged: True
 | A line feed in element text, a CDATA section, a comment, or a processing instruction | Not escaped. It is written as the line ending in `NewLine`. |
 | Names | Nothing. A name that isn't a valid XML name throws an `XmlException`. |
 
-What to notice in the output:
+What follows from those rules:
 
 - `>` is left alone except in `]]>`, and `"` is left alone in element text. Both are legal there.
-- The white space in the attribute is written as character references. A reader replaces a literal tab or line end in an attribute with a space, so a reference is the only way to keep it.
-- The carriage return in the text is a reference for the same reason: a reader turns a literal one into a line feed.
-- The line feed in the text is a line break in the output, and the writer writes every line break as the `NewLine` option says. The sample sets `NewLine` to `"\n"`. With `"\r\n"` the text is still read back unchanged, because a reader gives a carriage return and a line feed back as one line feed.
+- White space in an attribute is written as character references. A reader replaces a literal tab or line end in an attribute with a space, so a reference is the only way to keep it.
+- A carriage return in text is a reference for the same reason: a reader turns a literal one into a line feed.
+- A line feed in text is a line break in the output, written as the `NewLine` option says. With `"\r\n"` the text is still read back unchanged, because a reader gives a carriage return and a line feed back as one line feed.
 
 A character that XML doesn't allow at all, such as U+0000, can't be escaped, and writing it throws `Illegal character in XML value.` [XML 1.1](#write-xml-11) allows more characters than XML 1.0.
 
 ## Write namespaces
 
-To put an element or an attribute in a namespace, pass the namespace URI. You don't write `xmlns` attributes yourself unless you want to choose where they go. The writer tracks which namespaces are in scope and declares what's missing.
+To put an element or an attribute in a namespace, pass the namespace URI. You don't write `xmlns` attributes yourself unless you want to choose where they go. The writer tracks which namespaces are in scope and declares what's missing. The sample writes a SOAP request to the body of an HTTP request, and takes the envelope's namespace URI from `KnownNamespaces.Soap11`, which maps the usual prefixes of a SOAP 1.1 message to their URIs.
 
 ```csharp
-const string atom = "http://www.w3.org/2005/Atom";
-const string dublinCore = "http://purl.org/dc/elements/1.1/";
-const string shop = "urn:example:shop";
+string soap = KnownNamespaces.Soap11["soap"];
 
-var buffer = new ArrayBufferWriter<byte>();
-var options = new XmlWriterOptions { Indented = true, NewLine = "\n", OmitXmlDeclaration = true };
+using var writer = new Utf8XmlWriter(body, new XmlWriterOptions { Indented = true, NewLine = "\n" });
 
-using (var writer = new Utf8XmlWriter(buffer, options))
-{
-    // The writer declares the default namespace because nothing in scope is bound to it.
-    writer.WriteStartElement("feed", atom);
-
-    // Declare a prefix on the root so that every descendant can use it.
-    writer.WriteNamespaceDeclaration("dc", dublinCore);
-
-    // The namespace is the default one in scope, so the element needs no prefix.
-    writer.WriteElementString("title", atom, "Orders");
-
-    // The namespace is bound to dc, so the writer uses that prefix.
-    writer.WriteElementString("creator", dublinCore, "Ada");
-
-    // A prefix and a namespace that are not in scope: the writer declares them on this element.
-    writer.WriteStartElement("s", "order", shop);
-    writer.WriteAttributeString("s", "id", shop, "1042");
-    writer.WriteEndElement();
-
-    // An attribute in a namespace that has no prefix in scope gets a generated one.
-    writer.WriteStartElement("entry", atom);
-    writer.WriteAttributeString("priority", shop, "high");
-    writer.WriteAttributeString("lang", "en");
-    writer.WriteEndElement();
-
-    writer.WriteEndElement();
-}
-
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
+writer.WriteStartElement("soap", "Envelope", soap);
+writer.WriteStartElement("Body", soap);
+writer.WriteStartElement("GetOrderStatus", "urn:contoso:orders:v1");
+writer.WriteElementNumber("OrderId", orderId);
+writer.WriteEndElement();
+writer.WriteEndElement();
+writer.WriteEndElement();
 ```
 
-The code produces the following output:
+For order 1042, the body contains:
 
 ```xml
-<feed xmlns="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">
-  <title>Orders</title>
-  <dc:creator>Ada</dc:creator>
-  <s:order xmlns:s="urn:example:shop" s:id="1042"/>
-  <entry xmlns:ns1="urn:example:shop" ns1:priority="high" lang="en"/>
-</feed>
+<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+    <GetOrderStatus xmlns="urn:contoso:orders:v1">
+      <OrderId>1042</OrderId>
+    </GetOrderStatus>
+  </soap:Body>
+</soap:Envelope>
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/24_WriteNamespacesAndMarkup.cs)
+
+What to notice:
+
+- **`Envelope` gets the prefix the sample chose,** and the writer declares it there.
+- **`Body` names only the namespace.** The `soap` prefix is bound to it, so the writer uses that prefix.
+- **`GetOrderStatus` is in a namespace nothing in scope is bound to,** so the writer makes it the default namespace on that element.
+- **`OrderId` names no namespace,** so it gets no prefix and no declaration, and a reader puts it in the default namespace in scope: the service's.
 
 The rules the writer follows:
 
@@ -433,7 +216,7 @@ The rules the writer follows:
 | `WriteNamespaceDeclaration(prefix, namespaceUri)` | Writes `xmlns:prefix="..."` on the open start tag and puts the prefix in scope for the element and its descendants. |
 | `WriteDefaultNamespace(namespaceUri)` | Writes `xmlns="..."` on the open start tag. |
 
-A declaration ends with the element it's on. That's why `s` had to be generated again as `ns1` on `entry`: the `s` prefix was declared on `s:order` and went out of scope with it. To avoid repeated declarations, declare the prefixes you need on the root element, as the sample does with `dc`.
+A declaration ends with the element it's on. A prefix that the writer generates for an attribute is declared on that attribute's element, and a sibling that needs the same namespace gets a declaration of its own. To avoid repeated declarations, declare the prefixes you need on the root element with `WriteNamespaceDeclaration`, as the [feed sample](#write-comments-cdata-processing-instructions-and-raw-xml) does with `atom`.
 
 <Note>
 An element that you write without a namespace argument, such as `WriteStartElement("title")`, gets no prefix and no declaration. Under a default namespace, a reader therefore puts it in that default namespace. A `null` namespace argument means the same. To take an element out of the default namespace, pass an empty string as its namespace: `WriteStartElement("title", "")` writes `<title xmlns="">`.
@@ -445,50 +228,11 @@ The writer rejects declarations that Namespaces in XML forbids: binding the `xml
 
 By default, the writer starts the document with `<?xml version="1.0" encoding="utf-8"?>`. Four options change that.
 
-```csharp
-output.WriteLine(WriteOrder(new XmlWriterOptions()));
-output.WriteLine(WriteOrder(new XmlWriterOptions { OmitXmlDeclaration = true }));
-output.WriteLine(WriteOrder(new XmlWriterOptions { Standalone = true }));
-output.WriteLine(WriteOrder(new XmlWriterOptions { Version = XmlVersion.Version11 }));
-
-var buffer = new ArrayBufferWriter<byte>();
-using (var writer = new Utf8XmlWriter(buffer, new XmlWriterOptions { EmitByteOrderMark = true }))
-{
-    writer.WriteEmptyElement("Order");
-}
-
-output.WriteLine($"With a byte order mark, the output starts with: {Convert.ToHexString(buffer.WrittenSpan[..3])}");
-```
-
-`WriteOrder` writes one empty element with the options it's given:
-
-```csharp
-var buffer = new ArrayBufferWriter<byte>();
-using (var writer = new Utf8XmlWriter(buffer, options))
-{
-    writer.WriteEmptyElement("Order");
-}
-
-return Encoding.UTF8.GetString(buffer.WrittenSpan);
-```
-
-The code produces the following output:
-
-```text
-<?xml version="1.0" encoding="utf-8"?><Order/>
-<Order/>
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><Order/>
-<?xml version="1.1" encoding="utf-8"?><Order/>
-With a byte order mark, the output starts with: EFBBBF
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/24_WriteNamespacesAndMarkup.cs)
-
 | Option | Effect | Default |
 | --- | --- | --- |
-| `OmitXmlDeclaration` | `true` leaves the declaration out. Use it for a fragment that goes inside another document. | `false` |
-| `Standalone` | `true` writes `standalone="yes"`, `false` writes `standalone="no"`, and `null` writes neither. | `null` |
-| `Version` | The version in the declaration, and the character rules the writer applies. | `XmlVersion.Version10` |
+| `OmitXmlDeclaration` | `true` leaves the declaration out. Use it for a fragment that goes inside another document, or for a file whose tools expect none, such as a project file. | `false` |
+| `Standalone` | `true` writes `<?xml version="1.0" encoding="utf-8" standalone="yes"?>`, `false` writes `standalone="no"`, and `null` writes neither. | `null` |
+| `Version` | The version in the declaration, such as `<?xml version="1.1" encoding="utf-8"?>`, and the character rules the writer applies. | `XmlVersion.Version10` |
 | `EmitByteOrderMark` | `true` writes the UTF-8 byte order mark (`EF BB BF`) before anything else. | `false` |
 
 The encoding is always `utf-8`, because that's the only encoding the writer produces.
@@ -497,64 +241,7 @@ The writer writes the declaration by itself, before the first element, comment, 
 
 ## Indent the output
 
-By default, the writer adds no white space, which gives the smallest output. Set `Indented` to put each element on its own line.
-
-```csharp
-output.WriteLine("Not indented:");
-output.WriteLine(WriteParagraph(new XmlWriterOptions { OmitXmlDeclaration = true }));
-
-output.WriteLine("Indented:");
-output.WriteLine(WriteParagraph(new XmlWriterOptions { OmitXmlDeclaration = true, Indented = true, NewLine = "\n" }));
-
-output.WriteLine("Indented with four spaces:");
-output.WriteLine(WriteParagraph(new XmlWriterOptions { OmitXmlDeclaration = true, Indented = true, IndentSize = 4, NewLine = "\n" }));
-```
-
-`WriteParagraph` writes an element that has only child elements and an element that mixes text with a child:
-
-```csharp
-var buffer = new ArrayBufferWriter<byte>();
-using (var writer = new Utf8XmlWriter(buffer, options))
-{
-    writer.WriteStartElement("Order");
-    writer.WriteStartElement("Item");
-    writer.WriteElementString("Name", "Keyboard");
-    writer.WriteEndElement();
-    writer.WriteStartElement("Note");
-    writer.WriteStringValue("Leave with ");
-    writer.WriteElementString("b", "Ada");
-    writer.WriteStringValue(" only.");
-    writer.WriteEndElement();
-    writer.WriteEndElement();
-}
-
-return Encoding.UTF8.GetString(buffer.WrittenSpan);
-```
-
-The code produces the following output:
-
-```text
-Not indented:
-<Order><Item><Name>Keyboard</Name></Item><Note>Leave with <b>Ada</b> only.</Note></Order>
-Indented:
-<Order>
-  <Item>
-    <Name>Keyboard</Name>
-  </Item>
-  <Note>Leave with <b>Ada</b> only.</Note>
-</Order>
-Indented with four spaces:
-<Order>
-    <Item>
-        <Name>Keyboard</Name>
-    </Item>
-    <Note>Leave with <b>Ada</b> only.</Note>
-</Order>
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/24_WriteNamespacesAndMarkup.cs)
-
-Indentation never changes a value. An element that holds text, such as `Note`, is written on one line, child elements included, because white space next to text is part of the content. The writer indents only between elements.
+By default, the writer adds no white space, which gives the smallest output, as the [response body](#write-to-a-buffer) shows. Set `Indented` to put each element on its own line, as the [manifest](#write-a-file) does.
 
 | Option | Meaning | Default |
 | --- | --- | --- |
@@ -562,6 +249,8 @@ Indentation never changes a value. An element that holds text, such as `Note`, i
 | `IndentSize` | How many indent characters each level gets. | 0, which means 2 |
 | `IndentCharacter` | The character to indent with: a space (`' '`) or a tab (`'\t'`). Any other character throws `ArgumentOutOfRangeException`. | A space |
 | `NewLine` | The line ending, `"\n"` or `"\r\n"`. The writer uses it for every line break, not only the ones indentation adds. See [Control the layout](#control-the-layout). | `Environment.NewLine` |
+
+Indentation never changes a value. An element that holds text, such as `<Note>Leave with <b>Ada</b> only.</Note>`, is written on one line, child elements included, because white space next to text is part of the content. The writer indents only between elements.
 
 <Tip>
 `NewLine` defaults to the line ending of the machine that runs the code, so the same program writes different bytes on Windows and on Linux. Set it to `"\n"` or `"\r\n"` when the output is compared, hashed, signed, or checked in.
@@ -578,102 +267,79 @@ These options set how the markup is laid out. None of them changes what a reader
 | `AttributesPerLine` | The number of attributes on each line. Read only when `AttributeStyle` is `PerLine`. | 0, which means 1 |
 | `NewLine` | The line ending, `"\n"` or `"\r\n"`. | `Environment.NewLine` |
 
-### Choose the form of an empty element
-
-`EmptyElementStyle` applies to an element that you end with `WriteEndElement` before you write any content, to `WriteEmptyElement`, and to `WriteElementString` with a `null` string.
+Together they let you write a file the way the tool that owns it does, so that a change you make shows up in a diff as the lines you changed and nothing else. The sample writes a `Directory.Packages.props` file in the layout Visual Studio uses.
 
 ```csharp
-var buffer = new ArrayBufferWriter<byte>();
-var options = new XmlWriterOptions
+(string Name, string Version)[] packages = [("FluentAssertions", "8.1.0"), ("MSTest", "4.0.2"), ("XmlEssentials", "1.0.0")];
+
+var visualStudioStyle = new XmlWriterOptions
 {
-    EmptyElementStyle = XmlEmptyElementStyle.StartAndEndTag,
+    EmptyElementStyle = XmlEmptyElementStyle.SelfClosingWithSpace,
     Indented = true,
-    NewLine = "\n",
+    NewLine = "\r\n",
     OmitXmlDeclaration = true,
 };
 
-using (var writer = new Utf8XmlWriter(buffer, options))
+using FileStream file = File.Create(path);
+using var writer = new Utf8XmlWriter(file, visualStudioStyle);
+
+writer.WriteStartElement("Project");
+writer.WriteStartElement("PropertyGroup");
+writer.WriteElementBoolean("ManagePackageVersionsCentrally", true);
+writer.WriteEndElement();
+
+writer.WriteStartElement("ItemGroup");
+foreach ((string name, string version) in packages)
 {
-    writer.WriteStartElement("a");
-    writer.WriteStartElement("b");
-    writer.WriteEndElement();
-    writer.WriteEmptyElement("c");
+    writer.WriteStartElement("PackageVersion");
+    writer.WriteAttributeString("Include", name);
+    writer.WriteAttributeString("Version", version);
     writer.WriteEndElement();
 }
 
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
+writer.WriteEndElement();
+writer.WriteEndElement();
 ```
 
-The code produces the following output:
+The file contains the following, with a carriage return and a line feed at the end of each line:
 
 ```xml
-<a>
-  <b></b>
-  <c></c>
-</a>
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="FluentAssertions" Version="8.1.0" />
+    <PackageVersion Include="MSTest" Version="4.0.2" />
+    <PackageVersion Include="XmlEssentials" Version="1.0.0" />
+  </ItemGroup>
+</Project>
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/23_WriteElementsAndValues.cs)
 
-| Value | `c` is written as |
+### Choose the form of an empty element
+
+`EmptyElementStyle` applies to an element that you end with `WriteEndElement` before you write any content, to `WriteEmptyElement`, and to `WriteElementString` with a `null` string. Each `PackageVersion` above is such an element.
+
+| Value | An empty `c` is written as |
 | --- | --- |
 | `SelfClosing` | `<c/>` |
-| `SelfClosingWithSpace` | `<c />`, the form the writers in `System.Xml` use |
+| `SelfClosingWithSpace` | `<c />`, the form the writers in `System.Xml` and Visual Studio use |
 | `StartAndEndTag` | `<c></c>` |
 
-`WriteFullEndElement` writes an end tag under every setting. Indentation puts nothing between the two tags of `<b></b>`, because white space there would be content.
+`WriteFullEndElement` writes an end tag under every setting. Indentation puts nothing between the two tags of `<c></c>`, because white space there would be content.
 
 ### Put attributes on their own lines
 
-With `AttributeStyle = XmlAttributeStyle.PerLine`, the writer breaks the line between attributes. Each line after the first starts with the white space that starts the line of the tag, then one space for each character of the tag up to its first attribute. For a tag that starts its line, that puts the attributes under the first one.
-
-The sample writes one document twice: with one attribute to a line, and then with `AttributesPerLine = 2`.
-
-```csharp
-var onePerLine = new XmlWriterOptions
-{
-    AttributeStyle = XmlAttributeStyle.PerLine,
-    Indented = true,
-    NewLine = "\n",
-    OmitXmlDeclaration = true,
-};
-
-foreach (XmlWriterOptions options in new[] { onePerLine, onePerLine with { AttributesPerLine = 2 } })
-{
-    var buffer = new ArrayBufferWriter<byte>();
-    using (var writer = new Utf8XmlWriter(buffer, options))
-    {
-        writer.WriteStartElement("order");
-        writer.WriteAttributeString("a", "1");
-        writer.WriteAttributeString("b", "2");
-        writer.WriteAttributeString("c", "3");
-        writer.WriteStartElement("line");
-        writer.WriteAttributeString("x", "1");
-        writer.WriteAttributeString("y", "2");
-        writer.WriteEndElement();
-        writer.WriteEndElement();
-    }
-
-    output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
-}
-```
-
-The code produces the following output:
+With `AttributeStyle = XmlAttributeStyle.PerLine`, the writer breaks the line between attributes. Each line after the first starts with the white space that starts the line of the tag, then one space for each character of the tag up to its first attribute. For a tag that starts its line, that puts the attributes under the first one:
 
 ```xml
-<order a="1"
-       b="2"
-       c="3">
-  <line x="1"
-        y="2"/>
-</order>
-<order a="1" b="2"
-       c="3">
-  <line x="1" y="2"/>
-</order>
+<PackageVersion Include="MSTest"
+                Version="4.0.2" />
 ```
 
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/23_WriteElementsAndValues.cs)
+`AttributesPerLine = 2` puts two attributes on each line instead, so the same element stays on one line.
 
 - A namespace declaration and `xsi:nil` are attributes and are counted.
 - `PerLine` works with or without `Indented`.
@@ -683,75 +349,76 @@ The code produces the following output:
 
 `NewLine` is written for every line break in the output: the ones `Indented` and `PerLine` add, and the ones inside text, CDATA sections, comments, and processing instructions. A document therefore has one kind of line ending, whatever it was read with.
 
-```csharp
-var buffer = new ArrayBufferWriter<byte>();
-var options = new XmlWriterOptions { NewLine = "\r\n", OmitXmlDeclaration = true };
-
-using (var writer = new Utf8XmlWriter(buffer, options))
-{
-    writer.WriteStartElement("r");
-    writer.WriteStringValue("a\nb");
-    writer.WriteEndElement();
-}
-
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan).Replace("\r", "\\r"));
-```
-
-The code produces the following output:
-
-```text
-<r>a\r
-b</r>
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/23_WriteElementsAndValues.cs)
-
 - The property accepts `"\n"` and `"\r\n"`, the two values `JsonWriterOptions.NewLine` accepts in System.Text.Json. Any other string throws `ArgumentOutOfRangeException`, and `null` throws `ArgumentNullException`. The default is `Environment.NewLine`.
-- No value changes. A reader gives a carriage return followed by a line feed back as one line feed, so the text of `r` is read back as `"a\nb"`.
+- No value changes. A reader gives a carriage return followed by a line feed back as one line feed, so text written as `"a\nb"` with `"\r\n"` is read back as `"a\nb"`.
 - A carriage return that is part of a value is still written as `&#xD;`, and a line feed in an attribute value is still written as `&#xA;`. See [How the writer escapes values](#how-the-writer-escapes-values).
 - A document that was read with LF line ends is written with CRLF on Windows unless you set `NewLine = "\n"`.
 
 ## Write comments, CDATA, processing instructions, and raw XML
 
-Each of these has its own method.
+Each of these has its own method. The sample publishes blog posts as an RSS feed: a processing instruction names the stylesheet that browsers apply, a comment notes the order of the items, and the HTML of each post goes in a CDATA section.
 
 ```csharp
-var buffer = new ArrayBufferWriter<byte>();
-var options = new XmlWriterOptions { Indented = true, NewLine = "\n" };
+string atom = KnownNamespaces.Rss["atom"];
+(string Title, string Link, string Html)[] posts =
+[
+    ("Barcode scanning on every Android phone", "https://engineering.contoso.example/posts/barcode-scanning", "<p>Scan EAN-13 & Code 128 barcodes with the camera.</p>"),
+    ("Searching 100,000 bins in under 200 ms", "https://engineering.contoso.example/posts/faster-search", "<p>Search now uses an index of bin labels & SKUs.</p>"),
+];
 
-using (var writer = new Utf8XmlWriter(buffer, options))
+using FileStream file = File.Create(path);
+using var writer = new Utf8XmlWriter(file, new XmlWriterOptions { Indented = true, NewLine = "\n" });
+
+writer.WriteProcessingInstruction("xml-stylesheet", "href=\"/feed.xsl\" type=\"text/xsl\"");
+writer.WriteStartElement("rss");
+writer.WriteAttributeString("version", "2.0");
+writer.WriteNamespaceDeclaration("atom", atom);
+
+writer.WriteStartElement("channel");
+writer.WriteElementString("title", "Contoso Engineering");
+writer.WriteStartElement("link", atom);
+writer.WriteAttributeString("href", "https://engineering.contoso.example/feed.rss");
+writer.WriteAttributeString("rel", "self");
+writer.WriteEndElement();
+
+writer.WriteComment(" Newest first ");
+foreach ((string title, string link, string html) in posts)
 {
-    writer.WriteProcessingInstruction("xml-stylesheet", "href=\"order.xsl\" type=\"text/xsl\"");
-    writer.WriteComment(" Exported by the order service ");
-
-    writer.WriteStartElement("Order");
-    writer.WriteComment(" One line per item ");
-
-    writer.WriteStartElement("Script");
-    writer.WriteCData("if (a < b && b > c) { ship(); }");
+    writer.WriteStartElement("item");
+    writer.WriteElementString("title", title);
+    writer.WriteElementString("link", link);
+    writer.WriteStartElement("description");
+    writer.WriteCData(html);
     writer.WriteEndElement();
-
-    writer.WriteStartElement("Address");
-    writer.WriteRawValue("<City>London</City><Country>UK</Country>"u8);
-    writer.WriteEndElement();
-
     writer.WriteEndElement();
 }
 
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
+writer.WriteEndElement();
+writer.WriteEndElement();
 ```
 
-The code produces the following output:
+The file contains:
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
-<?xml-stylesheet href="order.xsl" type="text/xsl"?>
-<!-- Exported by the order service -->
-<Order>
-  <!-- One line per item -->
-  <Script><![CDATA[if (a < b && b > c) { ship(); }]]></Script>
-  <Address><City>London</City><Country>UK</Country></Address>
-</Order>
+<?xml-stylesheet href="/feed.xsl" type="text/xsl"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Contoso Engineering</title>
+    <atom:link href="https://engineering.contoso.example/feed.rss" rel="self"/>
+    <!-- Newest first -->
+    <item>
+      <title>Barcode scanning on every Android phone</title>
+      <link>https://engineering.contoso.example/posts/barcode-scanning</link>
+      <description><![CDATA[<p>Scan EAN-13 & Code 128 barcodes with the camera.</p>]]></description>
+    </item>
+    <item>
+      <title>Searching 100,000 bins in under 200 ms</title>
+      <link>https://engineering.contoso.example/posts/faster-search</link>
+      <description><![CDATA[<p>Search now uses an index of bin labels & SKUs.</p>]]></description>
+    </item>
+  </channel>
+</rss>
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/24_WriteNamespacesAndMarkup.cs)
@@ -765,10 +432,12 @@ The code produces the following output:
 
 What to notice:
 
+- **The writer writes the declaration before the processing instruction.** A processing instruction or a comment at the document level counts as output, so the declaration goes first.
 - **Comments and processing instructions are indented like elements.** With `Indented` set, each gets a line of its own, unless the element it's in holds text.
-- **A CDATA section isn't escaped.** That's its purpose. Like text, it keeps its element on one line.
-- **Raw XML inside an element counts as text of that element.** The writer doesn't indent inside it, so `Address` stays on one line. At the document level, raw XML doesn't make the writer write the XML declaration first.
+- **A CDATA section isn't escaped.** That's its purpose: the `<p>` and `&` of the HTML are written as they are. Like text, it keeps its element on one line.
+- **`atom` is declared once, on the root,** with `WriteNamespaceDeclaration`, and `atom:link` uses it. `KnownNamespaces.Rss` holds its URI, with those of the other common RSS extensions. The feed's own elements are in no namespace.
 - **The text of a comment isn't padded.** Include the spaces you want inside the delimiters.
+- **Raw XML inside an element counts as text of that element.** The writer doesn't indent inside it. At the document level, raw XML doesn't make the writer write the XML declaration first.
 
 <Warning>
 `WriteRawValue` copies your input to the output without escaping it. By default the writer first reads the input and throws `XmlException` if the document wouldn't be well formed with it: inside an element the input must be element content that uses only prefixes in scope, in an attribute it must be an attribute value, and at the document level it can hold at most the one root element. That check costs a second pass over the input. If you pass `skipInputValidation: true`, or the writer has `SkipValidation` set, nothing is checked, and input that isn't well-formed XML makes a document that isn't either. Being well formed doesn't make input safe: never pass text that came from a user or from another system.
@@ -776,92 +445,9 @@ What to notice:
 
 ## Write XML 1.1
 
-XML 1.0 has no way to write most control characters. If your data can contain them, set `Version` to `XmlVersion.Version11`. The writer then writes them as character references, and the declaration says `version="1.1"` so that a reader applies the same rules.
-
-```csharp
-var buffer = new ArrayBufferWriter<byte>();
-
-using (var writer = new Utf8XmlWriter(buffer, new XmlWriterOptions { Version = XmlVersion.Version11 }))
-{
-    writer.WriteElementString("Note", "bell\u0007 next line\u0085end");
-}
-
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
-
-try
-{
-    using var writer = new Utf8XmlWriter(new ArrayBufferWriter<byte>());
-    writer.WriteElementString("Note", "bell\u0007");
-}
-catch (XmlException ex)
-{
-    output.WriteLine($"XML 1.0: {ex.Message}");
-}
-```
-
-The code produces the following output:
-
-```text
-<?xml version="1.1" encoding="utf-8"?><Note>bell&#x7; next line&#x85;end</Note>
-XML 1.0: Illegal character in XML value.
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/24_WriteNamespacesAndMarkup.cs)
+XML 1.0 has no way to write most control characters, and writing one throws `Illegal character in XML value.` If your data can contain them, for example text pasted from a terminal, set `Version` to `XmlVersion.Version11`. The writer then writes them as character references, such as `&#x7;` for U+0007 and `&#x85;` for U+0085, and the declaration says `version="1.1"` so that a reader applies the same rules.
 
 Choose XML 1.1 only when you need it. Many XML tools read XML 1.0 only. `Utf8XmlReader` and `XmlDocument` read both. U+0000 isn't allowed in either version.
-
-## Encode names you write often
-
-Each time you pass a name as a `string`, the writer converts it to UTF-8. For a name that you write many times, do the conversion once: create an `XmlEncodedText` and keep it in a static field. This is the counterpart of `JsonEncodedText`.
-
-```csharp
-private static readonly XmlEncodedText ItemName = XmlEncodedText.Encode("Item");
-
-private static readonly XmlEncodedText SoldOutName = XmlEncodedText.Encode("SoldOut"u8);
-```
-
-```csharp
-var buffer = new ArrayBufferWriter<byte>();
-string?[] items = ["Keyboard", "Mouse", null];
-
-using (var writer = new Utf8XmlWriter(buffer, new XmlWriterOptions { OmitXmlDeclaration = true }))
-{
-    writer.WriteStartElement("Items"u8);
-    foreach (var item in items)
-    {
-        if (item is null)
-        {
-            writer.WriteEmptyElement(SoldOutName);
-            continue;
-        }
-
-        writer.WriteStartElement(ItemName);
-        writer.WriteStringValue(item);
-        writer.WriteEndElement();
-    }
-
-    writer.WriteEndElement();
-}
-
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
-output.WriteLine($"{ItemName} is {ItemName.EncodedUtf8Bytes.Length} bytes");
-```
-
-The code produces the following output:
-
-```text
-<Items><Item>Keyboard</Item><Item>Mouse</Item><SoldOut/></Items>
-Item is 4 bytes
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/25_ManageWriterLifetime.cs)
-
-What to know:
-
-- `Encode` takes a `string`, a `ReadOnlySpan<char>`, or UTF-8 bytes, and copies them.
-- Encoding doesn't check the name. The writer checks it each time it writes it, unless validation is off, and an element written with an `XmlEncodedText` name is the same element as one written with the name as a `string`.
-- `XmlEncodedText` is for element names with no prefix and no namespace argument: `WriteStartElement`, `WriteEmptyElement`, `WriteNilElement` and every `WriteElement*` method have an overload for it. Like `WriteStartElement("Item")`, they declare no namespace for the element, so under a default namespace the element is in that namespace. For attribute names, and for an element with a prefix or a namespace argument, pass a `u8` literal (as `"Items"u8` in the sample): it's UTF-8 already, so it needs no conversion and no field.
-- It's for names only. A name is never escaped, so don't use it to carry text.
 
 ## Flush and dispose
 
@@ -870,78 +456,89 @@ The writer doesn't hand each byte to the output as you write it. Bytes are *pend
 - `BytesPending` is the number of bytes written but not yet committed.
 - `BytesCommitted` is the number of bytes committed since the writer was created or reset.
 
-`Flush` commits what's pending. With an `IBufferWriter<byte>`, that makes the bytes visible in the buffer. With a `Stream`, it writes them to the stream and flushes the stream.
+`Flush` commits what's pending. With an `IBufferWriter<byte>`, that makes the bytes visible in the buffer. With a `Stream`, it writes them to the stream and flushes the stream. Flush when a consumer is waiting for the bytes. The sample streams alarms from a telemetry export, `artifacts/telemetry/boiler-readings.xml`, to an HTTP response, and flushes each one so that the client sees it at once.
 
 ```csharp
-var buffer = new ArrayBufferWriter<byte>();
-using var writer = new Utf8XmlWriter(buffer, new XmlWriterOptions { OmitXmlDeclaration = true });
+private static readonly XmlEncodedText AlarmName = XmlEncodedText.Encode("Alarm");
 
-writer.WriteStartElement("Order");
-writer.WriteElementString("Item", "Keyboard");
-output.WriteLine($"Before Flush: pending = {writer.BytesPending}, committed = {writer.BytesCommitted}, in the buffer = {buffer.WrittenCount}");
+private static readonly XmlEncodedText CelsiusName = XmlEncodedText.Encode("Celsius");
 
-writer.Flush();
-output.WriteLine($"After Flush: pending = {writer.BytesPending}, committed = {writer.BytesCommitted}, in the buffer = {buffer.WrittenCount}");
-output.WriteLine($"The buffer holds: {Encoding.UTF8.GetString(buffer.WrittenSpan)}");
-
-writer.WriteEndElement();
-writer.Flush();
-output.WriteLine($"After the end tag: pending = {writer.BytesPending}, committed = {writer.BytesCommitted}, depth = {writer.CurrentDepth}");
-output.WriteLine($"The buffer holds: {Encoding.UTF8.GetString(buffer.WrittenSpan)}");
+private static readonly XmlEncodedText TimeName = XmlEncodedText.Encode("Time");
 ```
-
-The code produces the following output:
-
-```text
-Before Flush: pending = 28, committed = 0, in the buffer = 0
-After Flush: pending = 0, committed = 28, in the buffer = 28
-The buffer holds: <Order><Item>Keyboard</Item>
-After the end tag: pending = 0, committed = 36, depth = 0
-The buffer holds: <Order><Item>Keyboard</Item></Order>
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/25_ManageWriterLifetime.cs)
-
-Until you flush, the buffer is empty: reading `buffer.WrittenSpan` before `Flush` or `Dispose` is the most common mistake with this writer. You can flush in the middle of a document, as the sample does, and what's committed is everything written so far.
-
-The writer also commits by itself when it runs out of room, so pending bytes don't pile up as the document grows. You don't need to flush to keep memory down. Flush when a consumer is waiting for the bytes.
-
-### Flush asynchronously
-
-With a stream that does real I/O, use `FlushAsync` and `await using`, so that no thread blocks while the bytes go out. The `Write*` methods themselves are synchronous: they only fill the writer's buffer.
 
 ```csharp
-using var stream = new MemoryStream();
+await using FileStream readings = File.OpenRead(readingsPath);
+await using var writer = new Utf8XmlWriter(body, new XmlWriterOptions { Indented = true, NewLine = "\n" });
 
-await using (var writer = new Utf8XmlWriter(stream, new XmlWriterOptions { OmitXmlDeclaration = true }))
+writer.WriteStartElement("Alarms");
+try
 {
-    writer.WriteStartElement("Orders");
-    for (var id = 1042; id <= 1044; id++)
+    await foreach (SensorReading? reading in XmlSerializer.DeserializeAsyncEnumerable<SensorReading>(readings))
     {
-        writer.WriteStartElement("Order");
-        writer.WriteAttributeNumber("id", id);
+        if (reading is null || reading.Celsius <= 85)
+        {
+            continue;
+        }
+
+        writer.WriteStartElement(AlarmName);
+        writer.WriteAttributeString("sensor", reading.Sensor);
+        writer.WriteElementString(TimeName, reading.Time);
+        writer.WriteElementNumber(CelsiusName, reading.Celsius);
         writer.WriteEndElement();
 
         await writer.FlushAsync();
-        output.WriteLine($"Order {id} flushed: the stream holds {stream.Length} bytes");
     }
-
-    writer.WriteEndElement();
+}
+catch (XmlException ex)
+{
+    // Finish the document the client already has, and tell it why there are no more alarms.
+    writer.WriteElementString("Incomplete", ex.Message);
 }
 
-output.WriteLine(Encoding.UTF8.GetString(stream.ToArray()));
+writer.WriteEndElement();
 ```
 
-The code produces the following output:
+The response body contains:
 
-```text
-Order 1042 flushed: the stream holds 26 bytes
-Order 1043 flushed: the stream holds 44 bytes
-Order 1044 flushed: the stream holds 62 bytes
-<Orders><Order id="1042"/><Order id="1043"/><Order id="1044"/></Orders>
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<Alarms>
+  <Alarm sensor="boiler-1">
+    <Time>2026-03-14T12:00:00+00:00</Time>
+    <Celsius>85.5</Celsius>
+  </Alarm>
+  <Alarm sensor="boiler-1">
+    <Time>2026-03-14T12:30:00+00:00</Time>
+    <Celsius>87.25</Celsius>
+  </Alarm>
+  <Alarm sensor="boiler-1">
+    <Time>2026-03-14T13:30:00+00:00</Time>
+    <Celsius>86</Celsius>
+  </Alarm>
+</Alarms>
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/25_ManageWriterLifetime.cs)
+
+What to notice:
+
+- **Each `FlushAsync` sends what's written so far,** an open `Alarms` element included. A client reading the response can act on the first alarm while the export is still being read.
+- **The reading the sensor missed is `null`,** because the export marks it `xsi:nil="true"`, and the sample passes over it.
+- **A read error is caught inside the writer's scope.** When the export breaks off, `boiler-readings-truncated.xml`, the client has already received the start of the document, so the sample ends it properly instead of letting the exception leave the `await using` block, where `Dispose` would replace it with its own (see [An error inside a using statement](#an-error-inside-a-using-statement)). The body for that file is:
+
+  ```xml
+  <?xml version="1.0" encoding="utf-8"?>
+  <Alarms>
+    <Incomplete>Unexpected end of XML. Path: /Reading | LineNumber: 17 | BytePositionInLine: 74.</Incomplete>
+  </Alarms>
+  ```
+
+- **`await using` disposes the writer asynchronously.** `DisposeAsync` flushes the end tag of `Alarms` without blocking a thread. Like `Dispose`, it doesn't close the stream.
+- **The `Write*` methods themselves are synchronous.** They only fill the writer's buffer. `FlushAsync` and `DisposeAsync` do the I/O.
+
+Until you flush, an `IBufferWriter<byte>` holds nothing: reading `ArrayBufferWriter<byte>.WrittenSpan` before `Flush` or `Dispose` is the most common mistake with this writer. You can flush in the middle of a document, and what's committed is everything written so far.
+
+The writer also commits by itself when it runs out of room, so pending bytes don't pile up as the document grows. You don't need to flush to keep memory down.
 
 <Note>
 When the writer's buffer fills between your calls to `FlushAsync`, the writer writes to the stream synchronously. To keep all I/O asynchronous, call `FlushAsync` often enough that the buffer, which starts at 16 KB, doesn't fill. `FlushAsync` takes a `CancellationToken`.
@@ -949,47 +546,61 @@ When the writer's buffer fills between your calls to `FlushAsync`, the writer wr
 
 `Dispose` and `DisposeAsync` flush, and then return the writer's rented buffers. After that, the `Write*` methods, `Flush`, and `Reset` throw an `ObjectDisposedException`. Disposing twice is safe.
 
+## Encode names you write often
+
+Each time you pass a name as a `string`, the writer converts it to UTF-8. For a name that you write many times, do the conversion once: create an `XmlEncodedText` and keep it in a static field. This is the counterpart of `JsonEncodedText`. The [alarm export](#flush-and-dispose) writes `Alarm`, `Time`, and `Celsius` once for every alarm, so it encodes them once, in the three static fields.
+
+What to know:
+
+- `Encode` takes a `string`, a `ReadOnlySpan<char>`, or UTF-8 bytes, and copies them.
+- Encoding doesn't check the name. The writer checks it each time it writes it, unless validation is off, and an element written with an `XmlEncodedText` name is the same element as one written with the name as a `string`.
+- `XmlEncodedText` is for element names with no prefix and no namespace argument: `WriteStartElement`, `WriteEmptyElement`, `WriteNilElement` and every `WriteElement*` method have an overload for it. Like `WriteStartElement("Item")`, they declare no namespace for the element, so under a default namespace the element is in that namespace. For attribute names, and for an element with a prefix or a namespace argument, pass a `u8` literal: it's UTF-8 already, so it needs no conversion and no field.
+- It's for names only. A name is never escaped, so don't use it to carry text.
+
 ## Reuse a writer
 
-Creating a writer allocates. `Reset` puts an existing writer back to its starting state so that it can write another document with the same options, and it keeps the buffers the writer has already grown.
+Creating a writer allocates. `Reset` puts an existing writer back to its starting state so that it can write another document with the same options, and it keeps the buffers the writer has already grown. The sample turns each line of a purchase order, `artifacts/orders/purchase-order.xml`, into its own message for a warehouse queue, with one writer and one buffer for all of them.
 
 ```csharp
+using FileStream file = File.OpenRead(orderPath);
+PurchaseOrder order = XmlSerializer.Deserialize<PurchaseOrder>(file)
+    ?? throw new InvalidDataException("The file holds a nil order.");
+
 var buffer = new ArrayBufferWriter<byte>();
 using var writer = new Utf8XmlWriter(buffer, new XmlWriterOptions { OmitXmlDeclaration = true });
 
-string[] items = ["Keyboard", "Mouse", "Monitor"];
-foreach (var item in items)
+foreach (OrderLine line in order.Lines)
 {
-    writer.WriteStartElement("Item");
-    writer.WriteStringValue(item);
+    writer.WriteStartElement("PickRequest");
+    writer.WriteAttributeNumber("order", order.Id);
+    writer.WriteAttributeString("sku", line.Sku);
+    writer.WriteAttributeNumber("quantity", line.Quantity);
     writer.WriteEndElement();
     writer.Flush();
 
-    output.WriteLine($"{Encoding.UTF8.GetString(buffer.WrittenSpan)} ({writer.BytesCommitted} bytes)");
+    output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
 
     buffer.ResetWrittenCount();
     writer.Reset();
 }
-
-var other = new ArrayBufferWriter<byte>();
-writer.Reset(other);
-writer.WriteEmptyElement("Done");
-writer.Flush();
-output.WriteLine($"Second buffer: {Encoding.UTF8.GetString(other.WrittenSpan)}");
 ```
 
-The code produces the following output:
+The code produces the following messages, one for each line:
 
-```text
-<Item>Keyboard</Item> (21 bytes)
-<Item>Mouse</Item> (18 bytes)
-<Item>Monitor</Item> (20 bytes)
-Second buffer: <Done/>
+```xml
+<PickRequest order="1042" sku="KB-101" quantity="4"/>
+<PickRequest order="1042" sku="MS-220" quantity="4"/>
+<PickRequest order="1042" sku="MN-270" quantity="2"/>
+<PickRequest order="1042" sku="DK-310" quantity="2"/>
+<PickRequest order="1042" sku="HS-115" quantity="3"/>
+<PickRequest order="1042" sku="CB-005" quantity="6"/>
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/25_ManageWriterLifetime.cs)
 
-`Reset` discards bytes that are still pending, as `Utf8JsonWriter.Reset` does, so a document that was abandoned half-way doesn't reach the output. Call `Flush` first to keep what was written, as the loop above does.
+`output.WriteLine` stands in for sending the message. In an application, send `buffer.WrittenMemory` to the queue before you reset the buffer.
+
+`Reset` discards bytes that are still pending, as `Utf8JsonWriter.Reset` does, so a document that was abandoned half-way doesn't reach the output. Call `Flush` first to keep what was written, as the loop does.
 
 | Overload | The writer then writes to |
 | --- | --- |
@@ -1012,97 +623,22 @@ A writer isn't thread safe. Reuse one from a single thread at a time, for exampl
 
 ## Validation
 
-The writer checks what you write and throws an `XmlException` as soon as a call would make the document not well formed.
+The writer checks what you write and throws an `XmlException` as soon as a call would make the document not well formed. The message says what's wrong:
 
-```csharp
-output.WriteLine(Try(writer => writer.WriteStartElement("order id")));
+| You call | The writer throws |
+| --- | --- |
+| `WriteStartElement("order id")` | `Invalid XML name.` |
+| `WriteAttributeString("id", ...)` twice on one start tag | `Duplicate attribute.` |
+| `WriteEmptyElement("Order")` after the root element is complete | `Multiple root elements are not allowed.` |
+| `WriteStringValue("...")` before the root element | `Text is not allowed at the document level.` |
+| `WriteAttributeString` after the element has content | `Attributes must be written on an open start tag.` |
+| `WriteComment("ends with a dash -")` | `Comments must not contain '--' or end with '-'.` |
+| `WriteCData("a ]]> b")` | `CDATA must not contain ']]>'.` |
+| `WriteStringValue("null character: \0")` | `Illegal character in XML value.` |
+| `WriteEndElement()` with no element open | `No element to end.` |
+| `Dispose()` with an element still open | `The document has unclosed elements.` |
 
-output.WriteLine(Try(writer =>
-{
-    writer.WriteStartElement("Order");
-    writer.WriteAttributeString("id", "1042");
-    writer.WriteAttributeString("id", "1043");
-}));
-
-output.WriteLine(Try(writer =>
-{
-    writer.WriteEmptyElement("Order");
-    writer.WriteEmptyElement("Order");
-}));
-
-output.WriteLine(Try(writer => writer.WriteStringValue("text before the root")));
-
-output.WriteLine(Try(writer =>
-{
-    writer.WriteStartElement("Order");
-    writer.WriteStringValue("Keyboard");
-    writer.WriteAttributeString("id", "1042");
-}));
-
-output.WriteLine(Try(writer =>
-{
-    writer.WriteStartElement("Order");
-    writer.WriteComment("ends with a dash -");
-}));
-
-output.WriteLine(Try(writer =>
-{
-    writer.WriteStartElement("Order");
-    writer.WriteCData("a ]]> b");
-}));
-
-output.WriteLine(Try(writer =>
-{
-    writer.WriteStartElement("Order");
-    writer.WriteStringValue("null character: \0");
-}));
-
-output.WriteLine(Try(writer =>
-{
-    writer.WriteEmptyElement("Order");
-    writer.WriteEndElement();
-}));
-
-output.WriteLine(Try(writer =>
-{
-    writer.WriteStartElement("Order");
-    writer.Dispose();
-}));
-```
-
-`Try` runs the calls against a new writer and returns the message of the exception:
-
-```csharp
-var writer = new Utf8XmlWriter(new ArrayBufferWriter<byte>(), options);
-try
-{
-    write(writer);
-    return "No exception.";
-}
-catch (XmlException ex)
-{
-    return $"XmlException: {ex.Message}";
-}
-```
-
-The code produces the following output:
-
-```text
-XmlException: Invalid XML name.
-XmlException: Duplicate attribute.
-XmlException: Multiple root elements are not allowed.
-XmlException: Text is not allowed at the document level.
-XmlException: Attributes must be written on an open start tag.
-XmlException: Comments must not contain '--' or end with '-'.
-XmlException: CDATA must not contain ']]>'.
-XmlException: Illegal character in XML value.
-XmlException: No element to end.
-XmlException: The document has unclosed elements.
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/25_ManageWriterLifetime.cs)
-
-The last line is the one to remember: `Dispose` throws when an element is still open, after it has flushed what was written. The writer never closes elements for you, because a document that was cut short shouldn't look complete.
+The last row is the one to remember: `Dispose` throws when an element is still open, after it has flushed what was written. The writer never closes elements for you, because a document that was cut short shouldn't look complete.
 
 The writer throws three kinds of exception:
 
@@ -1114,75 +650,15 @@ The writer throws three kinds of exception:
 
 ### An error inside a using statement
 
-When a call throws in the middle of a document, elements are still open. If the writer is in a `using` statement, `Dispose` then runs, throws its own exception about the unclosed elements, and that exception replaces the first one.
-
-```csharp
-try
-{
-    using var writer = new Utf8XmlWriter(new ArrayBufferWriter<byte>());
-    writer.WriteStartElement("Order");
-    writer.WriteStartElement("order id");
-}
-catch (XmlException ex)
-{
-    output.WriteLine($"Caught: {ex.Message}");
-}
-```
-
-The code produces the following output:
-
-```text
-Caught: The document has unclosed elements.
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/25_ManageWriterLifetime.cs)
+When a call throws in the middle of a document, elements are still open. If the writer is in a `using` statement, `Dispose` then runs, throws its own exception about the unclosed elements, and that exception replaces the first one. A `WriteStartElement("order id")` inside `<Order>` reaches your `catch` as `The document has unclosed elements.`, not as `Invalid XML name.`
 
 <Warning>
-The message you catch is from `Dispose`, not from the call that failed (`Invalid XML name.`). The same happens when your own code throws between two writer calls. When you debug a writer, look for the first exception, or catch inside the `using` block. `Dispose` flushes before it throws, so the output holds the part of the document written before the failure. Discard the output when writing fails.
+The message you catch is from `Dispose`, not from the call that failed. The same happens when your own code throws between two writer calls. When you debug a writer, look for the first exception, or catch inside the `using` block, as the [alarm export](#flush-and-dispose) does for the reads it makes between writer calls. `Dispose` flushes before it throws, so the output holds the part of the document written before the failure. Discard the output when writing fails.
 </Warning>
 
 ### Skip validation
 
-When you're certain that your code writes correct XML, `SkipValidation` turns most checks off.
-
-```csharp
-var buffer = new ArrayBufferWriter<byte>();
-var options = new XmlWriterOptions { OmitXmlDeclaration = true, SkipValidation = true };
-
-using (var writer = new Utf8XmlWriter(buffer, options))
-{
-    writer.WriteStartElement("Order");
-    writer.WriteAttributeString("id", "1042");
-    writer.WriteAttributeString("id", "1043");
-    writer.WriteElementString("2nd item", "Fish & chips");
-    writer.WriteEndElement();
-}
-
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
-
-try
-{
-    var reader = new Utf8XmlReader(buffer.WrittenSpan);
-    while (reader.Read())
-    {
-    }
-}
-catch (XmlException ex)
-{
-    output.WriteLine($"Reading it back: {ex.Message}");
-}
-```
-
-The code produces the following output:
-
-```text
-<Order id="1042" id="1043"><2nd item>Fish &amp; chips</2nd item></Order>
-Reading it back: Duplicate attribute.
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/25_ManageWriterLifetime.cs)
-
-The writer accepted a duplicate attribute and a name that isn't a name, and produced output that no XML reader accepts.
+When you're certain that your code writes correct XML, `SkipValidation` turns most checks off. With it, the calls `WriteAttributeString("id", "1042")`, `WriteAttributeString("id", "1043")` and `WriteElementString("2nd item", "Fish & chips")` inside `<Order>` write `<Order id="1042" id="1043"><2nd item>Fish &amp; chips</2nd item></Order>`, which no XML reader accepts.
 
 | With `SkipValidation`, the writer doesn't check | It still does |
 | --- | --- |
@@ -1197,41 +673,7 @@ Leave validation on unless a measurement shows that you need it off.
 
 ## Limits
 
-Three limits guard against output that grows without bound, for example when you write a graph of objects that's deeper than you expected. Exceeding one throws an `XmlException` whose message names the option.
-
-```csharp
-output.WriteLine(Try(
-    writer =>
-    {
-        writer.WriteStartElement("Order");
-        writer.WriteStartElement("Customer");
-        writer.WriteStartElement("Name");
-    },
-    new XmlWriterOptions { MaxDepth = 2 }));
-
-output.WriteLine(Try(
-    writer =>
-    {
-        writer.WriteStartElement("Order");
-        writer.WriteAttributeString("id", "1042");
-        writer.WriteAttributeString("rush", "true");
-    },
-    new XmlWriterOptions { MaxAttributeCount = 1 }));
-
-output.WriteLine(Try(
-    writer => writer.WriteStartElement("Order"),
-    new XmlWriterOptions { MaxNameByteCount = 4 }));
-```
-
-The code produces the following output:
-
-```text
-XmlException: MaxDepth exceeded (2).
-XmlException: MaxAttributeCount exceeded (1).
-XmlException: MaxNameByteCount exceeded (4).
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/25_ManageWriterLifetime.cs)
+Three limits guard against output that grows without bound, for example when you write a graph of objects that's deeper than you expected. Exceeding one throws an `XmlException` whose message names the option and the limit, such as `MaxDepth exceeded (2).`
 
 | Option | Limits | Default when 0 |
 | --- | --- | --- |

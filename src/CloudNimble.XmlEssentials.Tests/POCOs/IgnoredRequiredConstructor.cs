@@ -8,12 +8,12 @@ namespace CloudNimble.XmlEssentials.Tests.POCOs
     /// </summary>
     /// <remarks>
     /// The parameter of a member that is always ignored is given the default of its type, so it does not satisfy the
-    /// requirement. XMLESS017 reports the type when it is compiled, and is suppressed here so that the tests can show
+    /// requirement. XMLESS2100 reports the type when it is compiled, and is suppressed here so that the tests can show
     /// what the serializer does with it at run time.
     /// </remarks>
-#pragma warning disable XMLESS017 // The type is the subject of the test.
+#pragma warning disable XMLESS2100 // The type is the subject of the test.
     public sealed class IgnoredRequiredConstructor
-#pragma warning restore XMLESS017
+#pragma warning restore XMLESS2100
     {
 
         #region Constructors

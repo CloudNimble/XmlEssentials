@@ -53,7 +53,7 @@ namespace CloudNimble.XmlEssentials.Tests
             // Without the converter the type is an object with members, which cannot be one value.
             FluentActions.Invoking(() => XmlSerializer.Serialize(new Parcel(), Bare))
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.Parcel.Tare' is mapped as an XML attribute. Complex types cannot be attributes.");
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.Parcel.Tare' has a complex type and is mapped as an XML attribute. Map it with [XmlElementAttribute].");
         }
 
         [TestMethod]

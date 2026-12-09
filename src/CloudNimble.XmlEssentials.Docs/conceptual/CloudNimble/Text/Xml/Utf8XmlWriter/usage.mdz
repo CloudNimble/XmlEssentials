@@ -1,39 +1,36 @@
-Create a writer over an `IBufferWriter<byte>` or a `Stream`, write the document with one call per start tag, attribute, value, and end tag, and dispose the writer to flush it.
+Create a writer over a `Stream` or an `IBufferWriter<byte>`, write the document with one call per start tag, attribute, value, and end tag, and dispose the writer to flush it. The sample writes the shipping manifest for an order to a file.
 
 ```csharp
-var buffer = new ArrayBufferWriter<byte>();
-var options = new XmlWriterOptions { Indented = true, NewLine = "\n" };
+using FileStream file = File.Create(path);
+using var writer = new Utf8XmlWriter(file, new XmlWriterOptions { Indented = true, NewLine = "\n" });
 
-using (var writer = new Utf8XmlWriter(buffer, options))
-{
-    writer.WriteStartElement("Order");
-    writer.WriteAttributeString("id", "1042");
-
-    writer.WriteStartElement("Customer");
-    writer.WriteStringValue("Ada Lovelace");
-    writer.WriteEndElement();
-
-    writer.WriteStartElement("Total");
-    writer.WriteAttributeString("currency", "EUR");
-    writer.WriteNumberValue(129.90m);
-    writer.WriteEndElement();
-
-    writer.WriteStartElement("Notes");
-    writer.WriteEndElement();
-
-    writer.WriteEndElement();
-}
-
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
+writer.WriteStartElement("Shipment");
+writer.WriteAttributeNumber("order", 1042);
+writer.WriteElementString("Id", new Guid("6f1c2e0a-8d3b-4a57-9e21-0c4b7d5f9a13"));
+writer.WriteElementString("Shipped", new DateTimeOffset(2026, 3, 16, 9, 42, 0, TimeSpan.Zero));
+writer.WriteElementString("Carrier", "Contoso Freight");
+writer.WriteElementNumber("Parcels", 3);
+writer.WriteElementNumber("WeightKg", 18.4);
+writer.WriteElementBoolean("Insured", true);
+writer.WriteElementString("Handling", "Monitors & docks: keep upright, <= 2 high");
+writer.WriteNilElement("SignedBy");
+writer.WriteEndElement();
 ```
+
+The file contains:
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
-<Order id="1042">
-  <Customer>Ada Lovelace</Customer>
-  <Total currency="EUR">129.90</Total>
-  <Notes/>
-</Order>
+<Shipment order="1042">
+  <Id>6f1c2e0a-8d3b-4a57-9e21-0c4b7d5f9a13</Id>
+  <Shipped>2026-03-16T09:42:00+00:00</Shipped>
+  <Carrier>Contoso Freight</Carrier>
+  <Parcels>3</Parcels>
+  <WeightKg>18.4</WeightKg>
+  <Insured>true</Insured>
+  <Handling>Monitors &amp; docks: keep upright, &lt;= 2 high</Handling>
+  <SignedBy xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:nil="true"/>
+</Shipment>
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/23_WriteElementsAndValues.cs)

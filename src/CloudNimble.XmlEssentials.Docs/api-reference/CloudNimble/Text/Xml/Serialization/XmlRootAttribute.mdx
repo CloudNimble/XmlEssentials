@@ -43,27 +43,78 @@ public sealed class CatalogItem
 }
 ```
 
+A supplier's feed is a `<catalog>` of `<product>` elements. `ProductCatalog`, marked `[XmlRoot("catalog")]`, holds them in a `List<CatalogItem>` marked `[XmlElement("product")]`:
+
 ```csharp
-var item = new CatalogItem { Sku = "KB-101", Name = "Keyboard", UnitPrice = 49.95m };
+using FileStream file = File.OpenRead(path);
+ProductCatalog catalog = XmlSerializer.Deserialize<ProductCatalog>(file)
+    ?? throw new InvalidDataException("The file holds a nil catalog.");
+
+foreach (CatalogItem item in catalog.Products)
+{
+    output.WriteLine($"{item.Sku}: {item.Name} at {item.UnitPrice}");
+}
+
 var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-
-string xml = XmlSerializer.Serialize(item, options);
-output.WriteLine(xml);
-
-CatalogItem? copy = XmlSerializer.Deserialize<CatalogItem>(xml, options);
-output.WriteLine($"{copy!.Sku}: {copy.Name}");
+output.WriteLine(XmlSerializer.Serialize(catalog.Products[0], options));
 ```
 
-The code produces the following output:
+The last line the code prints is the first product written back, under the root name `[XmlRoot]` gives `CatalogItem`:
 
 ```text
-<product sku="KB-101"><title>Keyboard</title><unit-price>49.95</unit-price></product>
-KB-101: Keyboard
+<product sku="KB-101"><title>Wireless keyboard</title><unit-price>49.95</unit-price></product>
 ```
+
+A document whose root element isn't named `catalog` is rejected with an `XmlException`.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/08_CustomizeNames.cs)
 
 Set `Namespace` to put the document element in an XML namespace. See [Namespaces](/guides/namespaces).
+
+## Remarks
+
+The attribute names only the type it is applied to. A derived type is named for itself, by its own
+[XmlRootAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlRootAttribute) or by its type name, as `System.Xml.Serialization.XmlSerializer` names it,
+and its document element is in [XmlSerializerOptions.DefaultNamespace](/api-reference/CloudNimble/Text/Xml/XmlSerializerOptions#defaultnamespace) unless its own attribute sets
+[XmlRootAttribute.Namespace](/api-reference/CloudNimble/Text/Xml/Serialization/XmlRootAttribute#namespace) or [XmlRootAttribute.InheritNamespace](/api-reference/CloudNimble/Text/Xml/Serialization/XmlRootAttribute#inheritnamespace).
+
+## Examples
+
+```csharp
+[XmlRoot("rss")]
+public class RssBase
+{
+    public string? Title { get; set; }
+}
+
+public class Feed : RssBase
+{
+}
+
+var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
+
+// <rss><Title>News</Title></rss>
+XmlSerializer.Serialize(new RssBase { Title = "News" }, options);
+
+// <Feed><Title>News</Title></Feed>
+XmlSerializer.Serialize(new Feed { Title = "News" }, options);
+```
+A derived type can keep the namespace of its base type's document element with [XmlRootAttribute.InheritNamespace](/api-reference/CloudNimble/Text/Xml/Serialization/XmlRootAttribute#inheritnamespace):
+```csharp
+[XmlRoot("rss", Namespace = "urn:news")]
+public class NewsBase
+{
+    public string? Title { get; set; }
+}
+
+[XmlRoot(InheritNamespace = true)]
+public class NewsFeed : NewsBase
+{
+}
+
+// <NewsFeed xmlns="urn:news"><Title>News</Title></NewsFeed>
+XmlSerializer.Serialize(new NewsFeed { Title = "News" }, options);
+```
 
 ## Considerations
 
@@ -146,6 +197,41 @@ Type: `string?`
 The local name of the document element. If the value is [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null) or empty, the name of the type is used,
 converted by the element naming policy. The default is [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null).
 
+### <Icon icon="tag" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> InheritNamespace
+
+Gets or sets a value that indicates whether the document element takes the namespace of the base type's
+document element.
+
+#### Syntax
+
+```csharp
+public bool InheritNamespace { get; set; }
+```
+
+#### Property Value
+
+Type: `bool`
+[`true`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool) to put the document element in the namespace of the base type's document element;
+[`false`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool) to put it in [XmlRootAttribute.Namespace](/api-reference/CloudNimble/Text/Xml/Serialization/XmlRootAttribute#namespace), or in [XmlSerializerOptions.DefaultNamespace](/api-reference/CloudNimble/Text/Xml/XmlSerializerOptions#defaultnamespace)
+when that is [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null). The default is [`false`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool).
+
+#### Remarks
+
+The namespace is the one the base type's document element has: the [XmlRootAttribute.Namespace](/api-reference/CloudNimble/Text/Xml/Serialization/XmlRootAttribute#namespace) of the base type's
+[XmlRootAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlRootAttribute) when it is not [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null); the namespace of its own base type when
+its attribute sets [XmlRootAttribute.InheritNamespace](/api-reference/CloudNimble/Text/Xml/Serialization/XmlRootAttribute#inheritnamespace) too, and so on up the chain; and otherwise
+[XmlSerializerOptions.DefaultNamespace](/api-reference/CloudNimble/Text/Xml/XmlSerializerOptions#defaultnamespace). A base type with no [XmlRootAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlRootAttribute) has
+[XmlSerializerOptions.DefaultNamespace](/api-reference/CloudNimble/Text/Xml/XmlSerializerOptions#defaultnamespace), so a namespace further up the chain is not reached through it.
+
+Only the namespace is inherited. The local name of the document element is still the type's own:
+[XmlRootAttribute.ElementName](/api-reference/CloudNimble/Text/Xml/Serialization/XmlRootAttribute#elementname), or the name of the type converted by the element naming policy.
+
+The serializer refuses the type with an [InvalidOperationException](https://learn.microsoft.com/dotnet/api/system.invalidoperationexception) when its metadata is created if the
+attribute also sets [XmlRootAttribute.Namespace](/api-reference/CloudNimble/Text/Xml/Serialization/XmlRootAttribute#namespace) to a value that is not [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null), an empty string included,
+or if the type has no base class to inherit from: a structure, an interface, or a class that derives directly from
+[Object](https://learn.microsoft.com/dotnet/api/system.object). The analyzers in the source generator package report both at compile time, as XMLESS3100 and
+XMLESS3101.
+
 ### <Icon icon="tag" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> Namespace
 
 Gets or sets the namespace URI of the document element.
@@ -159,8 +245,9 @@ public string Namespace { get; set; }
 #### Property Value
 
 Type: `string?`
-The namespace URI of the document element. If the value is [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null), [XmlSerializerOptions.DefaultNamespace](/api-reference/CloudNimble/Text/Xml/XmlSerializerOptions#defaultnamespace) is used.
-The default is [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null).
+The namespace URI of the document element; an empty string for no namespace. If the value is [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null),
+the namespace of the base type's document element is used when [XmlRootAttribute.InheritNamespace](/api-reference/CloudNimble/Text/Xml/Serialization/XmlRootAttribute#inheritnamespace) is [`true`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool),
+and [XmlSerializerOptions.DefaultNamespace](/api-reference/CloudNimble/Text/Xml/XmlSerializerOptions#defaultnamespace) otherwise. The default is [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null).
 
 ### <Icon icon="tag" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> TypeId <Badge color="gray">Inherited</Badge> <Badge color="orange">Virtual</Badge>
 

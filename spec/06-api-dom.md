@@ -68,7 +68,7 @@ public sealed class XmlDocument : IDisposable
     public static OrderedDictionary<string, string> DiscoverNamespaces(string xml, XmlDocumentOptions options = default);
     public static OrderedDictionary<string, string> DiscoverNamespaces(Stream xml, XmlDocumentOptions options = default);
 
-    public static bool TryParse(ReadOnlySpan<byte> xml, XmlDocumentOptions options, out XmlDocument? document);
+    public static bool TryParse(ReadOnlySpan<byte> xml, XmlDocumentOptions options, [NotNullWhen(true)] out XmlDocument? document);
 
     public XmlElement RootElement { get; }
     /// <summary>Immutable view. Not <see cref="Nodes.XmlDeclarationNode"/> (mutable tree only).</summary>

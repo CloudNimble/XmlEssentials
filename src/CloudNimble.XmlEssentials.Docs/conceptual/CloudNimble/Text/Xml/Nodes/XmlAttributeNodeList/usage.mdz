@@ -1,23 +1,10 @@
 `XmlAttributeNodeList` is the type of `XmlElementNode.Attributes`. It's an `IList<XmlAttributeNode>` in document order, with two indexers that find an attribute by name: `Attributes["id"]` matches a local name in any namespace, and `Attributes["language", namespaceUri]` matches one namespace. Both return `null` when there is no such attribute.
 
-```csharp
-var order = (XmlElementNode)XmlNode.Parse("""<Order id="1042" status="open" draft="true"/>""")!;
+The [project file sample](/guides/use-xmlnode#change-a-file-and-save-it) finds a package reference by its `Include` attribute with `item.Attributes["Include"]?.Value == package`. Because it's a list of nodes, LINQ works on it too.
 
-order.SetAttribute("status", "shipped");
-order.SetAttribute("carrier", "Contoso Freight");
-order.Attributes["id"]!.Value = "1043";
-
-XmlAttributeNode draft = order.Attributes["draft"]!;
-order.Attributes.Remove(draft);
-
-output.WriteLine(order.ToString());
-```
-
-The code produces the following output:
-
-```xml
-<Order id="1043" status="shipped" carrier="Contoso Freight"/>
-```
+- Attributes are written in list order. `XmlElementNode.SetAttribute` changes an attribute in place and appends a new one at the end.
+- `Remove` and `RemoveAt` delete an attribute.
+- `Add` doesn't check for a duplicate name. Two attributes with the same name fail when the tree is written, with "Duplicate attribute.". `SetAttribute` avoids the problem.
 
 You don't create a list. Every `XmlElementNode` has one.
 

@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Contoso Inventory release notes</title>
+    <link>https://inventory.contoso.example/releases</link>
+    <description>What changed in each release of Contoso Inventory.</description>
+    <language>en-us</language>
+    <lastBuildDate>Mon, 16 Mar 2026 17:00:00 GMT</lastBuildDate>
+    <item>
+      <title>4.2.0: Barcode scanning on Android</title>
+      <link>https://inventory.contoso.example/releases/4.2.0</link>
+      <guid>https://inventory.contoso.example/releases/4.2.0</guid>
+      <pubDate>Mon, 16 Mar 2026 17:00:00 GMT</pubDate>
+      <category>Features</category>
+      <description>Scan EAN-13 and Code 128 barcodes with the camera of any Android 12 or later device.</description>
+    </item>
+    <item>
+      <title>4.1.3: Fixes rounding in stock valuation</title>
+      <link>https://inventory.contoso.example/releases/4.1.3</link>
+      <guid>https://inventory.contoso.example/releases/4.1.3</guid>
+      <pubDate>Tue, 03 Mar 2026 16:30:00 GMT</pubDate>
+      <category>Fixes</category>
+      <description>Stock valuation now rounds each line to the cent before it totals, as the ledger does.</description>
+    </item>
+    <item>
+      <title>4.1.2: Faster warehouse search</title>
+      <link>https://inventory.contoso.example/releases/4.1.2</link>
+      <guid>https://inventory.contoso.example/releases/4.1.2</guid>
+      <pubDate>Wed, 18 Feb 2026 15:00:00 GMT</pubDate>
+      <category>Performance</category>
+      <description>Searching 100,000 bins returns in under 200 ms.</description>
+    </item>
+    <item>
+      <title>4.1.1: Fixes the export of empty bins</title>
+      <link>https://inventory.contoso.example/releases/4.1.1</link>
+      <guid>https://inventory.contoso.example/releases/4.1.1</guid>
+      <pubDate>Thu, 05 Feb 2026 14:00:00 GMT</pubDate>
+      <category>Fixes</category>
+      <description>An empty bin is exported with a quantity of 0 instead of being left out.</description>
+    </item>
+    <item>
+      <title>4.1.0: Cycle counts</title>
+      <link>https://inventory.contoso.example/releases/4.1.0</link>
+      <guid>https://inventory.contoso.example/releases/4.1.0</guid>
+      <pubDate>Tue, 20 Jan 2026 16:00:00 GMT</pubDate>
+      <category>Features</category>
+      <description>Schedule cycle counts by zone and record variances from a phone.</description>
+    </item>
+    <item>
+      <title>4.0.2: Fixes sign-in with single sign-on</title>
+      <link>https://inventory.contoso.example/releases/4.0.2</link>
+      <guid>https://inventory.contoso.example/releases/4.0.2</guid>
+      <pubDate>Mon, 05 Jan 2026 15:30:00 GMT</pubDate>
+      <category>Fixes</category>
+      <description>Accounts that sign in through a SAML provider no longer see a second prompt.</description>
+    </item>
+    <item>
+      <title>4.0.1: Fixes the date picker in Safari</title>
+      <link>https://inventory.contoso.example/releases/4.0.1</link>
+      <guid>https://inventory.contoso.example/releases/4.0.1</guid>
+      <pubDate>Fri, 12 Dec 2025 13:00:00 GMT</pubDate>
+      <category>Fixes</category>
+      <description>The receiving date can be picked in Safari 18 again.</description>
+    </item>
+    <item>
+      <title>4.0.0: Multiple warehouses</title>
+      <link>https://inventory.contoso.example/releases/4.0.0</link>
+      <guid>https://inventory.contoso.example/releases/4.0.0</guid>
+      <pubDate>Tue, 25 Nov 2025 17:00:00 GMT</pubDate>
+      <category>Features</category>
+      <description>Track stock across any number of warehouses, and transfer between them.</description>
+    </item>
+    <item>
+      <title>3.9.0: Supplier portal</title>
+      <link>https://inventory.contoso.example/releases/3.9.0</link>
+      <guid>https://inventory.contoso.example/releases/3.9.0</guid>
+      <pubDate>Wed, 22 Oct 2025 16:00:00 GMT</pubDate>
+      <category>Features</category>
+      <description>Suppliers confirm purchase orders and post advance shipping notices themselves.</description>
+    </item>
+    <item>
+      <title>3.8.1: Fixes CSV import of quoted fields</title>
+      <link>https://inventory.contoso.example/releases/3.8.1</link>
+      <guid>https://inventory.contoso.example/releases/3.8.1</guid>
+      <pubDate>Mon, 29 Sep 2025 14:30:00 GMT</pubDate>
+      <category>Fixes</category>
+      <description>A field that holds a comma inside quotes is imported as one field.</description>
+    </item>
+    <item>
+      <title>3.8.0: Reorder points</title>
+      <link>https://inventory.contoso.example/releases/3.8.0</link>
+      <guid>https://inventory.contoso.example/releases/3.8.0</guid>
+      <pubDate>Tue, 09 Sep 2025 15:00:00 GMT</pubDate>
+      <category>Features</category>
+      <description>Draft a purchase order when stock falls below the reorder point of a product.</description>
+    </item>
+    <item>
+      <title>3.7.0: Dark theme</title>
+      <link>https://inventory.contoso.example/releases/3.7.0</link>
+      <guid>https://inventory.contoso.example/releases/3.7.0</guid>
+      <pubDate>Thu, 14 Aug 2025 16:00:00 GMT</pubDate>
+      <category>Features</category>
+      <description>Every screen follows the light or dark setting of the device.</description>
+    </item>
+  </channel>
+</rss>

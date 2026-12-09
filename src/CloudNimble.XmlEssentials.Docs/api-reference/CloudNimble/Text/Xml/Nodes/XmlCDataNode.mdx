@@ -28,37 +28,12 @@ Represents a mutable XML CDATA section. This class cannot be inherited.
 
 `XmlCDataNode` is a CDATA section: text that is written between `<![CDATA[` and `]]>` without escaping. Use it for content that is full of markup characters, such as an HTML fragment or a script, when the reader of the file should see it unescaped. To a consumer, a CDATA section and the same text in an `XmlTextNode` mean the same thing; `XmlElementNode.InnerText` returns both.
 
-```csharp
-var note = new XmlElementNode("Note");
-note.Add(new XmlCommentNode(" reviewed "));
-note.Add(new XmlTextNode("Use ** & ** for bold. "));
-note.Add(new XmlCDataNode("**Raw** & unescaped"));
-note.Add(new XmlProcessingInstructionNode("print", "copies=\"2\""));
-note.AddElement("Signature");
+| Node | Written as |
+| --- | --- |
+| `new XmlCDataNode("**Raw** & unescaped")` | `<![CDATA[**Raw** & unescaped]]>` |
+| `new XmlTextNode("**Raw** & unescaped")` | `&lt;b>Raw&lt;/b> &amp; unescaped` |
 
-output.WriteLine(note.ToString());
-
-foreach (XmlNode child in note.Children)
-{
-    output.WriteLine($"{child.GetType().Name}: {child.ValueKind}");
-}
-
-output.WriteLine($"InnerText: {note.InnerText}");
-```
-
-The code produces the following output:
-
-```text
-<Note><!-- reviewed -->Use &lt;b> &amp; &lt;/b> for bold. <![CDATA[**Raw** & unescaped]]><?print copies="2"?><Signature/></Note>
-XmlCommentNode: Comment
-XmlTextNode: Text
-XmlCDataNode: CData
-XmlProcessingInstructionNode: ProcessingInstruction
-XmlElementNode: Element
-InnerText: Use ** & ** for bold. **Raw** & unescaped
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/29_BuildWithXmlNode.cs)
+A value that contains `]]>` can't be written as one CDATA section, and writing it throws an `XmlException`. For an RSS feed whose posts are HTML in CDATA sections, see [Write comments, CDATA, processing instructions, and raw XML](/guides/use-utf8xmlwriter#write-comments-cdata-processing-instructions-and-raw-xml), and for the other node types, see [Add text, CDATA, comments, and processing instructions](/guides/use-xmlnode#add-text-cdata-comments-and-processing-instructions).
 
 ## Considerations
 

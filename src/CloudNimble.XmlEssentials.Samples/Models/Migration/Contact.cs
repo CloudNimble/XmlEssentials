@@ -6,8 +6,11 @@ namespace CloudNimble.XmlEssentials.Samples.Models.Migration
     /// <summary>
     /// The <c>Person</c> type of the <c>System.Text.Xml</c> proposal's basic examples: one child element for each property.
     /// </summary>
+    /// <remarks>
+    /// The type is a record, so printing it shows every value it holds.
+    /// </remarks>
     [XmlRoot("Person")]
-    public sealed class Contact
+    public sealed record Contact
     {
 
         #region Public Properties

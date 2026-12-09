@@ -97,40 +97,41 @@ The reader replaces every line end with one line feed (`U+000A`) before it repor
 | NEL (`U+0085`) | Unchanged | Line feed |
 | LS (`U+2028`) | Unchanged | Line feed |
 
-The following sample reads the same text in both versions.
+A help desk on Windows exported `artifacts/support/ticket-4471.xml`, so every line in it ends with CR LF, including the lines inside the `subject` attribute and the `Body` element. The `subject` attribute also holds a tab:
 
-```csharp
-ReadOnlySpan<byte> xml10 = "<note>one\r\ntwo\rthree\u0085four</note>"u8;
-ReadOnlySpan<byte> xml11 = "<?xml version=\"1.1\"?><note>one\r\ntwo\rthree\u0085four</note>"u8;
-
-output.WriteLine($"XML 1.0: {ReadText(xml10)}");
-output.WriteLine($"XML 1.1: {ReadText(xml11)}");
+```xml
+<Ticket id="4471" subject="Label printer	jams
+   on tray 2">
+  <Customer>Contoso Pharmacy</Customer>
+  <Body>The printer at the &lt;Seattle&gt; counter jams after 20 labels.
+We tried new rolls &amp; a restart.
+The screen says &#x201C;E-17 feed&#x201D;.</Body>
+</Ticket>
 ```
 
-`ReadText` returns the first text token, with control characters replaced by their C# escapes so that you can see them:
+Read it as you'd read any file:
 
 ```csharp
-private static string ReadText(ReadOnlySpan<byte> utf8Xml)
-{
-    var reader = new Utf8XmlReader(utf8Xml);
-    while (reader.Read())
-    {
-        if (reader.TokenType is XmlTokenType.Text)
-        {
-            return MakeVisible(reader.GetString()!);
-        }
-    }
+using FileStream file = File.OpenRead(path);
+using XmlDocument document = XmlDocument.Parse(file);
+XmlElement ticket = document.RootElement;
 
-    return string.Empty;
-}
+output.WriteLine($"Ticket {ticket.GetAttribute("id").GetInt32()} from {ticket.GetChild("Customer").GetString()}");
+output.WriteLine($"Subject: [{ticket.GetAttribute("subject").GetString()}]");
+output.WriteLine(ticket.GetChild("Body").GetString());
 ```
 
-The code produces the following output:
+The code produces the following output, with a line feed and no carriage return at the end of each line of the body:
 
 ```text
-XML 1.0: one\ntwo\nthree\u0085four
-XML 1.1: one\ntwo\nthree\nfour
+Ticket 4471 from Contoso Pharmacy
+Subject: [Label printer jams    on tray 2]
+The printer at the <Seattle> counter jams after 20 labels.
+We tried new rolls & a restart.
+The screen says “E-17 feed”.
 ```
+
+The body's CR LF pairs became line feeds, so the same code works on a file from Windows, Linux, or macOS. The subject and the references in the body are explained in [Attribute values](#attribute-values) and [Character and entity references](#character-and-entity-references).
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/38_XmlConformance.cs)
 
@@ -148,25 +149,7 @@ Because there is no DTD, every attribute is treated as character data (`CDATA`),
 
 Leading, trailing, and repeated spaces are kept.
 
-```csharp
-ReadOnlySpan<byte> xml = "<item note=\"a\tb\r\nc&#xA;d\"/>"u8;
-
-var reader = new Utf8XmlReader(xml);
-reader.Read();
-reader.MoveToNextAttribute();
-
-output.WriteLine(MakeVisible(reader.GetString()!));
-```
-
-The code produces the following output:
-
-```text
-a b c\nd
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/38_XmlConformance.cs)
-
-The tab became a space, the CR LF pair became one space, and the line feed that was written as `&#xA;` is still a line feed.
+The [ticket above](#line-ends) shows all of this. Its `subject` attribute is `Label printer`, a tab, `jams`, a CR LF pair, three spaces, and `on tray 2`. The tab became a space, the CR LF pair became one space, and the three spaces after it stayed, so the sample printed `[Label printer jams    on tray 2]`. A line feed written as `&#xA;` would have stayed a line feed.
 
 ## Whitespace
 
@@ -190,59 +173,13 @@ The default depends on the API:
 
 `default` and `new` give the same options for the reader and for the document.
 
-```csharp
-XmlWhitespaceHandling[] choices =
-[
-    XmlWhitespaceHandling.Insignificant,
-    XmlWhitespaceHandling.Significant,
-    XmlWhitespaceHandling.None,
-];
+For the two-line document `<list>`, a line feed and two spaces, `<item> a </item>`, a line feed, `</list>`, the reader reports these tokens:
 
-foreach (XmlWhitespaceHandling choice in choices)
-{
-    var options = new XmlReaderOptions { WhitespaceHandling = choice };
-    output.WriteLine($"{choice}: {ReadTokens("<list>\n  <item> a </item>\n</list>"u8, options)}");
-}
-```
-
-`ReadTokens` reads a whole document and lists its tokens, or returns the error that stopped the reader:
-
-```csharp
-private static string ReadTokens(ReadOnlySpan<byte> utf8Xml, XmlReaderOptions options)
-{
-    var tokens = new StringBuilder();
-    try
-    {
-        var reader = new Utf8XmlReader(utf8Xml, options);
-        while (reader.Read())
-        {
-            tokens.Append(reader.TokenType);
-            if (reader.TokenType is XmlTokenType.Text)
-            {
-                tokens.Append($"(\"{MakeVisible(reader.GetString()!)}\")");
-            }
-
-            tokens.Append(' ');
-        }
-    }
-    catch (XmlException ex)
-    {
-        return $"XmlException at line {ex.LineNumber}, position {ex.LinePosition}: {ex.Message}";
-    }
-
-    return tokens.ToString().TrimEnd();
-}
-```
-
-The code produces the following output:
-
-```text
-Insignificant: StartElement StartElement Text(" a ") EndElement EndElement
-Significant: StartElement Text("\n  ") StartElement Text(" a ") EndElement Text("\n") EndElement
-None: XmlException at line 2, position 3: Whitespace-only text is not allowed.
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/38_XmlConformance.cs)
+| `WhitespaceHandling` | Tokens |
+| --- | --- |
+| `Insignificant` | `StartElement`, `StartElement`, `Text` (`" a "`), `EndElement`, `EndElement` |
+| `Significant` | `StartElement`, `Text` (a line feed and two spaces), `StartElement`, `Text` (`" a "`), `EndElement`, `Text` (a line feed), `EndElement` |
+| `None` | `XmlException` at line 2, position 3: `Whitespace-only text is not allowed.` |
 
 Whitespace outside the root element is never reported, under any setting.
 
@@ -269,23 +206,7 @@ The reader expands the five predefined entities and numeric character references
 | Any other name, such as `&nbsp;` or `&copy;` | `XmlException`: `Undefined entity.` |
 | A reference that isn't a number, or that names a code point above `U+10FFFF` | `XmlException`: `Invalid character reference.` |
 
-```csharp
-ReadOnlySpan<byte> xml = "<text>&lt;p&gt; &amp; &quot;q&quot; &apos;a&apos; &#65;&#x42;</text>"u8;
-
-var reader = new Utf8XmlReader(xml);
-reader.Read();
-reader.Read();
-
-output.WriteLine(reader.GetString());
-```
-
-The code produces the following output:
-
-```text
-<p> & "q" 'a' AB
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/38_XmlConformance.cs)
+The body of the [ticket above](#line-ends) holds `&lt;Seattle&gt;`, `&amp;`, and `&#x201C;E-17 feed&#x201D;`, and the sample printed `<Seattle>`, `&`, and `“E-17 feed”`.
 
 <Note>
 HTML entities such as `&nbsp;` are defined by a DTD, so they aren't available. Use the character itself or a numeric reference such as `&#xA0;`.
@@ -303,23 +224,7 @@ These are the deliberate departures from the specifications. Each one is an erro
 | External entities and external DTD subsets | Never loaded. The `<!DOCTYPE` that would declare them is rejected. |
 | An encoding other than UTF-8 | `XmlEssentials is UTF-8 only. Declared encoding '<name>' is not supported.` |
 
-```csharp
-var options = new XmlReaderOptions();
-
-output.WriteLine(ReadTokens("<!DOCTYPE note SYSTEM \"note.dtd\"><note/>"u8, options));
-output.WriteLine(ReadTokens("<note>&nbsp;</note>"u8, options));
-output.WriteLine(ReadTokens("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><note/>"u8, options));
-```
-
-The code produces the following output:
-
-```text
-XmlException at line 1, position 1: DTD is not allowed.
-XmlException at line 1, position 13: Undefined entity.
-XmlException at line 1, position 44: XmlEssentials is UTF-8 only. Declared encoding 'iso-8859-1' is not supported.
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/38_XmlConformance.cs)
+[Security](/guides/security#dtds-and-entities-are-rejected) runs an upload check on real files with a DTD, an entity expansion attack, and an external entity, and [Read markup and handle errors](/guides/use-utf8xmlreader) checks `artifacts/orders/purchase-order-latin1.xml`, which declares ISO-8859-1.
 
 Because there is no DTD, these DTD features are absent too: default attribute values, attribute types other than `CDATA` (so no `ID` or `NMTOKENS` normalization), and the `standalone` checks. The `standalone` value is read and reported, and has no other effect.
 
@@ -361,25 +266,7 @@ XML 1.1 isn't a superset of XML 1.0. The reader and writer apply the rules of th
 | NEL (`U+0085`) and LS (`U+2028`) | Ordinary characters | Line ends |
 | `xmlns:p=""` | `XmlException`: `Prefix undeclaration is not allowed in XML 1.0.` | Removes the binding of prefix `p` |
 
-```csharp
-var options = new XmlReaderOptions();
-
-output.WriteLine($"1.0 control: {ReadTokens("<a>&#x1;</a>"u8, options)}");
-output.WriteLine($"1.1 control: {ReadTokens("<?xml version=\"1.1\"?><a>&#x1;</a>"u8, options)}");
-output.WriteLine($"1.0 unbind:  {ReadTokens("<a xmlns:p=\"urn:p\"><b xmlns:p=\"\"/></a>"u8, options)}");
-output.WriteLine($"1.1 unbind:  {ReadTokens("<?xml version=\"1.1\"?><a xmlns:p=\"urn:p\"><b xmlns:p=\"\"/></a>"u8, options)}");
-```
-
-The code produces the following output:
-
-```text
-1.0 control: XmlException at line 1, position 9: Invalid XML 1.0 character.
-1.1 control: XmlDeclaration StartElement Text("\u0001") EndElement
-1.0 unbind:  XmlException at line 1, position 35: Prefix undeclaration is not allowed in XML 1.0.
-1.1 unbind:  XmlDeclaration StartElement StartElement EndElement
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/38_XmlConformance.cs)
+For example, `<a>&#x1;</a>` throws `Invalid XML 1.0 character.` at line 1, position 9, and the same element after `<?xml version="1.1"?>` is read as text that holds `U+0001`. `<a xmlns:p="urn:p"><b xmlns:p=""/></a>` throws `Prefix undeclaration is not allowed in XML 1.0.` at line 1, position 35, and reads as two elements in XML 1.1.
 
 To write XML 1.1, set `XmlWriterOptions.Version` or `XmlSerializerOptions.XmlVersion` to `XmlVersion.Version11`. `System.Xml` doesn't read XML 1.1 documents.
 
@@ -414,37 +301,26 @@ Reading normalizes values, so the writer protects everything that normalization 
 
 Attribute values are always written in double quotation marks.
 
+The following method writes a ticket whose subject and body are whatever a user typed:
+
 ```csharp
-const string attributeValue = "say \"hi\"\tthen\r\nleave";
-const string textValue = "1 < 2 && ]]> ends\r";
+using FileStream file = File.Create(path);
+using var writer = new Utf8XmlWriter(file, new XmlWriterOptions { NewLine = "\n" });
 
-var buffer = new ArrayBufferWriter<byte>();
-using (var writer = new Utf8XmlWriter(buffer, new XmlWriterOptions { OmitXmlDeclaration = true }))
-{
-    writer.WriteStartElement("note");
-    writer.WriteAttributeString("title", attributeValue);
-    writer.WriteStringValue(textValue);
-    writer.WriteEndElement();
-}
-
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
-
-var reader = new Utf8XmlReader(buffer.WrittenSpan);
-reader.Read();
-reader.MoveToNextAttribute();
-output.WriteLine(reader.GetString() == attributeValue);
-reader.MoveToElement();
-reader.Read();
-output.WriteLine(reader.GetString() == textValue);
+writer.WriteStartElement("Ticket");
+writer.WriteAttributeString("subject", subject);
+writer.WriteElementString("Body", body);
+writer.WriteEndElement();
 ```
 
-The code produces the following output:
+With the subject `Printer says "E-17"`, a tab, `again`, and the body `Tray 2 < tray 1 && labels jam ]]> often.`, CR LF, `Second line.`, the file contains (the line break is the one in the body):
 
-```text
-<note title="say &quot;hi&quot;&#x9;then&#xD;&#xA;leave">1 &lt; 2 &amp;&amp; ]]&gt; ends&#xD;</note>
-True
-True
+```xml
+<?xml version="1.0" encoding="utf-8"?><Ticket subject="Printer says &quot;E-17&quot;&#x9;again"><Body>Tray 2 &lt; tray 1 &amp;&amp; labels jam ]]&gt; often.&#xD;
+Second line.</Body></Ticket>
 ```
+
+Reading the file back gives the subject and the body exactly as they were passed in, tab and carriage return included.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/38_XmlConformance.cs)
 

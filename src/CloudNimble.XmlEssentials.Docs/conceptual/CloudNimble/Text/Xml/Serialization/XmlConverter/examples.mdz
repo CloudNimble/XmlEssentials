@@ -1,32 +1,54 @@
 ### Register converters in the options
 
-The following example registers `MoneyConverter` and a second converter that replaces the built-in converter of `DateOnly`. `Issued` is mapped as an attribute, so it's written by the date converter's `WriteAsAttribute` method.
+The following example reads a supplier's invoice, `artifacts/billing/supplier-invoice.xml`, with `MoneyConverter` and a second converter that replaces the built-in converter of `DateOnly`. `Issued` is mapped as an attribute, so it's read by the date converter's `ReadAsAttribute` method.
 
 ```csharp
-var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-options.Converters.Add(new MoneyConverter());
-options.Converters.Add(new CompactDateConverter());
+var options = new XmlSerializerOptions { Converters = { new MoneyConverter(), new CompactDateConverter() } };
 
-var invoice = new Invoice
-{
-    Number = "INV-204",
-    Issued = new DateOnly(2026, 11, 23),
-    Due = new DateOnly(2026, 12, 23),
-    Total = new Money(129.9m, "USD"),
-};
+using FileStream file = File.OpenRead(path);
+Invoice invoice = XmlSerializer.Deserialize<Invoice>(file, options)
+    ?? throw new InvalidDataException("The file holds a nil invoice.");
 
-string xml = XmlSerializer.Serialize(invoice, options);
-output.WriteLine(xml);
-
-Invoice? copy = XmlSerializer.Deserialize<Invoice>(xml, options);
-output.WriteLine($"{copy!.Number}: {copy.Total.Amount} {copy.Total.Currency}, issued {copy.Issued:yyyy-MM-dd}, due {copy.Due:yyyy-MM-dd}");
+output.WriteLine($"{invoice.Number} from {invoice.Supplier}: {invoice.Total.Amount} {invoice.Total.Currency}, due {invoice.Due:yyyy-MM-dd}");
 ```
 
 The code produces the following output:
 
 ```text
-<Invoice Issued="20261123"><Due>20261223</Due><Number>INV-204</Number><Total>129.90 USD</Total></Invoice>
-INV-204: 129.90 USD, issued 2026-11-23, due 2026-12-23
+NW-88213 from Northwind Electronics: 4812.50 USD, due 2026-04-19
+```
+
+### Write in the partner's format with the same converters
+
+The following example returns the supplier's invoice with the total the supplier agreed to. The converters that read the invoice write it back: `Issued` through the date converter's `WriteAsAttribute` method, `Due` through its `Write` method, and `Total` through `MoneyConverter.Write`.
+
+```csharp
+var options = new XmlSerializerOptions
+{
+    Converters = { new MoneyConverter(), new CompactDateConverter() },
+    NewLine = "\n",
+    WriteIndented = true,
+};
+
+Invoice invoice = XmlSerializer.Deserialize<Invoice>(File.ReadAllBytes(path), options)
+    ?? throw new InvalidDataException("The file holds a nil invoice.");
+
+invoice.Total = new Money(agreedAmount, invoice.Total.Currency);
+
+using FileStream file = File.Create(correctedPath);
+XmlSerializer.Serialize(file, invoice, options);
+```
+
+With an agreed amount of `4750.00m`, the corrected invoice is:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<Invoice Issued="20260320">
+  <Number>NW-88213</Number>
+  <Supplier>Northwind Electronics</Supplier>
+  <Due>20260419</Due>
+  <Total>4750.00 USD</Total>
+</Invoice>
 ```
 
 ### Convert a built-in type in elements, attributes, and text

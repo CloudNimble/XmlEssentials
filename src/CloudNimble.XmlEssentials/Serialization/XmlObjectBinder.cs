@@ -43,11 +43,12 @@ namespace CloudNimble.Text.Xml.Serialization
         private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type Closed, Type Definition), Type> s_closedDerived = new();
 
         /// <summary>
-        /// Closes the definition of a generic derived type over the arguments of its closed base type and returns
-        /// it, or <see langword="null"/> when it cannot take them. The field is <see langword="null"/> when nothing
-        /// in the program reflects: the reflection resolver sets it when it is created.
+        /// Constructs the definition of a generic derived type for a generic closed type, with the type arguments
+        /// it passes to that closed type, or returns <see langword="null"/> when it is no derived type of it. The
+        /// field is <see langword="null"/> when nothing in the program reflects: the reflection resolver sets it
+        /// when it is created.
         /// </summary>
-        private static Func<Type, Type[], Type?>? s_closeGeneric;
+        private static Func<Type, Type, Type?>? s_closeGeneric;
 #endif
 
         /// <summary>
@@ -497,7 +498,7 @@ namespace CloudNimble.Text.Xml.Serialization
 
 #if NET11_0_OR_GREATER
                 var inferred = new List<Type>();
-                AddClosedDerivedTypes(type, inferred);
+                AddClosedDerivedTypes(type, inferred, s_closeGeneric);
                 foreach (var derived in inferred)
                 {
                     // The name of a generic type carries its arity after a grave accent, which is no part of an XML name.
@@ -542,14 +543,36 @@ namespace CloudNimble.Text.Xml.Serialization
 
 #if NET11_0_OR_GREATER
         /// <summary>
-        /// Closes the definition of a generic derived type over the arguments of its closed base type.
+        /// Constructs the definition of a generic derived type with the type arguments it passes to a generic closed type.
         /// </summary>
-        /// <param name="definition">The generic type definition the compiler lists as a derived type.</param>
-        /// <param name="arguments">The type arguments of the closed base type.</param>
-        /// <returns>The constructed type, or <see langword="null"/> when the arguments do not meet a constraint of the definition.</returns>
+        /// <param name="closedType">The closed type, with its type arguments.</param>
+        /// <param name="definition">The generic type definition the compiler lists as a derived type of it.</param>
+        /// <returns>
+        /// The constructed type, or <see langword="null"/> when no type arguments of <paramref name="definition"/>
+        /// make it derive from <paramref name="closedType"/>, or the ones that do break one of its constraints.
+        /// </returns>
+        /// <remarks>
+        /// The arguments are those <see cref="SolveClosedDerivedArguments"/> finds. The runtime checks every
+        /// constraint but <see langword="unmanaged"/>, which C# checks and the runtime sees only as
+        /// <see langword="struct"/>, so it is checked here: a generated context cannot name a type that breaks it.
+        /// </remarks>
         [RequiresUnreferencedCode(XmlSerializer.RefMsg), RequiresDynamicCode(XmlSerializer.DynMsg)]
-        internal static Type? CloseGeneric(Type definition, Type[] arguments)
+        internal static Type? CloseGeneric(Type closedType, Type definition)
         {
+            if (SolveClosedDerivedArguments(closedType, definition) is not { } arguments)
+            {
+                return null;
+            }
+
+            var parameters = definition.GetGenericArguments();
+            for (var i = 0; i < parameters.Length; i++)
+            {
+                if (parameters[i].IsDefined(typeof(IsUnmanagedAttribute), inherit: false) && IsReferenceOrContainsReferences(arguments[i]))
+                {
+                    return null;
+                }
+            }
+
             try
             {
                 return definition.MakeGenericType(arguments);
@@ -561,32 +584,100 @@ namespace CloudNimble.Text.Xml.Serialization
         }
 
         /// <summary>
-        /// Returns a generic derived type of a closed type, constructed over the type arguments of the closed type.
+        /// Returns a generic derived type of a closed type, constructed with the type arguments it passes to the closed type.
         /// </summary>
         /// <param name="closedType">The closed type, with its type arguments.</param>
         /// <param name="definition">The definition of the derived type, as the compiler lists it.</param>
-        /// <param name="arguments">The type arguments of <paramref name="closedType"/>.</param>
-        /// <param name="close">Closes a generic type at run time, or <see langword="null"/> in a program that does not reflect.</param>
+        /// <param name="close">Constructs a generic type at run time, or <see langword="null"/> in a program that does not reflect.</param>
         /// <returns>
         /// The type a generated context named for the pair; otherwise the type <paramref name="close"/> makes; and
-        /// <see langword="null"/> when nothing named it and nothing can close it, or it cannot take the arguments.
+        /// <see langword="null"/> when nothing named it and nothing can construct it, or it is no derived type of
+        /// <paramref name="closedType"/>.
         /// </returns>
-        internal static Type? ConstructClosedDerived(Type closedType, Type definition, Type[] arguments, Func<Type, Type[], Type?>? close)
+        internal static Type? ConstructClosedDerived(Type closedType, Type definition, Func<Type, Type, Type?>? close)
         {
             return s_closedDerived.TryGetValue((closedType, definition), out var named)
                 ? named
-                : close?.Invoke(definition, arguments);
+                : close?.Invoke(closedType, definition);
         }
 
         /// <summary>
         /// Records a derived type of a generic closed type, which a generated context names because it cannot be
-        /// closed over its arguments at run time under Native AOT.
+        /// constructed at run time under Native AOT.
         /// </summary>
         /// <param name="closedType">The closed type, with its type arguments.</param>
-        /// <param name="derivedType">The derived type, with the same type arguments.</param>
+        /// <param name="derivedType">The derived type, with the type arguments it passes to <paramref name="closedType"/>.</param>
         internal static void RegisterClosedDerived(Type closedType, Type derivedType)
         {
             s_closedDerived[(closedType, derivedType.GetGenericTypeDefinition())] = derivedType;
+        }
+
+        /// <summary>
+        /// Returns the type arguments a generic derived type passes to a generic closed type.
+        /// </summary>
+        /// <param name="closedType">The closed type, with its type arguments.</param>
+        /// <param name="definition">The generic type definition of a type that derives from the definition of <paramref name="closedType"/>.</param>
+        /// <returns>
+        /// The type arguments of <paramref name="definition"/>, in the order it declares its type parameters, with
+        /// those of the types that hold it first; or <see langword="null"/> when none make it derive from
+        /// <paramref name="closedType"/>.
+        /// </returns>
+        /// <remarks>
+        /// <para>
+        /// The base type of <paramref name="definition"/> that is a construction of the definition of
+        /// <paramref name="closedType"/> names it with type arguments built from the type parameters of
+        /// <paramref name="definition"/>. Each is matched with the type argument of <paramref name="closedType"/>
+        /// in its place: a type parameter takes that argument; an array, or a constructed generic type, must be
+        /// one of the same kind whose element type or type arguments match in turn; and a type with no type
+        /// parameters in it must be that argument. A type parameter used twice must take the same argument both times.
+        /// </para>
+        /// <para>
+        /// For <c>class Flip&lt;A, B&gt; : Duo&lt;B, A&gt;</c>, <c>Duo&lt;int, string&gt;</c> gives
+        /// <c>string, int</c>; for <c>class Half&lt;T&gt; : Duo&lt;T, int&gt;</c>, <c>Duo&lt;string, int&gt;</c>
+        /// gives <c>string</c>, and <c>Duo&lt;string, string&gt;</c> gives nothing.
+        /// </para>
+        /// <para>
+        /// C# requires each type parameter of a derived type of a closed type to appear in its base type, so every
+        /// one is matched. A definition that leaves one unmatched, or does not derive from the definition of
+        /// <paramref name="closedType"/>, is no derived type of it.
+        /// </para>
+        /// </remarks>
+        internal static Type[]? SolveClosedDerivedArguments(Type closedType, Type definition)
+        {
+            if (!closedType.IsConstructedGenericType)
+            {
+                return null;
+            }
+
+            var closedDefinition = closedType.GetGenericTypeDefinition();
+            for (var current = definition.BaseType; current is not null; current = current.BaseType)
+            {
+                if (!current.IsGenericType || current.GetGenericTypeDefinition() != closedDefinition)
+                {
+                    continue;
+                }
+
+                var solved = new Type?[definition.GetGenericArguments().Length];
+                if (!UnifyTypeArguments(current.GetGenericArguments(), closedType.GetGenericArguments(), solved))
+                {
+                    return null;
+                }
+
+                var arguments = new Type[solved.Length];
+                for (var i = 0; i < solved.Length; i++)
+                {
+                    if (solved[i] is not { } argument)
+                    {
+                        return null;
+                    }
+
+                    arguments[i] = argument;
+                }
+
+                return arguments;
+            }
+
+            return null;
         }
 
         /// <summary>
@@ -607,53 +698,103 @@ namespace CloudNimble.Text.Xml.Serialization
         /// </summary>
         /// <param name="closedType">The closed type.</param>
         /// <param name="found">The list the types are added to.</param>
+        /// <param name="close">Constructs a generic derived type at run time, or <see langword="null"/> in a program that does not reflect.</param>
         /// <remarks>
         /// <para>
         /// A derived type that is closed itself cannot be created, so its own derived types are added in its place.
         /// </para>
         /// <para>
         /// The compiler lists a generic derived type without its type arguments. It is a derived type of
-        /// <paramref name="closedType"/> when it takes the same arguments, so it is given them. A type that
-        /// takes another number of arguments, cannot take these, or derives from the closed type with other
-        /// arguments is not a derived type of this one, and is left out.
+        /// <paramref name="closedType"/> with the type arguments it passes to it, which
+        /// <see cref="SolveClosedDerivedArguments"/> finds. A type that passes it other arguments, or whose
+        /// constraints these arguments break, is not a derived type of this one, and is left out. A generated
+        /// context names each constructed type, so a program that does not reflect finds it without
+        /// <paramref name="close"/>.
         /// </para>
         /// </remarks>
-        internal static void AddClosedDerivedTypes(Type closedType, List<Type> found)
+        internal static void AddClosedDerivedTypes(Type closedType, List<Type> found, Func<Type, Type, Type?>? close)
         {
-            foreach (var listed in closedType.GetCustomAttribute<System.Runtime.CompilerServices.IsClosedTypeAttribute>(inherit: false)!.DerivedTypes)
+            foreach (var listed in closedType.GetCustomAttribute<IsClosedTypeAttribute>(inherit: false)!.DerivedTypes)
             {
-                var derived = listed;
-                if (derived.IsGenericTypeDefinition)
-                {
-                    var arguments = closedType.GetGenericArguments();
-                    if (derived.GetGenericArguments().Length != arguments.Length)
-                    {
-                        continue;
-                    }
-
-                    var constructed = ConstructClosedDerived(closedType, derived, arguments, s_closeGeneric);
-                    if (constructed is null)
-                    {
-                        continue;
-                    }
-
-                    derived = constructed;
-                }
-
-                if (!closedType.IsAssignableFrom(derived))
+                var derived = listed.IsGenericTypeDefinition ? ConstructClosedDerived(closedType, listed, close) : listed;
+                if (derived is null || !closedType.IsAssignableFrom(derived))
                 {
                     continue;
                 }
 
                 if (IsClosedType(derived))
                 {
-                    AddClosedDerivedTypes(derived, found);
+                    AddClosedDerivedTypes(derived, found, close);
                 }
                 else
                 {
                     found.Add(derived);
                 }
             }
+        }
+
+        /// <summary>
+        /// Returns whether a type is a reference type or a value type that holds one, which an
+        /// <see langword="unmanaged"/> type argument cannot be.
+        /// </summary>
+        /// <param name="type">A type argument.</param>
+        /// <returns>What <see cref="RuntimeHelpers.IsReferenceOrContainsReferences{T}"/> returns for <paramref name="type"/>.</returns>
+        [RequiresUnreferencedCode(XmlSerializer.RefMsg), RequiresDynamicCode(XmlSerializer.DynMsg)]
+        private static bool IsReferenceOrContainsReferences(Type type)
+        {
+            return (bool)typeof(RuntimeHelpers).GetMethod(nameof(RuntimeHelpers.IsReferenceOrContainsReferences))!.MakeGenericMethod(type).Invoke(null, null)!;
+        }
+
+        /// <summary>
+        /// Matches a type built from the type parameters of a derived type with the type it stands for in its closed base type.
+        /// </summary>
+        /// <param name="pattern">A type argument the derived type passes to its base type.</param>
+        /// <param name="actual">The type argument of the closed type in its place.</param>
+        /// <param name="solved">The type argument each type parameter of the derived type has taken so far, by its position.</param>
+        /// <returns><see langword="true"/> when <paramref name="pattern"/> can stand for <paramref name="actual"/>.</returns>
+        private static bool UnifyTypeArgument(Type pattern, Type actual, Type?[] solved)
+        {
+            if (pattern.IsGenericParameter)
+            {
+                ref var taken = ref solved[pattern.GenericParameterPosition];
+                taken ??= actual;
+                return taken == actual;
+            }
+
+            if (!pattern.ContainsGenericParameters)
+            {
+                return pattern == actual;
+            }
+
+            // A pointer cannot be a type argument, so a type built from a type parameter is an array or a constructed generic type.
+            if (pattern.IsArray)
+            {
+                return actual.IsArray && actual.GetArrayRank() == pattern.GetArrayRank() && UnifyTypeArgument(pattern.GetElementType()!, actual.GetElementType()!, solved);
+            }
+
+            return actual.IsConstructedGenericType
+                && actual.GetGenericTypeDefinition() == pattern.GetGenericTypeDefinition()
+                && UnifyTypeArguments(pattern.GetGenericArguments(), actual.GetGenericArguments(), solved);
+        }
+
+        /// <summary>
+        /// Matches the type arguments of two constructions of the same generic type definition, in order.
+        /// </summary>
+        /// <param name="patterns">The type arguments built from the type parameters of a derived type.</param>
+        /// <param name="actuals">The type arguments they stand for.</param>
+        /// <param name="solved">The type argument each type parameter of the derived type has taken so far, by its position.</param>
+        /// <returns><see langword="true"/> when each of <paramref name="patterns"/> can stand for the one of <paramref name="actuals"/> in its place.</returns>
+        private static bool UnifyTypeArguments(Type[] patterns, Type[] actuals, Type?[] solved)
+        {
+            for (var i = 0; i < patterns.Length; i++)
+            {
+                if (!UnifyTypeArgument(patterns[i], actuals[i], solved))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 #endif
 
@@ -1453,7 +1594,7 @@ namespace CloudNimble.Text.Xml.Serialization
                 map[i] = FindConstructorMember(members, name);
                 if (map[i] < 0 && !parameters[i].HasDefaultValue && !parameters[i].IsIgnoredMember)
                 {
-                    throw new NotSupportedException($"The constructor parameter '{name}' is not a serialized member.");
+                    throw new NotSupportedException($"The constructor parameter '{name}' is not a serialized member. Give it a default value.");
                 }
             }
 
@@ -1493,7 +1634,7 @@ namespace CloudNimble.Text.Xml.Serialization
 
                 if (value is { } earlier && earlier != set)
                 {
-                    throw new InvalidOperationException($"The member '{member.Name}' on type '{member.DeclaringType}' sets {nameof(XmlElementAttribute)}.{nameof(XmlElementAttribute.IsNullable)} to both true and false.");
+                    throw new InvalidOperationException($"The member '{member.Name}' on type '{member.DeclaringType}' sets {nameof(XmlElementAttribute)}.{nameof(XmlElementAttribute.IsNullable)} to both true and false. Set the same value on each.");
                 }
 
                 value = set;
@@ -1613,7 +1754,7 @@ namespace CloudNimble.Text.Xml.Serialization
         /// <returns>The exception, which names the member, its type and the condition.</returns>
         internal static InvalidOperationException RequiredNeverRead(XmlMemberFacts member, XmlIgnoreCondition condition)
         {
-            return new InvalidOperationException($"The member '{member.Name}' on type '{member.DeclaringType}' is required, and its ignore condition is {nameof(XmlIgnoreCondition)}.{condition}, so it would never be read.");
+            return new InvalidOperationException($"The member '{member.Name}' on type '{member.DeclaringType}' is required and has {nameof(XmlIgnoreCondition)}.{condition}. Remove [{nameof(XmlIgnoreAttribute)}].");
         }
 
         /// <summary>
@@ -1644,7 +1785,7 @@ namespace CloudNimble.Text.Xml.Serialization
 
                 if (marked is not null)
                 {
-                    throw new NotSupportedException($"The type '{type}' has more than one constructor marked [{nameof(XmlConstructorAttribute)}].");
+                    throw new NotSupportedException($"The type '{type}' has more than one constructor marked [{nameof(XmlConstructorAttribute)}]. Mark only one.");
                 }
 
                 marked = constructor;
@@ -1685,7 +1826,7 @@ namespace CloudNimble.Text.Xml.Serialization
 
             if (parameterizedCount > 1)
             {
-                throw new NotSupportedException($"The type '{type}' has more than one constructor that can bind its members. Mark one with [{nameof(XmlConstructorAttribute)}].");
+                throw new NotSupportedException($"The type '{type}' has more than one constructor that can bind its members. Mark only one with [{nameof(XmlConstructorAttribute)}].");
             }
 
             return parameterized;
@@ -1744,7 +1885,7 @@ namespace CloudNimble.Text.Xml.Serialization
             var others = placements & (placements - 1);
             if (others != 0 && placements is not (ElementAndItems or WrapperAndItems))
             {
-                throw new NotSupportedException($"Member '{member.DeclaringType}.{member.Name}' is mapped as both {PlacementPhrases[BitOperations.TrailingZeroCount(placements)]} and {PlacementPhrases[BitOperations.TrailingZeroCount(others)]}.");
+                throw new NotSupportedException($"Member '{member.DeclaringType}.{member.Name}' is mapped as both {PlacementPhrases[BitOperations.TrailingZeroCount(placements)]} and {PlacementPhrases[BitOperations.TrailingZeroCount(others)]}. Remove the attribute that maps it as {PlacementPhrases[BitOperations.TrailingZeroCount(others)]}.");
             }
 
             var memberType = member.MemberType;
@@ -1825,7 +1966,7 @@ namespace CloudNimble.Text.Xml.Serialization
             {
                 if (!IsSingleValue(memberType, options) && !hasConverter)
                 {
-                    throw new NotSupportedException($"Member '{member.DeclaringType}.{member.Name}' is mapped as XML text. Complex types cannot be simple content.");
+                    throw new NotSupportedException($"Member '{member.DeclaringType}.{member.Name}' has a complex type and is mapped as XML text. Map it with [{nameof(XmlElementAttribute)}].");
                 }
 
                 isText = true;
@@ -1836,7 +1977,7 @@ namespace CloudNimble.Text.Xml.Serialization
             {
                 if (!IsSingleValue(memberType, options) && !hasConverter)
                 {
-                    throw new NotSupportedException($"Member '{member.DeclaringType}.{member.Name}' is mapped as an XML attribute. Complex types cannot be attributes.");
+                    throw new NotSupportedException($"Member '{member.DeclaringType}.{member.Name}' has a complex type and is mapped as an XML attribute. Map it with [{nameof(XmlElementAttribute)}].");
                 }
 
                 isAttribute = true;
@@ -1943,7 +2084,7 @@ namespace CloudNimble.Text.Xml.Serialization
             if (nillableIfSet is true && !canHoldNull)
             {
                 // A collection can always hold null, so only an element attribute reaches here.
-                throw new InvalidOperationException($"The member '{member.Name}' on type '{member.DeclaringType}' sets {nameof(XmlElementAttribute)}.{nameof(XmlElementAttribute.IsNullable)} to true, and its type '{memberType}' cannot be null.");
+                throw new InvalidOperationException($"The member '{member.Name}' on type '{member.DeclaringType}' sets {nameof(XmlElementAttribute)}.{nameof(XmlElementAttribute.IsNullable)} to true, and its type '{memberType}' cannot be null. Declare it as Nullable<{memberType}>.");
             }
 
             model = new XmlMemberModel(member, memberType, local, ns, order, declarationIndex, isRequired, nillableIfSet ?? canHoldNull, ignore, canSet, isAttribute, isText, isCData, isCollection, isWrapped, itemLocal, typed is [var only] ? only.Type : null, itemNamespace)
@@ -2054,7 +2195,7 @@ namespace CloudNimble.Text.Xml.Serialization
 
             if (textCount > 1)
             {
-                throw new NotSupportedException($"The type '{type}' has more than one [{nameof(XmlTextAttribute)}] or [{nameof(XmlCDataAttribute)}].");
+                throw new NotSupportedException($"The type '{type}' maps more than one member to its text. Keep [{nameof(XmlTextAttribute)}] and [{nameof(XmlCDataAttribute)}] on one member.");
             }
 
             if (textCount > 0 && elementCount > 0)

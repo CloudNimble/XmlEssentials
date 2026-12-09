@@ -50,36 +50,42 @@ private sealed class DirectoryReferenceResolver(Dictionary<string, object> direc
 }
 ```
 
-Reading a document with this handler resolves its references and fills the dictionary:
+Reading a file with this handler resolves its references and fills the dictionary, and writing with it uses the identifiers it makes:
 
 ```csharp
-string xml = """
-    <Project xmlns:r="urn:CloudNimble.Text.Xml:refs" r:id="atlas">
-      <Name>Atlas</Name>
-      <Owner r:id="dana">
-        <Name>Dana Birkby</Name>
-      </Owner>
-      <Reviewer r:ref="dana" />
-    </Project>
-    """;
-
 var handler = new DirectoryReferenceHandler();
 var options = new XmlSerializerOptions { ReferenceHandler = handler };
 
-Project? project = XmlSerializer.Deserialize<Project>(xml, options);
-output.WriteLine(ReferenceEquals(project!.Owner, project.Reviewer));
+try
+{
+    using FileStream file = File.OpenRead(path);
+    Project project = XmlSerializer.Deserialize<Project>(file, options)
+        ?? throw new XmlException("The project is nil.");
 
-var dana = (Employee)handler.Directory["dana"];
-output.WriteLine(dana.Name);
-output.WriteLine(string.Join(", ", handler.Directory.Keys));
+    output.WriteLine($"{project.Name}: owner and reviewer are one object: {ReferenceEquals(project.Owner, project.Reviewer)}");
+    output.WriteLine($"Directory: {string.Join(", ", handler.Directory.Keys)}");
+
+    var writeOptions = new XmlSerializerOptions { ReferenceHandler = new DirectoryReferenceHandler(), OmitXmlDeclaration = true };
+    output.WriteLine(XmlSerializer.Serialize(project, writeOptions));
+}
+catch (XmlException ex)
+{
+    output.WriteLine($"Rejected {Path.GetFileName(path)}: {ex.Message}");
+}
 ```
 
-The code produces the following output:
+For *artifacts/org/project-atlas.xml*, the code produces the following output:
 
 ```text
-True
-Dana Birkby
-atlas, dana
+Atlas: owner and reviewer are one object: True
+Directory: atlas, dana
+<Project xmlns:ns1="urn:CloudNimble.Text.Xml:refs" ns1:id="object-1"><Name>Atlas</Name><Owner ns1:id="object-2"><Name>Dana Birkby</Name><Manager xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:nil="true"/><DirectReports/></Owner><Reviewer ns1:ref="object-2"/></Project>
+```
+
+For *project-dangling-reference.xml*, whose reviewer refers to an identifier the file never defines, `ResolveReference` returns `null` and the file is rejected:
+
+```text
+Rejected project-dangling-reference.xml: Unknown reference 'kai'. Path: /Project/Reviewer | LineNumber: 8 | BytePositionInLine: 27.
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/17_PreserveReferences.cs)

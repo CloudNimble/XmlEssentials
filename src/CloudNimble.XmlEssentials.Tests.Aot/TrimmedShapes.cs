@@ -112,6 +112,44 @@ namespace CloudNimble.XmlEssentials.Tests.Aot
     }
 
     /// <summary>
+    /// A closed generic type of two type arguments, whose derived types pass their own to it in another order or
+    /// fix one of them.
+    /// </summary>
+    /// <typeparam name="X">The first type argument.</typeparam>
+    /// <typeparam name="Y">The second type argument.</typeparam>
+    [XmlPolymorphic(InferClosedTypePolymorphism = true)]
+    public closed class ShapePair<X, Y>
+    {
+    }
+
+    /// <summary>
+    /// A derived type of <see cref="ShapePair{X, Y}"/> that passes its type parameters to it in the other order.
+    /// </summary>
+    /// <typeparam name="A">The second type argument of the pair.</typeparam>
+    /// <typeparam name="B">The first type argument of the pair.</typeparam>
+    public sealed class ShapeSwap<A, B> : ShapePair<B, A>
+    {
+
+        #region Public Properties
+
+        /// <summary>
+        /// Gets or sets a value of the first type parameter.
+        /// </summary>
+        public A? Value { get; set; }
+
+        #endregion
+
+    }
+
+    /// <summary>
+    /// A derived type of <see cref="ShapePair{X, Y}"/> that fixes its second type argument.
+    /// </summary>
+    /// <typeparam name="T">The first type argument of the pair.</typeparam>
+    public sealed class ShapeHalf<T> : ShapePair<T, int>
+    {
+    }
+
+    /// <summary>
     /// A closed type that is not generic, with a closed type and a sealed type derived from it.
     /// </summary>
     [XmlPolymorphic(InferClosedTypePolymorphism = true)]
@@ -194,6 +232,12 @@ namespace CloudNimble.XmlEssentials.Tests.Aot
         /// Gets or sets a nullable enumeration that has no value.
         /// </summary>
         public ShapeFit? NoFit { get; set; }
+
+        /// <summary>
+        /// Gets or sets values of a generic closed type whose derived types pass it their type arguments in the other
+        /// order, or fix one of them.
+        /// </summary>
+        public List<ShapePair<string, int>> Pairs { get; set; } = [];
 
         /// <summary>
         /// Gets or sets a list of value types.

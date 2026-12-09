@@ -40,7 +40,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             var accessors = new CodeLines();
             // A closed type names the generic derived types it has, constructed, before it is bound.
             var closedPairs = new List<(string Closed, string Derived)>();
-            TypeGraphWalker.AddClosedDerivedPairs(type, closedPairs);
+            ClosedTypeHierarchy.AddClosedDerivedPairs(type, closedPairs, known);
             foreach (var (closed, derived) in closedPairs)
             {
                 body.Append("XmlMetadataServices.RegisterClosedDerivedType<").Append(closed).Append(", ").Append(derived).AppendLine(">();");
@@ -573,7 +573,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <returns><see langword="true"/> when its metadata is emitted.</returns>
         internal static bool IsSerializable(IPropertySymbol property, KnownSymbols known)
         {
-            // A member whose type no generated code can name is reported as XMLESS002 and left out (TypeGraphWalker.FindUnrepresentable).
+            // A member whose type no generated code can name is reported as XMLESS1000 and left out (TypeGraphWalker.FindUnrepresentable).
             if (property.IsStatic || property.IsIndexer || property.GetMethod is null || property.ExplicitInterfaceImplementations.Length > 0
                 || TypeGraphWalker.FindUnrepresentable(property.Type) is not null)
             {

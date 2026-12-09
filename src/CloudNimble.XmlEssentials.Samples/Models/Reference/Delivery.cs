@@ -12,7 +12,7 @@ namespace CloudNimble.XmlEssentials.Samples.Models.Reference
         /// <summary>
         /// Gets or sets the carrier, which can be a <see cref="CourierCarrier"/>.
         /// </summary>
-        public Carrier? Carrier { get; set; }
+        public Carrier Carrier { get; set; } = new();
 
         /// <summary>
         /// Gets or sets the number of the order that is delivered.

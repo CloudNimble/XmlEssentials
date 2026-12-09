@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An invoice from the orders system, which uses a namespace of its own. -->
+<Invoice xmlns="urn:example:orders" number="8">
+  <Customer>Fabrikam</Customer>
+</Invoice>

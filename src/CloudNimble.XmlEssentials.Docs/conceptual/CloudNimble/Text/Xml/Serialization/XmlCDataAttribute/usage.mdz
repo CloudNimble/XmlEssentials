@@ -15,19 +15,16 @@ public sealed class Script
 var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
 var script = new Script { Language = "js", Code = "if (a < b && b > 0) { run(); }" };
 
-string xml = XmlSerializer.Serialize(script, options);
-output.WriteLine(xml);
-
-Script? copy = XmlSerializer.Deserialize<Script>(xml, options);
-output.WriteLine(copy!.Code);
+output.WriteLine(XmlSerializer.Serialize(script, options));
 ```
 
 The code produces the following output:
 
 ```text
 <Script language="js"><![CDATA[if (a < b && b > 0) { run(); }]]></Script>
-if (a < b && b > 0) { run(); }
 ```
+
+Reading the element back gives `Code` the original text: a CDATA section and escaped text read the same.
 
 The member doesn't get an element of its own: `Code` is the content of `<Script>`. The other members of the type are attributes.
 

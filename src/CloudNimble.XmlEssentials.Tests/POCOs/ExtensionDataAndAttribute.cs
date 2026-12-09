@@ -15,11 +15,11 @@ namespace CloudNimble.XmlEssentials.Tests.POCOs
         /// Gets or sets the unmapped members, annotated with both <see cref="XmlExtensionDataAttribute"/> and
         /// <see cref="XmlAttributeAttribute"/>.
         /// </summary>
-#pragma warning disable XMLESS023 // Extension data and an attribute: the binder refuses it, which is what is tested.
+#pragma warning disable XMLESS2003 // Extension data and an attribute: the binder refuses it, which is what is tested.
         [XmlExtensionData]
         [XmlAttribute]
         public XmlExtensionData? Extra { get; set; }
-#pragma warning restore XMLESS023
+#pragma warning restore XMLESS2003
 
         #endregion
 

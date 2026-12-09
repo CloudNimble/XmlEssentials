@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PurchaseOrder>
+  <Id>1044</Id>
+  <Customer>Northwind Traders</Customer>
+  <Placed>2026-03-15</Placed>
+  <ShipTo>
+    <Street>12 Commerce Plaza</Street>
+    <City>Spokane</City>
+    <Region>WA</Region>
+    <PostalCode>99201</PostalCode>
+  </ShipTo>
+  <Line>
+    <Sku>MN-270</Sku>
+    <Description>27-inch monitor</Description>
+    <Quantity>2</Quantity>
+    <UnitPrice>289.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>DK-310</Sku>
+    <Description>USB-C dock</Description>
+    <Quantity>two</Quantity>
+    <UnitPrice>129.99</UnitPrice>
+  </Line>
+</PurchaseOrder>

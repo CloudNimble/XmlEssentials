@@ -33,12 +33,17 @@ In the project's [benchmarks](/benchmarks#read-real-documents), `Utf8XmlReader` 
 
 ## Read a document
 
-The following pair reads the same inventory document: a namespace, two attributes on each item, typed values, and a subtree that the code skips.
+The warehouse system sends a nightly stock export, `artifacts/catalog/inventory.xml`: items in the `urn:contoso:inventory` namespace with attributes, typed values, an audit element in another namespace, comments, and a price history that the shop doesn't need. The following pair reads it from a stream and lists the items to reorder.
 
 <CodeGroup>
 
 ```csharp System.Xml
-using var reader = XmlReader.Create(new StringReader(inventory));
+var settings = new XmlReaderSettings { IgnoreComments = true, IgnoreWhitespace = true };
+
+using var reader = XmlReader.Create(body, settings);
+string? sku = null;
+bool discontinued = false;
+
 while (reader.Read())
 {
     if (reader.NodeType != XmlNodeType.Element || reader.NamespaceURI != "urn:contoso:inventory")
@@ -48,30 +53,28 @@ while (reader.Read())
 
     if (reader.LocalName == "Item")
     {
-        Console.WriteLine($"Item at depth {reader.Depth} with {reader.AttributeCount} attributes");
         while (reader.MoveToNextAttribute())
         {
             if (reader.LocalName == "sku")
             {
-                Console.WriteLine($"  Sku: {reader.Value}");
+                sku = reader.Value;
             }
             else if (reader.LocalName == "discontinued")
             {
-                Console.WriteLine($"  Discontinued: {reader.ReadContentAsBoolean()}");
+                discontinued = XmlConvert.ToBoolean(reader.Value);
             }
         }
 
         reader.MoveToElement();
     }
-    else if (reader.LocalName == "Name")
+    else if (reader.LocalName == "OnHand")
     {
         reader.Read();
-        Console.WriteLine($"  Name: {reader.Value}");
-    }
-    else if (reader.LocalName == "Price")
-    {
-        reader.Read();
-        Console.WriteLine($"  Price: {XmlConvert.ToDecimal(reader.Value)}");
+        int onHand = XmlConvert.ToInt32(reader.Value);
+        if (onHand < 10 && !discontinued)
+        {
+            output.WriteLine($"Reorder {sku}: {onHand} on hand");
+        }
     }
     else if (reader.LocalName == "History")
     {
@@ -81,22 +84,19 @@ while (reader.Read())
 ```
 
 ```csharp XmlEssentials
-ReadOnlySpan<byte> xml = """
-    <?xml version="1.0" encoding="utf-8"?>
-    <inv:Inventory xmlns:inv="urn:contoso:inventory">
-      <inv:Item sku="KB-01" discontinued="false">
-        <inv:Name>Keyboard</inv:Name>
-        <inv:Price>49.90</inv:Price>
-        <inv:History><inv:Change>Price raised</inv:Change></inv:History>
-      </inv:Item>
-      <inv:Item sku="MS-02" discontinued="true">
-        <inv:Name>Mouse</inv:Name>
-        <inv:Price>19.50</inv:Price>
-      </inv:Item>
-    </inv:Inventory>
-    """u8;
+using var buffer = new MemoryStream();
+body.CopyTo(buffer);
 
-var reader = new Utf8XmlReader(xml);
+var dataOnly = new XmlReaderOptions
+{
+    CommentHandling = XmlCommentHandling.Skip,
+    WhitespaceHandling = XmlWhitespaceHandling.Insignificant,
+};
+
+var reader = new Utf8XmlReader(buffer.GetBuffer().AsSpan(0, (int)buffer.Length), dataOnly);
+string? sku = null;
+bool discontinued = false;
+
 while (reader.Read())
 {
     if (reader.TokenType is not XmlTokenType.StartElement || !reader.NamespaceUriEquals("urn:contoso:inventory"u8))
@@ -106,32 +106,27 @@ while (reader.Read())
 
     if (reader.LocalNameEquals("Item"u8))
     {
-        output.WriteLine($"Item at depth {reader.CurrentDepth} with {reader.AttributeCount} attributes");
         while (reader.MoveToNextAttribute())
         {
             if (reader.LocalNameEquals("sku"u8))
             {
-                output.WriteLine($"  Sku: {reader.GetString()}");
+                sku = reader.GetString();
             }
             else if (reader.LocalNameEquals("discontinued"u8))
             {
-                output.WriteLine($"  Discontinued: {reader.GetBoolean()}");
+                discontinued = reader.GetBoolean();
             }
         }
 
         reader.MoveToElement();
     }
-    else if (reader.LocalNameEquals("Name"u8))
+    else if (reader.LocalNameEquals("OnHand"u8))
     {
         reader.Read();
-        output.WriteLine($"  Name: {reader.GetString()}");
-    }
-    else if (reader.LocalNameEquals("Price"u8))
-    {
-        reader.Read();
-        if (reader.TryGetDecimal(out decimal price))
+        int onHand = reader.GetInt32();
+        if (onHand < 10 && !discontinued)
         {
-            output.WriteLine($"  Price: {price.ToString(CultureInfo.InvariantCulture)}");
+            output.WriteLine($"Reorder {sku}: {onHand} on hand");
         }
     }
     else if (reader.LocalNameEquals("History"u8))
@@ -143,26 +138,19 @@ while (reader.Read())
 
 </CodeGroup>
 
-The XmlEssentials code produces the following output:
+Both produce the following output:
 
 ```text
-Item at depth 1 with 2 attributes
-  Sku: KB-01
-  Discontinued: False
-  Name: Keyboard
-  Price: 49.90
-Item at depth 1 with 2 attributes
-  Sku: MS-02
-  Discontinued: True
-  Name: Mouse
-  Price: 19.50
+Reorder MS-220: 6 on hand
+Reorder DK-310: 0 on hand
 ```
 
-The loop has the same shape in both. Three things are different:
+`HS-100` has two on hand too, but it's discontinued. The loop has the same shape in both. Four things are different:
 
 - Names are compared with `LocalNameEquals` and `NamespaceUriEquals`, against UTF-8 literals (`"Item"u8`). No string is created for a name.
-- A value is read with a typed method, `GetBoolean` or `TryGetDecimal`, that parses the XSD lexical form. You don't call `XmlConvert`.
-- The input is UTF-8 bytes in a span, not a `TextReader`. See [Read from a stream](#read-from-a-stream).
+- A value is read with a typed method, `GetBoolean` or `GetInt32`, that parses the XSD lexical form. You don't call `XmlConvert`.
+- The settings are an `XmlReaderOptions` struct. See [Reader settings](#reader-settings).
+- The reader reads UTF-8 bytes that you hold, not the stream. See [Read from a stream](#read-from-a-stream).
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/41_MigrateFromXmlReader.cs)
 
@@ -197,49 +185,21 @@ The loop has the same shape in both. Three things are different:
 
 `CurrentDepth` counts the elements the token is inside, as `XmlReader.Depth` does. The root element is at depth 0, and a start tag, its end tag, and an empty element in the same place are at the same depth.
 
-The following code prints every token of a small document:
+With the default options, `<?xml version="1.0"?><Order> <!-- rush --><Item/><Note>Fragile &amp; heavy</Note></Order>` is read as these tokens:
 
-```csharp Program.cs
-ReadOnlySpan<byte> xml = """<?xml version="1.0"?><Order> <!-- rush --><Item/><Note>Fragile &amp; heavy</Note></Order>"""u8;
+| Token | `CurrentDepth` | Notes |
+| --- | --- | --- |
+| `XmlDeclaration` | 0 | |
+| `StartElement` `Order` | 0 | `IsEmptyElement` is `false` |
+| `Text` | 1 | The space after `<Order>`. White space is a `Text` token; there is no separate `Whitespace` token type. |
+| `Comment` | 1 | Reported, as `XmlReader` reports it by default |
+| `StartElement` `Item` | 1 | `IsEmptyElement` is `true`, and no `EndElement` follows. Check it before you wait for an end tag. |
+| `StartElement` `Note` | 1 | |
+| `Text` | 2 | `GetString` returns `Fragile & heavy`, with the entity reference resolved |
+| `EndElement` `Note` | 1 | |
+| `EndElement` `Order` | 0 | |
 
-var reader = new Utf8XmlReader(xml);
-while (reader.Read())
-{
-    string name = Encoding.UTF8.GetString(reader.LocalNameSpan);
-    string detail = reader.TokenType switch
-    {
-        XmlTokenType.StartElement => $": {name}, empty: {reader.IsEmptyElement}",
-        XmlTokenType.EndElement => $": {name}",
-        XmlTokenType.Text => $": '{reader.GetString()}'",
-        _ => "",
-    };
-
-    output.WriteLine($"{reader.TokenType} at depth {reader.CurrentDepth}{detail}");
-}
-```
-
-The code produces the following output:
-
-```text
-XmlDeclaration at depth 0
-StartElement at depth 0: Order, empty: False
-Text at depth 1: ' '
-Comment at depth 1
-StartElement at depth 1: Item, empty: True
-StartElement at depth 1: Note, empty: False
-Text at depth 2: 'Fragile & heavy'
-EndElement at depth 1: Note
-EndElement at depth 0: Order
-```
-
-What to notice:
-
-- Every depth is the one `XmlReader.Depth` reports. The empty `Item` element and the `Note` start tag are both children of `Order`, so both are at depth 1.
-- The white space after `<Order>` and the comment are reported, as `XmlReader` reports them by default. White space is a `Text` token; there is no separate `Whitespace` token type.
-- `Item` has one token. Check `IsEmptyElement` before you wait for an end tag.
-- `GetString` returns `Fragile & heavy`, with the entity reference resolved.
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/41_MigrateFromXmlReader.cs)
+Every depth is the one `XmlReader.Depth` reports. The empty `Item` element and the `Note` start tag are both children of `Order`, so both are at depth 1.
 
 ## Reader settings
 
@@ -261,49 +221,7 @@ The defaults for comments and white space are the same in both: the reader repor
 | `Schemas`, `ValidationType`, `ValidationFlags` | No counterpart | The reader checks well-formedness, not validity. |
 | `NameTable`, `Async`, `CloseInput`, `CheckCharacters` | No counterpart | Characters are always checked. |
 
-The following code is the counterpart of `IgnoreComments = true` and `IgnoreWhitespace = true`:
-
-```csharp Program.cs
-ReadOnlySpan<byte> xml = "<Order><!-- rush --> <Item>Keyboard</Item></Order>"u8;
-
-var options = new XmlReaderOptions
-{
-    CommentHandling = XmlCommentHandling.Skip,
-    MaxDepth = 16,
-    WhitespaceHandling = XmlWhitespaceHandling.Insignificant,
-};
-
-var reader = new Utf8XmlReader(xml, options);
-while (reader.Read())
-{
-    switch (reader.TokenType)
-    {
-        case XmlTokenType.Comment:
-            output.WriteLine($"Comment: '{reader.GetComment()}'");
-            break;
-        case XmlTokenType.Text:
-            output.WriteLine($"Text: '{reader.GetString()}'");
-            break;
-        default:
-            output.WriteLine(reader.TokenType);
-            break;
-    }
-}
-```
-
-The code produces the following output:
-
-```text
-StartElement
-StartElement
-Text: 'Keyboard'
-EndElement
-EndElement
-```
-
-The comment and the space after it are gone. With the default options, the reader reports both, between the two `StartElement` tokens.
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/41_MigrateFromXmlReader.cs)
+The `dataOnly` options in [Read a document](#read-a-document) are the counterpart of `IgnoreComments = true` and `IgnoreWhitespace = true`: the comment in the export and the indentation between its elements never reach the loop. With the default options, the reader reports both.
 
 ## The reader is a ref struct
 
@@ -320,32 +238,7 @@ No constructor takes a `Stream`. You have three choices, from the least code to 
 
 **Let a higher-level API read the stream.** `XmlSerializer.Deserialize`, `XmlSerializer.DeserializeAsync`, and `XmlDocument.Parse` all take a `Stream` and use `Utf8XmlReader` inside. If your `XmlReader` code fills in objects or walks a whole document, this replaces all of it. See [Deserialize](/guides/deserialize) and [Use XmlDocument](/guides/use-xmldocument).
 
-**Read the stream into a buffer, then read the buffer.** This is the direct replacement when the document fits in memory:
-
-```csharp Program.cs
-using Stream stream = new MemoryStream("""<Order id="1042"><Total>129.90</Total></Order>"""u8.ToArray());
-
-using var buffer = new MemoryStream();
-stream.CopyTo(buffer);
-
-var reader = new Utf8XmlReader(buffer.GetBuffer().AsSpan(0, (int)buffer.Length));
-while (reader.Read())
-{
-    if (reader.TokenType is XmlTokenType.StartElement && reader.LocalNameEquals("Total"u8))
-    {
-        reader.Read();
-        output.WriteLine($"Total: {reader.GetDecimal().ToString(CultureInfo.InvariantCulture)}");
-    }
-}
-```
-
-The code produces the following output:
-
-```text
-Total: 129.90
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/41_MigrateFromXmlReader.cs)
+**Read the stream into a buffer, then read the buffer.** This is the direct replacement when the document fits in memory, and it's what [Read a document](#read-a-document) does: it copies the stream into a `MemoryStream` and reads `buffer.GetBuffer().AsSpan(0, (int)buffer.Length)`, the bytes the stream held, without another copy.
 
 **Read the stream in pieces.** For a document that is too large to buffer, read a block, create a reader over it with `isFinalBlock: false`, read tokens until `Read` returns `false`, save `CurrentState`, and continue with the next block. This is the pattern `Utf8JsonReader` uses with `JsonReaderState`. [Use Utf8XmlReader](/guides/use-utf8xmlreader) and [Streaming](/guides/streaming) show the complete loop.
 
@@ -353,26 +246,7 @@ Total: 129.90
 
 `XmlReader` can prohibit, ignore, or parse a document type declaration. `Utf8XmlReader` has no setting: a `<!DOCTYPE` is an error, and so is a reference to an entity other than the five predefined ones. This closes XML external entity (XXE) and entity expansion attacks without any configuration.
 
-```csharp Program.cs
-ReadOnlySpan<byte> xml = """
-    <!DOCTYPE note [<!ENTITY company "Contoso">]>
-    <note>&company;</note>
-    """u8;
-
-try
-{
-    var reader = new Utf8XmlReader(xml);
-    while (reader.Read())
-    {
-    }
-}
-catch (XmlException ex)
-{
-    output.WriteLine(ex.Message);
-}
-```
-
-The code produces the following output:
+Handed `artifacts/orders/purchase-order-with-dtd.xml`, which declares an entity for the customer's name, the stock export reader above throws `XmlException` at line 2, where the `<!DOCTYPE` starts:
 
 ```text
 DTD is not allowed.
@@ -384,92 +258,90 @@ If your documents depend on a DTD for entities or default attribute values, XmlE
 
 ## Write a document
 
-The following pair writes the same inventory document to a stream.
+The following pair writes the shop's price list to a file. In both, `ns` is the constant `"urn:contoso:inventory"`, and `items` is the same array of tuples: a SKU, a name, a price, whether the item is in stock, and notes in HTML.
 
 <CodeGroup>
 
 ```csharp System.Xml
-const string ns = "urn:contoso:inventory";
-
-using var stream = new MemoryStream();
 var settings = new XmlWriterSettings { Indent = true, NewLineChars = "\n", Encoding = new UTF8Encoding(false) };
 
-using (var writer = XmlWriter.Create(stream, settings))
-{
-    writer.WriteStartDocument();
-    writer.WriteStartElement("inv", "Inventory", ns);
+using FileStream file = File.Create(path);
+using var writer = XmlWriter.Create(file, settings);
 
+writer.WriteStartDocument();
+writer.WriteStartElement("inv", "PriceList", ns);
+foreach ((string sku, string name, decimal price, bool inStock, string notes) in items)
+{
     writer.WriteStartElement("inv", "Item", ns);
-    writer.WriteAttributeString("sku", "KB-01");
-    writer.WriteElementString("Name", ns, "Keyboard & stand");
+    writer.WriteAttributeString("sku", sku);
+    writer.WriteElementString("Name", ns, name);
 
     writer.WriteStartElement("Price", ns);
-    writer.WriteValue(49.90m);
+    writer.WriteValue(price);
     writer.WriteEndElement();
 
     writer.WriteStartElement("InStock", ns);
-    writer.WriteValue(true);
+    writer.WriteValue(inStock);
     writer.WriteEndElement();
 
     writer.WriteStartElement("Notes", ns);
-    writer.WriteCData("<b>Ships in 2 days</b>");
-    writer.WriteEndElement();
-
+    writer.WriteCData(notes);
     writer.WriteEndElement();
     writer.WriteEndElement();
-    writer.WriteEndDocument();
-    writer.Flush();
 }
+
+writer.WriteEndElement();
+writer.WriteEndDocument();
 ```
 
 ```csharp XmlEssentials
-const string ns = "urn:contoso:inventory";
+using FileStream file = File.Create(path);
+using var writer = new Utf8XmlWriter(file, new XmlWriterOptions { Indented = true, NewLine = "\n" });
 
-using var stream = new MemoryStream();
-var options = new XmlWriterOptions { Indented = true, NewLine = "\n" };
-
-using (var writer = new Utf8XmlWriter(stream, options))
+writer.WriteStartElement("inv", "PriceList", ns);
+foreach ((string sku, string name, decimal price, bool inStock, string notes) in items)
 {
-    writer.WriteStartElement("inv", "Inventory", ns);
-
     writer.WriteStartElement("inv", "Item", ns);
-    writer.WriteAttributeString("sku", "KB-01");
-    writer.WriteElementString("Name", ns, "Keyboard & stand");
+    writer.WriteAttributeString("sku", sku);
+    writer.WriteElementString("Name", ns, name);
 
     writer.WriteStartElement("Price", ns);
-    writer.WriteNumberValue(49.90m);
+    writer.WriteNumberValue(price);
     writer.WriteEndElement();
 
     writer.WriteStartElement("InStock", ns);
-    writer.WriteBooleanValue(true);
+    writer.WriteBooleanValue(inStock);
     writer.WriteEndElement();
 
     writer.WriteStartElement("Notes", ns);
-    writer.WriteCData("<b>Ships in 2 days</b>");
-    writer.WriteEndElement();
-
+    writer.WriteCData(notes);
     writer.WriteEndElement();
     writer.WriteEndElement();
-    writer.Flush();
 }
 
-output.WriteLine(Encoding.UTF8.GetString(stream.ToArray()));
+writer.WriteEndElement();
 ```
 
 </CodeGroup>
 
-Both produce the following output:
+Both write the same file:
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
-<inv:Inventory xmlns:inv="urn:contoso:inventory">
-  <inv:Item sku="KB-01">
-    <inv:Name>Keyboard &amp; stand</inv:Name>
-    <inv:Price>49.90</inv:Price>
+<inv:PriceList xmlns:inv="urn:contoso:inventory">
+  <inv:Item sku="KB-101">
+    <inv:Name>Wireless keyboard</inv:Name>
+    <inv:Price>49.95</inv:Price>
     <inv:InStock>true</inv:InStock>
     <inv:Notes><![CDATA[<b>Ships in 2 days</b>]]></inv:Notes>
   </inv:Item>
-</inv:Inventory>
+  <inv:Item sku="DK-310">
+    <inv:Name>USB-C dock &amp; charger</inv:Name>
+    <inv:Price>129.99</inv:Price>
+    <inv:InStock>false</inv:InStock>
+    <inv:Notes><![CDATA[<i>Back in April</i>]]></inv:Notes>
+  </inv:Item>
+</inv:PriceList>
 ```
 
 What changed:
@@ -532,63 +404,32 @@ For `xsi:nil`, `WriteNilElement(localName)` writes an empty element with the att
 | No counterpart | `EmptyElementStyle` | The form of an element with no content. The default writes `<e/>`. `XmlEmptyElementStyle.SelfClosingWithSpace` gives the `<e />` form that `XmlWriter` writes. |
 | No counterpart | `Version`, `Standalone`, `MaxDepth`, `MaxAttributeCount`, `MaxNameByteCount` | `Version` chooses XML 1.0 or 1.1. |
 
-To write a fragment with no declaration into a buffer:
+To write a fragment with no declaration, for example one item to the body of a response that the host hands you as an `IBufferWriter<byte>`:
 
 ```csharp Program.cs
-var buffer = new ArrayBufferWriter<byte>();
-var options = new XmlWriterOptions { OmitXmlDeclaration = true };
+using var writer = new Utf8XmlWriter(body, new XmlWriterOptions { OmitXmlDeclaration = true });
 
-using (var writer = new Utf8XmlWriter(buffer, options))
-{
-    writer.WriteStartElement("Item");
-    writer.WriteAttributeString("sku", "KB-01");
-    writer.WriteStringValue("Keyboard");
-    writer.WriteEndElement();
-}
-
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
+writer.WriteStartElement("Item");
+writer.WriteAttributeString("sku", "KB-101");
+writer.WriteStringValue("Wireless keyboard");
+writer.WriteEndElement();
 ```
 
-The code produces the following output:
+The body holds:
 
 ```xml
-<Item sku="KB-01">Keyboard</Item>
+<Item sku="KB-101">Wireless keyboard</Item>
 ```
 
-The writer holds output in its own buffer until you call `Flush` or dispose it. Read the destination after that, as this sample does.
+The writer holds output in its own buffer until you call `Flush` or dispose it. The `using` declaration disposes it at the end of the method, before the host sends the body.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/42_MigrateFromXmlWriter.cs)
 
 ## Close every element
 
-`XmlWriter` closes the elements that are still open when you call `WriteEndDocument`, `Close`, or `Dispose`. `Utf8XmlWriter` doesn't: an open element at `Dispose` is an error, so a missing `WriteEndElement` can't produce a document that looks complete.
+`XmlWriter` closes the elements that are still open when you call `WriteEndDocument`, `Close`, or `Dispose`. `Utf8XmlWriter` doesn't: an open element at `Dispose` throws `XmlException` with the message `The document has unclosed elements.`, so a missing `WriteEndElement` can't produce a document that looks complete.
 
-```csharp Program.cs
-var buffer = new ArrayBufferWriter<byte>();
-var writer = new Utf8XmlWriter(buffer);
-
-writer.WriteStartElement("Order");
-writer.WriteStartElement("Item");
-
-try
-{
-    writer.Dispose();
-}
-catch (XmlException ex)
-{
-    output.WriteLine(ex.Message);
-}
-```
-
-The code produces the following output:
-
-```text
-The document has unclosed elements.
-```
-
-Code that relied on the old behavior, for example a `using` block that ends inside a loop, needs a `WriteEndElement` call for each `WriteStartElement`.
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/42_MigrateFromXmlWriter.cs)
+Code that relied on the old behavior, for example a `using` block that ends inside a loop, needs a `WriteEndElement` call for each `WriteStartElement`, as the price list above has. The `System.Xml` version of it would still write a complete file without its last `WriteEndElement`, because `WriteEndDocument` closes `PriceList`.
 
 ## What isn't supported
 

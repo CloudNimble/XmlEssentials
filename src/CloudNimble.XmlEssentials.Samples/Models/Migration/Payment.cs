@@ -8,8 +8,8 @@ namespace CloudNimble.XmlEssentials.Samples.Models.Migration
     /// A payment whose derived types are written with an <c>xsi:type</c> attribute, as <c>System.Xml.Serialization.XmlSerializer</c> writes them.
     /// </summary>
     [XmlPolymorphic(DiscriminatorPlacement = XmlDiscriminatorPlacement.XsiType)]
-    [XmlDerivedType<CardPayment>("CardPayment")]
-    [XmlDerivedType<BankTransfer>("BankTransfer")]
+    [XmlDerivedType<CardPayment>]
+    [XmlDerivedType<BankTransfer>]
     public class Payment
     {
 

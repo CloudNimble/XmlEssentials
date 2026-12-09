@@ -88,8 +88,10 @@ If you create any temporary new files, scripts, or helper files for iteration, c
 * **Both XML versions.** A fast path in the reader or writer (a bulk scan, a bulk copy, a skipped check) is tested under XML 1.0 and XML 1.1, in text and in attribute values. XML 1.1 treats C1 controls, NEL (U+0085) and LS (U+2028) differently, and their UTF-8 lead bytes (`0xC2`, `0xE2`) pass a scan written with only 1.0 in mind.
 * Typed values go through `XmlLexical` only. Do not parse a value anywhere else; add the case to `XmlLexicalTests`, which runs it through the reader and the DOM together.
 * Baseline testing: `D:\GitHub\Breakdance\specs\baseline-testing.md`
-  * Add `<AssemblyAttribute Include="CloudNimble.Breakdance.Assemblies.BreakdanceTestAssembly" />` to the test csproj.
-  * Use `[BreakdanceManifestGenerator]` methods and `dotnet breakdance generate` to create or update baselines.
+  * Every test project gets `Breakdance.Assemblies` 10 from `src/Directory.Build.props`. Nothing else is added: `[BreakdanceTestAssembly]` is obsolete and fails the build (BREAK7002).
+  * The public API baseline comes from `BreakdancePublicApi="Assembly"` on the `CloudNimble.XmlEssentials` `ProjectReference` in `CloudNimble.XmlEssentials.Tests`. Breakdance writes `Baselines/<tfm>/CloudNimble.XmlEssentials.txt` and generates the `PublicApi_MatchesBaseline` test. Do not write a public API generator or test by hand.
+  * Any other baseline is written by a `[BreakdanceBaseline]` method (`PerTfm = true` with a `tfm` parameter when it differs by target framework, never `#if`). `[BreakdanceManifestGenerator]` is obsolete.
+  * Create or update baselines from `/src` with `dotnet breakdance generate`, and commit them with the change that caused them.
   * If tests that need the baselines fail, and you regenerated the baselines, then the code to generate them is wrong and you need to fix it.
 
 ## Coverage gate

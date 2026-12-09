@@ -19,29 +19,27 @@ namespace CloudNimble.XmlEssentials.Samples
         #region Public Methods
 
         /// <summary>
-        /// Serializes a list of a base type, where each derived type is written under its own element name.
+        /// Reads a catalog into a list of a base type, where the element name of each entry says which derived type it is.
         /// </summary>
+        /// <param name="path">The path of a catalog, such as <c>artifacts/catalog/media-catalog.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void Run(TextWriter output)
+        /// <exception cref="InvalidDataException">The file holds a nil catalog.</exception>
+        public static void Run(string path, TextWriter output)
         {
-            var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" };
-            var catalog = new Catalog
-            {
-                Products =
-                [
-                    new Book { Title = "Clean Code", Author = "Robert C. Martin" },
-                    new Dvd { Title = "The Matrix", Runtime = 136 },
-                    new Product { Title = "Gift card" },
-                ],
-            };
+            using FileStream file = File.OpenRead(path);
+            Catalog catalog = XmlSerializer.Deserialize<Catalog>(file)
+                ?? throw new InvalidDataException("The file holds a nil catalog.");
 
-            string xml = XmlSerializer.Serialize(catalog, options);
-            output.WriteLine(xml);
-
-            Catalog? copy = XmlSerializer.Deserialize<Catalog>(xml, options);
-            foreach (Product product in copy!.Products)
+            foreach (Product product in catalog.Products)
             {
-                output.WriteLine($"{product.GetType().Name}: {product.Title}");
+                string detail = product switch
+                {
+                    Book book => $"book by {book.Author}",
+                    Dvd dvd => $"{dvd.Runtime}-minute DVD",
+                    _ => "other product",
+                };
+
+                output.WriteLine($"{product.Title}: {detail}");
             }
         }
 
@@ -59,16 +57,10 @@ namespace CloudNimble.XmlEssentials.Samples
 
             string xml = XmlSerializer.Serialize(timeline, options);
             output.WriteLine(xml);
-
-            Timeline read = XmlSerializer.Deserialize<Timeline>(xml, options)!;
-            foreach (object item in read.Events)
-            {
-                output.WriteLine(item.GetType().Name);
-            }
         }
 
         /// <summary>
-        /// Serializes a derived type as the document root, named by an <c>xsi:type</c> attribute, and a type the base
+        /// Serializes a derived type as the document root, named by an <c>xsi:type</c> attribute, reads it back, and a type the base
         /// does not declare as its nearest declared ancestor.
         /// </summary>
         /// <param name="output">The writer that receives what the sample prints.</param>
@@ -84,7 +76,7 @@ namespace CloudNimble.XmlEssentials.Samples
             output.WriteLine(xml);
 
             Vehicle? copy = XmlSerializer.Deserialize<Vehicle>(xml, options);
-            output.WriteLine(copy!.GetType().Name);
+            output.WriteLine($"Read as a Car: {copy is Car}. Read as a SportsCar: {copy is SportsCar}.");
         }
 
         /// <summary>
@@ -113,33 +105,20 @@ namespace CloudNimble.XmlEssentials.Samples
 
             string xml = XmlSerializer.Serialize(card, options);
             output.WriteLine(xml);
-
-            ContactCard read = XmlSerializer.Deserialize<ContactCard>(xml, options)!;
-            foreach (XmlNamedValue phone in read.Phones)
-            {
-                output.WriteLine($"{phone.Name}: {phone.Value}");
-            }
         }
 
         /// <summary>
-        /// Shows that a runtime type the base type does not declare is rejected by default.
+        /// Serializes a runtime type that the base type does not declare, which is rejected by default.
         /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void RejectUnknownType(TextWriter output)
+        /// <exception cref="NotSupportedException">Always: <c>Ebook</c> is not a declared derived type of <c>Product</c>.</exception>
+        public static void RejectUnknownType()
         {
             var catalog = new Catalog
             {
                 Products = [new Ebook { Title = "Refactoring", Author = "Martin Fowler", Format = "EPUB" }],
             };
 
-            try
-            {
-                XmlSerializer.Serialize(catalog);
-            }
-            catch (NotSupportedException ex)
-            {
-                output.WriteLine(ex.Message);
-            }
+            XmlSerializer.Serialize(catalog);
         }
 
         /// <summary>
@@ -181,42 +160,34 @@ namespace CloudNimble.XmlEssentials.Samples
 
             string xml = XmlSerializer.Serialize(outbox, options);
             output.WriteLine(xml);
-
-            Outbox? copy = XmlSerializer.Deserialize<Outbox>(xml, options);
-            foreach (Notification message in copy!.Messages)
-            {
-                output.WriteLine(message.GetType().Name);
-            }
         }
 #endif
 
         /// <summary>
-        /// Names the derived type with an attribute on the member's element.
+        /// Reads a checkout whose payment names its derived type with a <c>kind</c> attribute, and rejects a kind the type doesn't declare.
         /// </summary>
+        /// <param name="path">The path of a checkout, such as <c>artifacts/checkout/card.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void UseAttributeDiscriminator(TextWriter output)
+        public static void UseAttributeDiscriminator(string path, TextWriter output)
         {
-            var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" };
-            var checkout = new Checkout
-            {
-                OrderId = 1042,
-                Payment = new CardPayment { Amount = 59.90m, LastFour = "4242" },
-            };
-
-            string xml = XmlSerializer.Serialize(checkout, options);
-            output.WriteLine(xml);
-
-            Checkout? copy = XmlSerializer.Deserialize<Checkout>(xml, options);
-            output.WriteLine(copy!.Payment!.GetType().Name);
-
             try
             {
-                XmlSerializer.Deserialize<Checkout>(
-                    """<Checkout><OrderId>1042</OrderId><Payment kind="voucher"><Amount>5</Amount></Payment></Checkout>""");
+                using FileStream file = File.OpenRead(path);
+                Checkout checkout = XmlSerializer.Deserialize<Checkout>(file)
+                    ?? throw new XmlException("The checkout is nil.");
+
+                string paid = checkout.Payment switch
+                {
+                    CardPayment card => $"{card.Amount} by card ending {card.LastFour}",
+                    BankTransfer transfer => $"{transfer.Amount} by bank transfer {transfer.Reference}",
+                    _ => "nothing yet",
+                };
+
+                output.WriteLine($"Order {checkout.OrderId}: paid {paid}");
             }
             catch (XmlException ex)
             {
-                output.WriteLine(ex.Message);
+                output.WriteLine($"Rejected {Path.GetFileName(path)}: {ex.Message}");
             }
         }
 

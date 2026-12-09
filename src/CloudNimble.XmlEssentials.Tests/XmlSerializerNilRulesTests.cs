@@ -40,7 +40,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => XmlSerializer.Serialize(new ConflictingNillableChoice(), Bare))
                 .Should().ThrowExactly<InvalidOperationException>().Which.Message.Should().Be(
-                    "The member 'Value' on type 'CloudNimble.XmlEssentials.Tests.POCOs.ConflictingNillableChoice' sets XmlElementAttribute.IsNullable to both true and false.");
+                    "The member 'Value' on type 'CloudNimble.XmlEssentials.Tests.POCOs.ConflictingNillableChoice' sets XmlElementAttribute.IsNullable to both true and false. Set the same value on each.");
         }
 
         [TestMethod]
@@ -85,7 +85,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => XmlSerializer.Serialize(new NillableValueTypeElement(), Bare))
                 .Should().ThrowExactly<InvalidOperationException>().Which.Message.Should().Be(
-                    "The member 'Count' on type 'CloudNimble.XmlEssentials.Tests.POCOs.NillableValueTypeElement' sets XmlElementAttribute.IsNullable to true, and its type 'System.Int32' cannot be null.");
+                    "The member 'Count' on type 'CloudNimble.XmlEssentials.Tests.POCOs.NillableValueTypeElement' sets XmlElementAttribute.IsNullable to true, and its type 'System.Int32' cannot be null. Declare it as Nullable<System.Int32>.");
         }
 
         [TestMethod]

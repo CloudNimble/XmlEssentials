@@ -1,25 +1,23 @@
-`DefaultXmlTypeInfoResolver` is the resolver behind every `XmlSerializer` call that passes only a value, or a value and options. It finds the converter for a type and wraps it in type info. For a class or struct, that converter is built by inspecting the type's members and attributes with reflection.
+`DefaultXmlTypeInfoResolver` is the resolver behind every `XmlSerializer` call that passes only a value, or a value and options, for a type that no source-generated context lists. It finds the converter for a type and wraps it in type info. For a class or struct, that converter is built by inspecting the type's members and attributes with reflection.
 
-You rarely name the class. An `XmlSerializerOptions` instance with no `TypeInfoResolver` is given the shared `DefaultXmlTypeInfoResolver.Instance` the first time an `XmlSerializer` method that takes options uses it:
+You rarely name the class. An `XmlSerializerOptions` instance with no `TypeInfoResolver` is given the shared `DefaultXmlTypeInfoResolver.Instance` the first time an `XmlSerializer` method that takes options uses it. The following example reads `artifacts/orders/purchase-order.xml` that way:
 
 ```csharp
-var receipt = new Receipt { Number = 77, Paid = 129.90m };
-var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
+var options = new XmlSerializerOptions();
 
-string xml = XmlSerializer.Serialize(receipt, options);
-output.WriteLine(xml);
+using FileStream file = File.OpenRead(path);
+PurchaseOrder order = XmlSerializer.Deserialize<PurchaseOrder>(file, options)
+    ?? throw new InvalidDataException("The file holds a nil order.");
 
-Receipt? copy = XmlSerializer.Deserialize<Receipt>(xml, options);
-output.WriteLine($"Receipt {copy!.Number}: {copy.Paid}");
-output.WriteLine(options.TypeInfoResolver!.GetType().Name);
+output.WriteLine($"Order {order.Id} from {order.Customer}: {order.Lines.Count} lines");
+output.WriteLine($"Read with reflection: {options.TypeInfoResolver is DefaultXmlTypeInfoResolver}");
 ```
 
 The code produces the following output:
 
 ```text
-<Receipt><Number>77</Number><Paid>129.90</Paid></Receipt>
-Receipt 77: 129.90
-DefaultXmlTypeInfoResolver
+Order 1042 from Contoso Pharmacy: 6 lines
+Read with reflection: True
 ```
 
 The resolver looks for a converter in this order: the `Converters` list of the options, then `[XmlConverter]` on the type, then the built-in converters. It returns `null` when none of them handles the type.

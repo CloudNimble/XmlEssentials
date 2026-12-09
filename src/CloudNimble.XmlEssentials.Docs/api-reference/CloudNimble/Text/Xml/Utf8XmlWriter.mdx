@@ -24,42 +24,39 @@ Provides a forward-only, non-cached writer for UTF-8 encoded XML text. This clas
 
 ## Usage
 
-Create a writer over an `IBufferWriter<byte>` or a `Stream`, write the document with one call per start tag, attribute, value, and end tag, and dispose the writer to flush it.
+Create a writer over a `Stream` or an `IBufferWriter<byte>`, write the document with one call per start tag, attribute, value, and end tag, and dispose the writer to flush it. The sample writes the shipping manifest for an order to a file.
 
 ```csharp
-var buffer = new ArrayBufferWriter<byte>();
-var options = new XmlWriterOptions { Indented = true, NewLine = "\n" };
+using FileStream file = File.Create(path);
+using var writer = new Utf8XmlWriter(file, new XmlWriterOptions { Indented = true, NewLine = "\n" });
 
-using (var writer = new Utf8XmlWriter(buffer, options))
-{
-    writer.WriteStartElement("Order");
-    writer.WriteAttributeString("id", "1042");
-
-    writer.WriteStartElement("Customer");
-    writer.WriteStringValue("Ada Lovelace");
-    writer.WriteEndElement();
-
-    writer.WriteStartElement("Total");
-    writer.WriteAttributeString("currency", "EUR");
-    writer.WriteNumberValue(129.90m);
-    writer.WriteEndElement();
-
-    writer.WriteStartElement("Notes");
-    writer.WriteEndElement();
-
-    writer.WriteEndElement();
-}
-
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
+writer.WriteStartElement("Shipment");
+writer.WriteAttributeNumber("order", 1042);
+writer.WriteElementString("Id", new Guid("6f1c2e0a-8d3b-4a57-9e21-0c4b7d5f9a13"));
+writer.WriteElementString("Shipped", new DateTimeOffset(2026, 3, 16, 9, 42, 0, TimeSpan.Zero));
+writer.WriteElementString("Carrier", "Contoso Freight");
+writer.WriteElementNumber("Parcels", 3);
+writer.WriteElementNumber("WeightKg", 18.4);
+writer.WriteElementBoolean("Insured", true);
+writer.WriteElementString("Handling", "Monitors & docks: keep upright, <= 2 high");
+writer.WriteNilElement("SignedBy");
+writer.WriteEndElement();
 ```
+
+The file contains:
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
-<Order id="1042">
-  <Customer>Ada Lovelace</Customer>
-  <Total currency="EUR">129.90</Total>
-  <Notes/>
-</Order>
+<Shipment order="1042">
+  <Id>6f1c2e0a-8d3b-4a57-9e21-0c4b7d5f9a13</Id>
+  <Shipped>2026-03-16T09:42:00+00:00</Shipped>
+  <Carrier>Contoso Freight</Carrier>
+  <Parcels>3</Parcels>
+  <WeightKg>18.4</WeightKg>
+  <Insured>true</Insured>
+  <Handling>Monitors &amp; docks: keep upright, &lt;= 2 high</Handling>
+  <SignedBy xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:nil="true"/>
+</Shipment>
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/23_WriteElementsAndValues.cs)
@@ -102,137 +99,98 @@ A limit on [XmlWriterOptions](/api-reference/CloudNimble/Text/Xml/XmlWriterOptio
 
 Each example is a sample in the repository whose output is checked by a test.
 
-### Write complete elements
+### Write a response body
+
+An `IBufferWriter<byte>`, such as the `BodyWriter` of an ASP.NET Core response, takes the output as it's written.
 
 ```csharp
-var buffer = new ArrayBufferWriter<byte>();
-var options = new XmlWriterOptions { Indented = true, NewLine = "\n", OmitXmlDeclaration = true };
+using var writer = new Utf8XmlWriter(body);
 
-using (var writer = new Utf8XmlWriter(buffer, options))
-{
-    writer.WriteStartElement("Order");
-    writer.WriteElementString("Item", "Keyboard");
-    writer.WriteElementNumber("Quantity", 2);
-    writer.WriteElementNumber("Total", 129.90m);
-    writer.WriteElementBoolean("Rush", true);
-    writer.WriteElementString("Placed", new DateTime(2026, 3, 14, 9, 30, 0, DateTimeKind.Utc));
-    writer.WriteElementBase64String("Signature", [0x58, 0x4D, 0x4C, 0x21]);
-    writer.WriteElementString("Comment", (string?)null);
-    writer.WriteEmptyElement("Gift");
-    writer.WriteNilElement("Discount");
-
-    writer.WriteStartElement("Notes");
-    writer.WriteFullEndElement();
-
-    writer.WriteEndElement();
-}
-
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
+writer.WriteStartElement("OrderStatus");
+writer.WriteElementNumber("OrderId", 1042);
+writer.WriteElementString("State", "Shipped");
+writer.WriteElementString("Shipped", new DateTimeOffset(2026, 3, 16, 9, 42, 0, TimeSpan.Zero));
+writer.WriteEndElement();
 ```
 
+The body contains:
+
 ```xml
-<Order>
-  <Item>Keyboard</Item>
-  <Quantity>2</Quantity>
-  <Total>129.90</Total>
-  <Rush>true</Rush>
-  <Placed>2026-03-14T09:30:00Z</Placed>
-  <Signature>WE1MIQ==</Signature>
-  <Comment/>
-  <Gift/>
-  <Discount xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:nil="true"/>
-  <Notes></Notes>
-</Order>
+<?xml version="1.0" encoding="utf-8"?><OrderStatus><OrderId>1042</OrderId><State>Shipped</State><Shipped>2026-03-16T09:42:00+00:00</Shipped></OrderStatus>
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/23_WriteElementsAndValues.cs)
 
 ### Write namespaces
 
-Pass the namespace URI, and the writer chooses or declares the prefix.
+Pass the namespace URI, and the writer chooses or declares the prefix. The sample writes a SOAP request to the body of an HTTP request, with the envelope's namespace URI from `KnownNamespaces.Soap11`.
 
 ```csharp
-const string atom = "http://www.w3.org/2005/Atom";
-const string dublinCore = "http://purl.org/dc/elements/1.1/";
-const string shop = "urn:example:shop";
+string soap = KnownNamespaces.Soap11["soap"];
 
-var buffer = new ArrayBufferWriter<byte>();
-var options = new XmlWriterOptions { Indented = true, NewLine = "\n", OmitXmlDeclaration = true };
+using var writer = new Utf8XmlWriter(body, new XmlWriterOptions { Indented = true, NewLine = "\n" });
 
-using (var writer = new Utf8XmlWriter(buffer, options))
-{
-    // The writer declares the default namespace because nothing in scope is bound to it.
-    writer.WriteStartElement("feed", atom);
-
-    // Declare a prefix on the root so that every descendant can use it.
-    writer.WriteNamespaceDeclaration("dc", dublinCore);
-
-    // The namespace is the default one in scope, so the element needs no prefix.
-    writer.WriteElementString("title", atom, "Orders");
-
-    // The namespace is bound to dc, so the writer uses that prefix.
-    writer.WriteElementString("creator", dublinCore, "Ada");
-
-    // A prefix and a namespace that are not in scope: the writer declares them on this element.
-    writer.WriteStartElement("s", "order", shop);
-    writer.WriteAttributeString("s", "id", shop, "1042");
-    writer.WriteEndElement();
-
-    // An attribute in a namespace that has no prefix in scope gets a generated one.
-    writer.WriteStartElement("entry", atom);
-    writer.WriteAttributeString("priority", shop, "high");
-    writer.WriteAttributeString("lang", "en");
-    writer.WriteEndElement();
-
-    writer.WriteEndElement();
-}
-
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
+writer.WriteStartElement("soap", "Envelope", soap);
+writer.WriteStartElement("Body", soap);
+writer.WriteStartElement("GetOrderStatus", "urn:contoso:orders:v1");
+writer.WriteElementNumber("OrderId", orderId);
+writer.WriteEndElement();
+writer.WriteEndElement();
+writer.WriteEndElement();
 ```
 
+For order 1042, the body contains:
+
 ```xml
-<feed xmlns="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">
-  <title>Orders</title>
-  <dc:creator>Ada</dc:creator>
-  <s:order xmlns:s="urn:example:shop" s:id="1042"/>
-  <entry xmlns:ns1="urn:example:shop" ns1:priority="high" lang="en"/>
-</feed>
+<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+    <GetOrderStatus xmlns="urn:contoso:orders:v1">
+      <OrderId>1042</OrderId>
+    </GetOrderStatus>
+  </soap:Body>
+</soap:Envelope>
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/24_WriteNamespacesAndMarkup.cs)
 
-### Reuse one writer for several documents
+### Reuse one writer for many messages
+
+`Reset` puts the writer back to its starting state, so that one writer and one buffer write a message for each line of a purchase order.
 
 ```csharp
+using FileStream file = File.OpenRead(orderPath);
+PurchaseOrder order = XmlSerializer.Deserialize<PurchaseOrder>(file)
+    ?? throw new InvalidDataException("The file holds a nil order.");
+
 var buffer = new ArrayBufferWriter<byte>();
 using var writer = new Utf8XmlWriter(buffer, new XmlWriterOptions { OmitXmlDeclaration = true });
 
-string[] items = ["Keyboard", "Mouse", "Monitor"];
-foreach (var item in items)
+foreach (OrderLine line in order.Lines)
 {
-    writer.WriteStartElement("Item");
-    writer.WriteStringValue(item);
+    writer.WriteStartElement("PickRequest");
+    writer.WriteAttributeNumber("order", order.Id);
+    writer.WriteAttributeString("sku", line.Sku);
+    writer.WriteAttributeNumber("quantity", line.Quantity);
     writer.WriteEndElement();
     writer.Flush();
 
-    output.WriteLine($"{Encoding.UTF8.GetString(buffer.WrittenSpan)} ({writer.BytesCommitted} bytes)");
+    output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
 
     buffer.ResetWrittenCount();
     writer.Reset();
 }
-
-var other = new ArrayBufferWriter<byte>();
-writer.Reset(other);
-writer.WriteEmptyElement("Done");
-writer.Flush();
-output.WriteLine($"Second buffer: {Encoding.UTF8.GetString(other.WrittenSpan)}");
 ```
 
-```text
-<Item>Keyboard</Item> (21 bytes)
-<Item>Mouse</Item> (18 bytes)
-<Item>Monitor</Item> (20 bytes)
-Second buffer: <Done/>
+For `artifacts/orders/purchase-order.xml`, the code produces the following messages:
+
+```xml
+<PickRequest order="1042" sku="KB-101" quantity="4"/>
+<PickRequest order="1042" sku="MS-220" quantity="4"/>
+<PickRequest order="1042" sku="MN-270" quantity="2"/>
+<PickRequest order="1042" sku="DK-310" quantity="2"/>
+<PickRequest order="1042" sku="HS-115" quantity="3"/>
+<PickRequest order="1042" sku="CB-005" quantity="6"/>
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/25_ManageWriterLifetime.cs)

@@ -18,7 +18,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
 
         /// <summary>
         /// Parses a context type from one [XmlSerializable] class or record declaration. Returns null, and adds
-        /// XMLESS001 to <paramref name="diagnostics"/>, when it is not a partial class that inherits the context.
+        /// XMLESS0100 to <paramref name="diagnostics"/>, when it is not a partial class that inherits the context.
         /// </summary>
         /// <param name="targetSymbol">The symbol the attribute is applied to.</param>
         /// <param name="targetNode">The declaration the attribute is applied to.</param>

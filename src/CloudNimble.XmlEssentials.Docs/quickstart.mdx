@@ -1,11 +1,11 @@
 ---
 title: "Quickstart: read, write, and serialize XML"
 sidebarTitle: "Quickstart"
-description: "Install XmlEssentials, serialize your first object, and meet the reader, the writer, and the two document models in about five minutes."
+description: "Install XmlEssentials, read your first XML file into objects, and meet the reader, the writer, and the two document models in about five minutes."
 icon: "play"
 ---
 
-In this quickstart, you install XmlEssentials and use each of its four entry points once: the serializer, the reader, the writer, and the document object model. Every sample on this page is compiled and tested in the repository, and each one links to its source.
+In this quickstart, you install XmlEssentials and use each of its entry points once: the serializer, the reader, the writer, and the two document models. Every sample on this page reads or writes a real file, is compiled and tested in the repository, and links to its source.
 
 ## Prerequisites
 
@@ -46,62 +46,137 @@ In this quickstart, you install XmlEssentials and use each of its four entry poi
   XmlEssentials doesn't use `System.Xml`. If a file imports both `System.Xml.Serialization` and `CloudNimble.Text.Xml`, the name `XmlSerializer` is ambiguous. Remove the `System.Xml` imports from files you move over. See [Migrate from XmlSerializer](/guides/migrate/from-xmlserializer).
 </Note>
 
-## Serialize and deserialize an object
+## The file
 
-`XmlSerializer` turns objects into XML and back. If you've used `JsonSerializer` from System.Text.Json, you already know the calls.
+Every sample on this page works with the same purchase order, [*artifacts/orders/purchase-order.xml*](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/artifacts/orders/purchase-order.xml). It starts like this and has six `Line` elements:
 
-Start with a class. Public properties with a getter and a setter are written as child elements, in the order you declare them:
+```xml purchase-order.xml
+<?xml version="1.0" encoding="utf-8"?>
+<PurchaseOrder>
+  <Id>1042</Id>
+  <Customer>Contoso Pharmacy</Customer>
+  <Placed>2026-03-14</Placed>
+  <ShipTo>
+    <Street>4100 Harbor Way</Street>
+    <City>Seattle</City>
+    <Region>WA</Region>
+    <PostalCode>98134</PostalCode>
+  </ShipTo>
+  <Line>
+    <Sku>KB-101</Sku>
+    <Description>Wireless keyboard</Description>
+    <Quantity>4</Quantity>
+    <UnitPrice>49.95</UnitPrice>
+  </Line>
+```
 
-```csharp Person.cs
-public sealed class Person
+## Read a file into objects
+
+`XmlSerializer` turns XML into objects and back. If you've used `JsonSerializer` from System.Text.Json, you already know the calls.
+
+Describe the document with classes. Public properties with a getter and a setter map to child elements of the same name. `[XmlElement("Line")]` says that each `Line` element is one item of the list:
+
+```csharp PurchaseOrder.cs
+public sealed class PurchaseOrder
 {
-    public string? Name { get; set; }
+    public int Id { get; set; }
 
-    public int Age { get; set; }
+    public string? Customer { get; set; }
+
+    public DateOnly Placed { get; set; }
+
+    public Address? ShipTo { get; set; }
+
+    [XmlElement("Line")]
+    public List<OrderLine> Lines { get; set; } = [];
+}
+
+public sealed class OrderLine
+{
+    public string? Sku { get; set; }
+
+    public string? Description { get; set; }
+
+    public int Quantity { get; set; }
+
+    public decimal UnitPrice { get; set; }
 }
 ```
 
-Then serialize it and read it back:
+`Address` has `Street`, `City`, `Region`, and `PostalCode`. Then open the file and deserialize it:
 
 ```csharp Program.cs
-var person = new Person { Name = "Ada", Age = 36 };
+using FileStream file = File.OpenRead(path);
+PurchaseOrder order = XmlSerializer.Deserialize<PurchaseOrder>(file)
+    ?? throw new InvalidDataException("The file holds a nil order.");
 
-string xml = XmlSerializer.Serialize(person);
-output.WriteLine(xml);
+output.WriteLine($"Order {order.Id} from {order.Customer}");
+foreach (OrderLine line in order.Lines)
+{
+    output.WriteLine($"  {line.Quantity} x {line.Description} at {line.UnitPrice}");
+}
 
-Person? copy = XmlSerializer.Deserialize<Person>(xml);
-output.WriteLine($"{copy!.Name} is {copy.Age}");
+output.WriteLine($"Total: {order.Lines.Sum(line => line.Quantity * line.UnitPrice)}");
 ```
 
 The code produces the following output:
 
 ```text
-<?xml version="1.0" encoding="utf-8"?><Person><Name>Ada</Name><Age>36</Age></Person>
-Ada is 36
+Order 1042 from Contoso Pharmacy
+  4 x Wireless keyboard at 49.95
+  4 x Ergonomic mouse at 34.50
+  2 x 27-inch monitor at 289.00
+  2 x USB-C dock at 129.99
+  3 x Noise-cancelling headset at 79.00
+  6 x HDMI cable, 2 m at 8.75
+Total: 1465.28
+```
+
+The dates, numbers, nested address, and repeated lines are converted for you. `Deserialize` returns `null` only for a document whose root is marked `xsi:nil="true"`, which is why the result is checked.
+
+<Tip>
+  In these samples, `output` is a `TextWriter` and `path` is the file the sample is given. In your own code, use `Console.Out` or call `Console.WriteLine`.
+</Tip>
+
+## Write objects as XML
+
+`Serialize` goes the other way:
+
+```csharp Program.cs
+var reorder = new PurchaseOrder
+{
+    Id = 1046,
+    Customer = "Contoso Pharmacy",
+    Placed = new DateOnly(2026, 4, 1),
+    ShipTo = new Address { Street = "4100 Harbor Way", City = "Seattle", Region = "WA", PostalCode = "98134" },
+    Lines = [new OrderLine { Sku = "CB-005", Description = "HDMI cable, 2 m", Quantity = 12, UnitPrice = 8.75m }],
+};
+
+string xml = XmlSerializer.Serialize(reorder);
+output.WriteLine(xml);
+```
+
+The code produces the following output:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?><PurchaseOrder><Id>1046</Id><Customer>Contoso Pharmacy</Customer><Placed>2026-04-01</Placed><ShipTo><Street>4100 Harbor Way</Street><City>Seattle</City><Region>WA</Region><PostalCode>98134</PostalCode></ShipTo><Line><Sku>CB-005</Sku><Description>HDMI cable, 2 m</Description><Quantity>12</Quantity><UnitPrice>8.75</UnitPrice></Line></PurchaseOrder>
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/01_SerializeAndDeserialize.cs)
 
-<Tip>
-  In these samples, `output` is a `TextWriter`. In your own code, use `Console.Out` or call `Console.WriteLine`.
-</Tip>
-
-From here, you shape the XML with attributes and options: [customize names](/guides/customize-names), write properties as [XML attributes](/guides/customize-names), [format the output](/guides/serialize), or map [collections](/guides/collections).
+From here, you shape the XML with attributes and options: [customize names](/guides/customize-names), write properties as [XML attributes](/guides/customize-names), [indent the output or write to a stream](/guides/serialize), [handle files that don't fit](/guides/deserialize#read-a-file-and-handle-invalid-xml), or map [collections](/guides/collections).
 
 ## Read XML one token at a time
 
-`Utf8XmlReader` reads UTF-8 bytes directly and hands you one token per call to `Read`. It doesn't allocate for the tokens it reads, which makes it the right tool for large documents and hot paths. It's the counterpart of `Utf8JsonReader`.
+`Utf8XmlReader` reads UTF-8 bytes directly and hands you one token per call to `Read`. It doesn't allocate for the tokens it reads, which makes it the right tool for large documents and hot paths. It's the counterpart of `Utf8JsonReader`. This loop totals the order without creating an object for it:
 
 ```csharp
-ReadOnlySpan<byte> xml = """
-    <Order id="1042">
-      <Item>Keyboard</Item>
-      <Item>Mouse</Item>
-      <Total>129.90</Total>
-    </Order>
-    """u8;
+byte[] utf8 = File.ReadAllBytes(path);
+int lines = 0;
+int quantity = 0;
+decimal total = 0;
 
-var reader = new Utf8XmlReader(xml);
+var reader = new Utf8XmlReader(utf8);
 while (reader.Read())
 {
     if (reader.TokenType is not XmlTokenType.StartElement)
@@ -109,38 +184,35 @@ while (reader.Read())
         continue;
     }
 
-    if (reader.LocalNameEquals("Order"u8))
-    {
-        while (reader.MoveToNextAttribute())
-        {
-            if (reader.LocalNameEquals("id"u8))
-            {
-                output.WriteLine($"Order {reader.GetInt32()}");
-            }
-        }
-
-        reader.MoveToElement();
-    }
-    else if (reader.LocalNameEquals("Item"u8))
+    if (reader.LocalNameEquals("Id"u8))
     {
         reader.Read();
-        output.WriteLine($"Item: {reader.GetString()}");
+        output.WriteLine($"Order {reader.GetInt32()}");
     }
-    else if (reader.LocalNameEquals("Total"u8))
+    else if (reader.LocalNameEquals("Line"u8))
+    {
+        lines++;
+    }
+    else if (reader.LocalNameEquals("Quantity"u8))
     {
         reader.Read();
-        output.WriteLine($"Total: {reader.GetDecimal()}");
+        quantity = reader.GetInt32();
+    }
+    else if (reader.LocalNameEquals("UnitPrice"u8))
+    {
+        reader.Read();
+        total += quantity * reader.GetDecimal();
     }
 }
+
+output.WriteLine($"{lines} lines, total {total}");
 ```
 
 The code produces the following output:
 
 ```text
 Order 1042
-Item: Keyboard
-Item: Mouse
-Total: 129.90
+6 lines, total 1465.28
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/02_ReadWithUtf8XmlReader.cs)
@@ -153,78 +225,77 @@ The `"..."u8` literals are UTF-8 strings, so names are compared as bytes and not
 
 ## Write XML
 
-`Utf8XmlWriter` writes UTF-8 straight into a buffer or a stream, and it escapes text for you. It's the counterpart of `Utf8JsonWriter`.
+`Utf8XmlWriter` writes UTF-8 straight into a stream or a buffer, and it escapes text for you. It's the counterpart of `Utf8JsonWriter`. This sample writes the warehouse pick list for the order to a file:
 
 ```csharp
-var buffer = new ArrayBufferWriter<byte>();
-var options = new XmlWriterOptions { Indented = true, NewLine = "\n" };
+(string Sku, string Bin, int Quantity)[] picks = [("MN-270", "A-04-2", 2), ("DK-310", "B-11-1", 2), ("CB-005", "C-02-5", 6)];
 
-using (var writer = new Utf8XmlWriter(buffer, options))
+using FileStream file = File.Create(path);
+using var writer = new Utf8XmlWriter(file, new XmlWriterOptions { Indented = true, NewLine = "\n" });
+
+writer.WriteStartElement("PickList");
+writer.WriteAttributeNumber("order", 1042);
+foreach ((string sku, string bin, int quantity) in picks)
 {
-    writer.WriteStartElement("Order");
-    writer.WriteAttributeString("id", "1042");
-    writer.WriteElementString("Item", "Keyboard");
-    writer.WriteElementString("Item", "Mouse & pad");
-    writer.WriteElementNumber("Total", 129.90m);
+    writer.WriteStartElement("Pick");
+    writer.WriteAttributeString("sku", sku);
+    writer.WriteAttributeString("bin", bin);
+    writer.WriteAttributeNumber("quantity", quantity);
     writer.WriteEndElement();
 }
 
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
+writer.WriteElementString("Note", "Monitors & docks ship in separate boxes");
+writer.WriteEndElement();
 ```
 
-The code produces the following output:
+The file contains:
 
-```xml
+```xml pick-list.xml
 <?xml version="1.0" encoding="utf-8"?>
-<Order id="1042">
-  <Item>Keyboard</Item>
-  <Item>Mouse &amp; pad</Item>
-  <Total>129.90</Total>
-</Order>
+<PickList order="1042">
+  <Pick sku="MN-270" bin="A-04-2" quantity="2"/>
+  <Pick sku="DK-310" bin="B-11-1" quantity="2"/>
+  <Pick sku="CB-005" bin="C-02-5" quantity="6"/>
+  <Note>Monitors &amp; docks ship in separate boxes</Note>
+</PickList>
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/03_WriteWithUtf8XmlWriter.cs)
 
-The writer added the XML declaration and escaped the `&`. For namespaces, reusing a writer, and writing to streams, see [Use Utf8XmlWriter](/guides/use-utf8xmlwriter).
+The writer added the XML declaration and escaped the `&`. `NewLine = "\n"` makes the file the same on every operating system; leave it out to use the system's line end. For namespaces, reusing a writer, and writing to buffers, see [Use Utf8XmlWriter](/guides/use-utf8xmlwriter).
 
 ## Query a document
 
 When you want to look things up instead of reading front to back, parse the XML into an `XmlDocument`. It's read-only and keeps its data in pooled buffers, so parsing a document of any size allocates one small object. It's the counterpart of `JsonDocument`.
 
-A document keeps comments and the white space between elements, so that writing it back with `WriteTo` doesn't lose them. That's why the loop below checks `ValueKind`: the indentation between the items is there too, as text.
+A document keeps comments and the white space between elements, so that writing it back with `WriteTo` doesn't lose them. That's why the loop below checks `ValueKind`: the indentation between the lines is there too, as text.
 
 ```csharp
-const string xml = """
-    <Order id="1042">
-      <Item>Keyboard</Item>
-      <Item>Mouse</Item>
-      <Total>129.90</Total>
-    </Order>
-    """;
-
-using XmlDocument document = XmlDocument.Parse(xml);
+using FileStream file = File.OpenRead(path);
+using XmlDocument document = XmlDocument.Parse(file);
 XmlElement order = document.RootElement;
 
-output.WriteLine($"Order {order.GetAttribute("id").GetInt32()}");
+output.WriteLine($"Order {order.GetChild("Id").GetInt32()} ships to {order.GetChild("ShipTo").GetChild("City").GetString()}");
 
 foreach (XmlElement child in order.EnumerateChildren())
 {
-    if (child.ValueKind is XmlValueKind.Element && child.LocalName == "Item")
+    if (child.ValueKind is XmlValueKind.Element && child.LocalName == "Line")
     {
-        output.WriteLine($"Item: {child.GetString()}");
+        output.WriteLine($"  {child.GetChild("Sku").GetString()}: {child.GetChild("Quantity").GetInt32()}");
     }
 }
-
-output.WriteLine($"Total: {order.GetChild("Total").GetDecimal()}");
 ```
 
 The code produces the following output:
 
 ```text
-Order 1042
-Item: Keyboard
-Item: Mouse
-Total: 129.90
+Order 1042 ships to Seattle
+  KB-101: 4
+  MS-220: 4
+  MN-270: 2
+  DK-310: 2
+  HS-115: 3
+  CB-005: 6
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/04_QueryWithXmlDocument.cs)
@@ -235,28 +306,30 @@ Total: 129.90
 
 For more, see [Use XmlDocument](/guides/use-xmldocument).
 
-## Change a document
+## Change a file
 
-To edit XML in memory, use the node tree in `CloudNimble.Text.Xml.Nodes`. It's the counterpart of `JsonNode`.
+To edit XML in memory, use the node tree in `CloudNimble.Text.Xml.Nodes`. It's the counterpart of `JsonNode`. This sample approves the order and saves the file:
 
 ```csharp
-var order = (XmlElementNode)XmlNode.Parse("""<Order id="1042"><Item>Keyboard</Item></Order>""")!;
+var order = (XmlElementNode)XmlNode.Parse(File.ReadAllText(path));
 
-order.SetAttribute("status", "shipped");
-order.AddElement("Item").Add(new XmlTextNode("Mouse"));
+order.SetAttribute("status", "approved");
+order.SetAttribute("approvedBy", "j.alvarez");
 
-output.WriteLine(order.ToString());
+File.WriteAllText(path, order.ToString());
 ```
 
-The code produces the following output:
+The file now starts like this:
 
-```xml
-<Order id="1042" status="shipped"><Item>Keyboard</Item><Item>Mouse</Item></Order>
+```xml purchase-order.xml
+<PurchaseOrder status="approved" approvedBy="j.alvarez">
+  <Id>1042</Id>
+  <Customer>Contoso Pharmacy</Customer>
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/05_EditWithXmlNode.cs)
 
-For more, see [Use XmlNode](/guides/use-xmlnode).
+Everything else in the file, its white space included, is written back as it was read. `XmlNode.Parse` returns the document element, so `ToString` writes the element without the XML declaration; a UTF-8 file needs none. For more, see [Use XmlNode](/guides/use-xmlnode).
 
 ## Choose the right entry point
 

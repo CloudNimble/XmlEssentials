@@ -18,7 +18,7 @@ public sealed class KebabCaseEnumConverter<TEnum> : XmlConverter<TEnum>
         {
             if (reader.TokenType is XmlTokenType.Text)
             {
-                value = Parse(reader.GetString()!);
+                value = Parse(Encoding.UTF8.GetString(reader.ValueSpan));
             }
         }
 
@@ -45,31 +45,47 @@ public sealed class KebabCaseEnumConverter<TEnum> : XmlConverter<TEnum>
 }
 ```
 
-With the factory registered, both enumeration members of `OrderTracking` use it:
+With the factory registered, both enumeration members of `OrderTracking` use it. The following example reads a carrier's status update, `artifacts/shipping/tracking-1042.xml`, which holds `<Status>ready-to-ship</Status>` and `<Priority>rush</Priority>`:
 
 ```csharp
-var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-options.Converters.Add(new KebabCaseEnumConverterFactory());
+var options = new XmlSerializerOptions { Converters = { new KebabCaseEnumConverterFactory() } };
 
-var tracking = new OrderTracking
-{
-    OrderId = 1042,
-    Status = OrderStatus.ReadyToShip,
-    Priority = Priority.Rush,
-};
+using FileStream file = File.OpenRead(path);
+OrderTracking tracking = XmlSerializer.Deserialize<OrderTracking>(file, options)
+    ?? throw new InvalidDataException("The file holds a nil status update.");
 
-string xml = XmlSerializer.Serialize(tracking, options);
-output.WriteLine(xml);
-
-OrderTracking? copy = XmlSerializer.Deserialize<OrderTracking>(xml, options);
-output.WriteLine($"Order {copy!.OrderId}: {copy.Status}, {copy.Priority}");
+output.WriteLine($"Order {tracking.OrderId}: {tracking.Status}, {tracking.Priority}");
 ```
 
 The code produces the following output:
 
 ```text
-<OrderTracking><OrderId>1042</OrderId><Priority>rush</Priority><Status>ready-to-ship</Status></OrderTracking>
 Order 1042: ReadyToShip, Rush
+```
+
+The same factory writes an update in the carrier's style:
+
+```csharp
+var options = new XmlSerializerOptions
+{
+    Converters = { new KebabCaseEnumConverterFactory() },
+    NewLine = "\n",
+    WriteIndented = true,
+};
+
+using FileStream file = File.Create(path);
+XmlSerializer.Serialize(file, new OrderTracking { OrderId = orderId, Status = status, Priority = priority }, options);
+```
+
+For order 1043, `OrderStatus.ReadyToShip`, and `Priority.Rush`, the update is:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<OrderTracking>
+  <OrderId>1043</OrderId>
+  <Status>ready-to-ship</Status>
+  <Priority>rush</Priority>
+</OrderTracking>
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/35_CustomConverters.cs)

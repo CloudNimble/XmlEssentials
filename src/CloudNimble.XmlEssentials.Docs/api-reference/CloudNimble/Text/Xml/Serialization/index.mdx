@@ -48,22 +48,36 @@ public sealed class CatalogItem
 }
 ```
 
+With those attributes, a supplier's feed of `<product sku="...">` elements, wrapped in a `ProductCatalog` type marked `[XmlRoot("catalog")]`, reads with no XML names in the code:
+
 ```csharp
-var item = new CatalogItem { Sku = "KB-101", Name = "Keyboard", UnitPrice = 49.95m };
+using FileStream file = File.OpenRead(path);
+ProductCatalog catalog = XmlSerializer.Deserialize<ProductCatalog>(file)
+    ?? throw new InvalidDataException("The file holds a nil catalog.");
+
+foreach (CatalogItem item in catalog.Products)
+{
+    output.WriteLine($"{item.Sku}: {item.Name} at {item.UnitPrice}");
+}
+
 var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-
-string xml = XmlSerializer.Serialize(item, options);
-output.WriteLine(xml);
-
-CatalogItem? copy = XmlSerializer.Deserialize<CatalogItem>(xml, options);
-output.WriteLine($"{copy!.Sku}: {copy.Name}");
+output.WriteLine(XmlSerializer.Serialize(catalog.Products[0], options));
 ```
 
-The code produces the following output:
+For the ten products in *artifacts/catalog/products.xml*, the code prints one line for each product and then writes the first one back:
 
 ```text
-<product sku="KB-101"><title>Keyboard</title><unit-price>49.95</unit-price></product>
-KB-101: Keyboard
+KB-101: Wireless keyboard at 49.95
+MS-220: Ergonomic mouse at 34.50
+MN-270: 27-inch monitor at 289.00
+MN-340: 34-inch curved monitor at 449.00
+DK-310: USB-C dock at 129.99
+HS-115: Noise-cancelling headset at 79.00
+WC-080: 1080p webcam at 59.95
+CB-005: HDMI cable, 2 m at 8.75
+CB-012: USB-C cable, 1 m at 12.50
+LS-020: Laptop stand at 39.00
+<product sku="KB-101"><title>Wireless keyboard</title><unit-price>49.95</unit-price></product>
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/08_CustomizeNames.cs)

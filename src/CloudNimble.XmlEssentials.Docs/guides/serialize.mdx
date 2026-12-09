@@ -1,7 +1,7 @@
 ---
 title: "How to write .NET objects as XML"
 sidebarTitle: "Serialize"
-description: "Learn how to use XmlSerializer to write .NET objects as XML to a string, UTF-8 bytes, a buffer writer, a stream, or an open Utf8XmlWriter."
+description: "Learn how to use XmlSerializer to write .NET objects as XML to a file, a string, UTF-8 bytes, a buffer writer, or an open Utf8XmlWriter."
 icon: "arrow-right-from-bracket"
 ---
 
@@ -9,21 +9,28 @@ This article shows how to use [`XmlSerializer`](/api-reference/CloudNimble/Text/
 
 The examples use reflection, which needs no setup. To serialize without reflection, for trimming and Native AOT, see [Use source generation](/guides/source-generation).
 
-## Serialize to a string
+## Serialize to a file
 
-Call `XmlSerializer.Serialize` and pass the object. The method returns the XML document as a `string`.
+Open the file and pass the stream and the object to `XmlSerializer.Serialize`. This sample writes a purchase order with its address and two lines:
 
 ```csharp Program.cs
 var order = new PurchaseOrder
 {
-    Id = 1042,
-    Customer = "Contoso",
-    Placed = new DateOnly(2026, 3, 14),
-    Total = 129.90m,
+    Id = 1047,
+    Customer = "Fabrikam Outfitters",
+    Placed = new DateOnly(2026, 3, 18),
+    ShipTo = new Address { Street = "77 Alder Street", City = "Portland", Region = "OR", PostalCode = "97205" },
+    Lines =
+    [
+        new OrderLine { Sku = "DK-310", Description = "USB-C dock & charger", Quantity = 5, UnitPrice = 129.99m },
+        new OrderLine { Sku = "CB-005", Description = "HDMI cable, 2 m", Quantity = 10, UnitPrice = 8.75m },
+    ],
 };
 
-string xml = XmlSerializer.Serialize(order);
-output.WriteLine(xml);
+var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" };
+
+using FileStream file = File.Create(path);
+XmlSerializer.Serialize(file, order, options);
 ```
 
 ```csharp PurchaseOrder.cs
@@ -35,139 +42,76 @@ public sealed class PurchaseOrder
 
     public DateOnly Placed { get; set; }
 
-    public decimal Total { get; set; }
+    public Address? ShipTo { get; set; }
+
+    [XmlElement("Line")]
+    public List<OrderLine> Lines { get; set; } = [];
 }
 ```
 
-The code produces the following output:
+`Address` has `Street`, `City`, `Region`, and `PostalCode`, and `OrderLine` has `Sku`, `Description`, `Quantity`, and `UnitPrice`. The file contains:
 
-```xml
-<?xml version="1.0" encoding="utf-8"?><PurchaseOrder><Id>1042</Id><Customer>Contoso</Customer><Placed>2026-03-14</Placed><Total>129.90</Total></PurchaseOrder>
+```xml purchase-order-1047.xml
+<?xml version="1.0" encoding="utf-8"?>
+<PurchaseOrder>
+  <Id>1047</Id>
+  <Customer>Fabrikam Outfitters</Customer>
+  <Placed>2026-03-18</Placed>
+  <ShipTo>
+    <Street>77 Alder Street</Street>
+    <City>Portland</City>
+    <Region>OR</Region>
+    <PostalCode>97205</PostalCode>
+  </ShipTo>
+  <Line>
+    <Sku>DK-310</Sku>
+    <Description>USB-C dock &amp; charger</Description>
+    <Quantity>5</Quantity>
+    <UnitPrice>129.99</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-005</Sku>
+    <Description>HDMI cable, 2 m</Description>
+    <Quantity>10</Quantity>
+    <UnitPrice>8.75</UnitPrice>
+  </Line>
+</PurchaseOrder>
 ```
 
 Notice the following:
 
-- The document element is named after the type, and each public property becomes a child element named after the property.
-- Elements appear in the order the properties are declared.
-- Values use the XML Schema text forms, which don't depend on the current culture: `2026-03-14` for a `DateOnly`, and `129.90` for the `decimal` with its trailing zero kept.
-- The output has no white space between elements. To indent it, see [Indent the output](#indent-the-output).
-
-Characters that have a meaning in XML are escaped when written and restored when read:
-
-```csharp Program.cs
-var customer = new InvoiceCustomer { Name = "Fabrikam & Sons <West>", Email = "billing@fabrikam.example" };
-var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-
-string xml = XmlSerializer.Serialize(customer, options);
-output.WriteLine(xml);
-
-InvoiceCustomer? copy = XmlSerializer.Deserialize<InvoiceCustomer>(xml, options);
-output.WriteLine(copy!.Name);
-```
-
-The code produces the following output:
-
-```text
-<InvoiceCustomer><Name>Fabrikam &amp; Sons &lt;West></Name><Email>billing@fabrikam.example</Email></InvoiceCustomer>
-Fabrikam & Sons <West>
-```
+- The document element is named after the type, and each public property becomes a child element named after the property, in the order the properties are declared.
+- A nested object is an element that holds the object's own members. A list has no wrapper element by default; `[XmlElement("Line")]` names its items. To add a wrapper, see [Serialize collections](/guides/collections).
+- Values use the XML Schema text forms, which don't depend on the current culture: `2026-03-18` for a `DateOnly`, and `8.75` for a `decimal`. The `&` in a description is escaped, and it's restored when the file is read.
+- `WriteIndented` puts each element on its own line with a two-space indent. Change the indent with `IndentSize` and `IndentCharacter`. `NewLine` defaults to `Environment.NewLine`; the example sets it to `"\n"` so the file is the same on every operating system. Without `WriteIndented`, the output has no white space between elements.
+- The serializer writes UTF-8 straight to the stream and doesn't close it.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/06_SerializeToXml.cs)
 
-## Indent the output
+To write to a stream or a `PipeWriter` without blocking, use `SerializeAsync`, and to write a sequence of values as they arrive, use `SerializeAsyncEnumerable`. Both are covered in [Streaming](/guides/streaming).
 
-Set `WriteIndented` to `true`. The following example also serializes an object that holds another object and a list, so you can see how they nest.
+## Serialize to a string and control the declaration
 
-```csharp Program.cs
-var invoice = new Invoice
-{
-    Number = 7,
-    BillTo = new InvoiceCustomer { Name = "Contoso", Email = "ap@contoso.example" },
-    Lines =
-    [
-        new InvoiceLine { Sku = "KB-101", Quantity = 2 },
-        new InvoiceLine { Sku = "MS-220", Quantity = 1 },
-    ],
-};
-
-var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" };
-
-string xml = XmlSerializer.Serialize(invoice, options);
-output.WriteLine(xml);
-```
-
-```csharp Invoice.cs
-public sealed class Invoice
-{
-    public int Number { get; set; }
-
-    public InvoiceCustomer? BillTo { get; set; }
-
-    public List<InvoiceLine> Lines { get; set; } = [];
-}
-
-public sealed class InvoiceCustomer
-{
-    public string? Name { get; set; }
-
-    public string? Email { get; set; }
-}
-
-public sealed class InvoiceLine
-{
-    public string? Sku { get; set; }
-
-    public int Quantity { get; set; }
-}
-```
-
-The code produces the following output:
-
-```xml
-<?xml version="1.0" encoding="utf-8"?>
-<Invoice>
-  <Number>7</Number>
-  <BillTo>
-    <Name>Contoso</Name>
-    <Email>ap@contoso.example</Email>
-  </BillTo>
-  <Lines>
-    <Sku>KB-101</Sku>
-    <Quantity>2</Quantity>
-  </Lines>
-  <Lines>
-    <Sku>MS-220</Sku>
-    <Quantity>1</Quantity>
-  </Lines>
-</Invoice>
-```
-
-Notice the following:
-
-- A nested object is an element that holds the object's own members.
-- A list has no wrapper element by default. Each item is an element named after the property, so `Lines` appears twice. To add a wrapper or name the items, see [Serialize collections](/guides/collections).
-- The indent is two spaces. Change it with `IndentSize` and `IndentCharacter`.
-- `NewLine` defaults to `Environment.NewLine`. The example sets it to `"\n"` so the output is the same on every operating system.
-
-## Control the XML declaration
-
-By default the document starts with `<?xml version="1.0" encoding="utf-8"?>`. Set `OmitXmlDeclaration` to leave it out, or set `XmlVersion` to write an XML 1.1 document.
+`Serialize` with no destination returns the document as a `string`. By default the document starts with `<?xml version="1.0" encoding="utf-8"?>`. Set `OmitXmlDeclaration` to leave it out, or set `XmlVersion` to write an XML 1.1 document.
 
 ```csharp Program.cs
-var customer = new InvoiceCustomer { Name = "Contoso", Email = "ap@contoso.example" };
+var shipTo = new Address { Street = "77 Alder Street", City = "Portland", Region = "OR", PostalCode = "97205" };
+
+output.WriteLine(XmlSerializer.Serialize(shipTo));
 
 var noDeclaration = new XmlSerializerOptions { OmitXmlDeclaration = true };
-output.WriteLine(XmlSerializer.Serialize(customer, noDeclaration));
+output.WriteLine(XmlSerializer.Serialize(shipTo, noDeclaration));
 
 var version11 = new XmlSerializerOptions { XmlVersion = XmlVersion.Version11 };
-output.WriteLine(XmlSerializer.Serialize(customer, version11));
+output.WriteLine(XmlSerializer.Serialize(shipTo, version11));
 ```
 
 The code produces the following output:
 
 ```xml
-<InvoiceCustomer><Name>Contoso</Name><Email>ap@contoso.example</Email></InvoiceCustomer>
-<?xml version="1.1" encoding="utf-8"?><InvoiceCustomer><Name>Contoso</Name><Email>ap@contoso.example</Email></InvoiceCustomer>
+<?xml version="1.0" encoding="utf-8"?><Address><Street>77 Alder Street</Street><City>Portland</City><Region>OR</Region><PostalCode>97205</PostalCode></Address>
+<Address><Street>77 Alder Street</Street><City>Portland</City><Region>OR</Region><PostalCode>97205</PostalCode></Address>
+<?xml version="1.1" encoding="utf-8"?><Address><Street>77 Alder Street</Street><City>Portland</City><Region>OR</Region><PostalCode>97205</PostalCode></Address>
 ```
 
 The encoding is always UTF-8. The serializer writes UTF-8 bytes to every destination, and the `string` overload decodes those bytes at the end.
@@ -176,28 +120,44 @@ The encoding is always UTF-8. The serializer writes UTF-8 bytes to every destina
 Creating an `XmlSerializerOptions` instance for every call is expensive, because the type metadata is cached on the instance. The examples create one per method to stay self-contained. In an application, create the options once and reuse them. See [Configure XmlSerializerOptions](/guides/configure-options).
 </Note>
 
-## Serialize to UTF-8
+## Serialize to UTF-8 in memory
 
-XML that goes to a file, a socket, or an HTTP response is UTF-8 bytes. Write the bytes directly instead of creating a `string` and encoding it afterward. `XmlSerializer` has three UTF-8 destinations.
+XML that goes to a socket, a queue, or an HTTP response is UTF-8 bytes. Write the bytes directly instead of creating a `string` and encoding it afterward.
 
 ### A byte array
 
-`SerializeToUtf8Bytes` returns a new array that holds the whole document.
+`SerializeToUtf8Bytes` returns a new array that holds the whole document, such as the body of a queue message:
 
 ```csharp Program.cs
-var customer = new InvoiceCustomer { Name = "Contoso", Email = "ap@contoso.example" };
+var status = new OrderStatus { OrderId = 1042, State = "Shipped", Carrier = "Contoso Freight", TrackingNumber = "CF-88412-7Q", Shipped = new DateTimeOffset(2026, 3, 16, 9, 42, 0, TimeSpan.Zero) };
 
-byte[] utf8 = XmlSerializer.SerializeToUtf8Bytes(customer);
+byte[] body = XmlSerializer.SerializeToUtf8Bytes(status);
 
-output.WriteLine($"{utf8.Length} bytes");
-output.WriteLine(Encoding.UTF8.GetString(utf8));
+output.WriteLine($"{body.Length} bytes");
+output.WriteLine(Encoding.UTF8.GetString(body));
+```
+
+```csharp OrderStatus.cs
+[XmlRoot("OrderStatus", Namespace = "urn:contoso:orders:v1")]
+public sealed class OrderStatus
+{
+    public int OrderId { get; set; }
+
+    public string? State { get; set; }
+
+    public string? Carrier { get; set; }
+
+    public string? TrackingNumber { get; set; }
+
+    public DateTimeOffset Shipped { get; set; }
+}
 ```
 
 The code produces the following output:
 
 ```text
-126 bytes
-<?xml version="1.0" encoding="utf-8"?><InvoiceCustomer><Name>Contoso</Name><Email>ap@contoso.example</Email></InvoiceCustomer>
+262 bytes
+<?xml version="1.0" encoding="utf-8"?><OrderStatus xmlns="urn:contoso:orders:v1"><OrderId>1042</OrderId><State>Shipped</State><Carrier>Contoso Freight</Carrier><TrackingNumber>CF-88412-7Q</TrackingNumber><Shipped>2026-03-16T09:42:00+00:00</Shipped></OrderStatus>
 ```
 
 ### A buffer writer
@@ -205,88 +165,63 @@ The code produces the following output:
 Pass an `IBufferWriter<byte>`, such as an `ArrayBufferWriter<byte>` or a `PipeWriter`, to write into memory that the destination owns.
 
 ```csharp Program.cs
-var customer = new InvoiceCustomer { Name = "Contoso", Email = "ap@contoso.example" };
+var status = new OrderStatus { OrderId = 1042, State = "Shipped", Carrier = "Contoso Freight", TrackingNumber = "CF-88412-7Q", Shipped = new DateTimeOffset(2026, 3, 16, 9, 42, 0, TimeSpan.Zero) };
 var buffer = new ArrayBufferWriter<byte>();
 
-XmlSerializer.Serialize(buffer, customer);
+XmlSerializer.Serialize(buffer, status);
 
 output.WriteLine($"{buffer.WrittenCount} bytes");
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
 ```
 
 The code produces the following output:
 
 ```text
-126 bytes
-<?xml version="1.0" encoding="utf-8"?><InvoiceCustomer><Name>Contoso</Name><Email>ap@contoso.example</Email></InvoiceCustomer>
+262 bytes
 ```
-
-### A stream
-
-Pass a `Stream` as the first argument. The serializer doesn't close the stream.
-
-```csharp Program.cs
-var customer = new InvoiceCustomer { Name = "Contoso", Email = "ap@contoso.example" };
-using var stream = new MemoryStream();
-
-XmlSerializer.Serialize(stream, customer);
-
-output.WriteLine($"{stream.Length} bytes");
-output.WriteLine(Encoding.UTF8.GetString(stream.ToArray()));
-```
-
-The code produces the following output:
-
-```text
-126 bytes
-<?xml version="1.0" encoding="utf-8"?><InvoiceCustomer><Name>Contoso</Name><Email>ap@contoso.example</Email></InvoiceCustomer>
-```
-
-To write to a stream or a `PipeWriter` without blocking, use `SerializeAsync`, and to write a sequence of values as they arrive, use `SerializeAsyncEnumerable`. Both are covered in [Streaming](/guides/streaming).
 
 ## Serialize into a document you're writing
 
-Sometimes the object is only part of the document. Pass a [`Utf8XmlWriter`](/api-reference/CloudNimble/Text/Xml/Utf8XmlWriter) and the serializer writes the object as one element at the writer's current position.
+Sometimes the object is only part of the document. Pass a [`Utf8XmlWriter`](/api-reference/CloudNimble/Text/Xml/Utf8XmlWriter) and the serializer writes the object as one element at the writer's current position. This sample writes a SOAP envelope and puts the result object in its body:
 
 ```csharp Program.cs
-var buffer = new ArrayBufferWriter<byte>();
-var writerOptions = new XmlWriterOptions { Indented = true, NewLine = "\n" };
+string soap = KnownNamespaces.Soap11["soap"];
+var status = new OrderStatus { OrderId = 1042, State = "Shipped", Carrier = "Contoso Freight", TrackingNumber = "CF-88412-7Q", Shipped = new DateTimeOffset(2026, 3, 16, 9, 42, 0, TimeSpan.Zero) };
 
-using (var writer = new Utf8XmlWriter(buffer, writerOptions))
-{
-    writer.WriteStartElement("Customers");
-    XmlSerializer.Serialize(writer, new InvoiceCustomer { Name = "Contoso", Email = "ap@contoso.example" });
-    XmlSerializer.Serialize(writer, new InvoiceCustomer { Name = "Fabrikam", Email = "billing@fabrikam.example" });
-    writer.WriteEndElement();
-}
+using FileStream file = File.Create(path);
+using var writer = new Utf8XmlWriter(file, new XmlWriterOptions { Indented = true, NewLine = "\n" });
 
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
+writer.WriteStartElement("soap", "Envelope", soap);
+writer.WriteStartElement("soap", "Body", soap);
+XmlSerializer.Serialize(writer, status);
+writer.WriteEndElement();
+writer.WriteEndElement();
 ```
 
-The code produces the following output:
+The file contains:
 
-```xml
+```xml order-status-response.xml
 <?xml version="1.0" encoding="utf-8"?>
-<Customers>
-  <InvoiceCustomer>
-    <Name>Contoso</Name>
-    <Email>ap@contoso.example</Email>
-  </InvoiceCustomer>
-  <InvoiceCustomer>
-    <Name>Fabrikam</Name>
-    <Email>billing@fabrikam.example</Email>
-  </InvoiceCustomer>
-</Customers>
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+    <OrderStatus xmlns="urn:contoso:orders:v1">
+      <OrderId>1042</OrderId>
+      <State>Shipped</State>
+      <Carrier>Contoso Freight</Carrier>
+      <TrackingNumber>CF-88412-7Q</TrackingNumber>
+      <Shipped>2026-03-16T09:42:00+00:00</Shipped>
+    </OrderStatus>
+  </soap:Body>
+</soap:Envelope>
 ```
 
-With this overload the writer's own [`XmlWriterOptions`](/api-reference/CloudNimble/Text/Xml/XmlWriterOptions) decide the indentation and the declaration. The serializer options still decide names, null handling, and everything else about how the object maps to XML. The serializer doesn't flush the writer: here, disposing the writer does.
+With this overload the writer's own [`XmlWriterOptions`](/api-reference/CloudNimble/Text/Xml/XmlWriterOptions) decide the indentation and the declaration. The serializer options still decide names, null handling, and everything else about how the object maps to XML. The serializer doesn't flush the writer: here, disposing the writer does. To read the result back out of such an envelope, see [Deserialize part of a document](/guides/deserialize#from-a-parsed-document).
 
 ## Serialize a type known at run time
 
 The generic overloads serialize the value as the type argument. When you hold the value as `object`, use the overload that takes a `Type`.
 
 ```csharp Program.cs
-object value = new InvoiceLine { Sku = "KB-101", Quantity = 2 };
+object value = new OrderLine { Sku = "CB-005", Description = "HDMI cable, 2 m", Quantity = 12, UnitPrice = 8.75m };
 var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
 
 string xml = XmlSerializer.Serialize(value, value.GetType(), options);
@@ -296,7 +231,7 @@ output.WriteLine(xml);
 The code produces the following output:
 
 ```xml
-<InvoiceLine><Sku>KB-101</Sku><Quantity>2</Quantity></InvoiceLine>
+<OrderLine><Sku>CB-005</Sku><Description>HDMI cable, 2 m</Description><Quantity>12</Quantity><UnitPrice>8.75</UnitPrice></OrderLine>
 ```
 
 <Warning>
@@ -308,20 +243,18 @@ The code produces the following output:
 `SerializeToDocument` returns a read-only [`XmlDocument`](/api-reference/CloudNimble/Text/Xml/XmlDocument) that you can query. Dispose the document when you're done, because it holds pooled memory.
 
 ```csharp Program.cs
-var customer = new InvoiceCustomer { Name = "Contoso", Email = "ap@contoso.example" };
+var shipTo = new Address { Street = "77 Alder Street", City = "Portland", Region = "OR", PostalCode = "97205" };
 
-using XmlDocument document = XmlSerializer.SerializeToDocument(customer);
+using XmlDocument document = XmlSerializer.SerializeToDocument(shipTo);
 
 XmlElement root = document.RootElement;
-output.WriteLine(root.LocalName);
-output.WriteLine(root.GetChild("Email").GetString());
+output.WriteLine($"{root.LocalName}: {root.GetChild("City").GetString()}, {root.GetChild("Region").GetString()}");
 ```
 
 The code produces the following output:
 
 ```text
-InvoiceCustomer
-ap@contoso.example
+Address: Portland, OR
 ```
 
 Two related methods exist. `SerializeToElement` returns the root [`XmlElement`](/api-reference/CloudNimble/Text/Xml/XmlElement) of a new document, and `SerializeToNode` returns a mutable [`XmlNode`](/api-reference/CloudNimble/Text/Xml/Nodes/XmlNode) that you can edit. See [Use XmlDocument](/guides/use-xmldocument) and [Use XmlNode](/guides/use-xmlnode).

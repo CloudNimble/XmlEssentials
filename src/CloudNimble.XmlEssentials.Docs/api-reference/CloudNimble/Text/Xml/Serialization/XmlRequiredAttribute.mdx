@@ -41,33 +41,26 @@ public sealed class Registration
 ```
 
 ```csharp
-string[] documents =
-[
-    "<Registration><Email>ada@contoso.example</Email><Plan>pro</Plan></Registration>",
-    "<Registration><Plan>pro</Plan></Registration>",
-    "<Registration><Email>ada@contoso.example</Email></Registration>",
-];
-
-foreach (string xml in documents)
+try
 {
-    try
-    {
-        Registration? registration = XmlSerializer.Deserialize<Registration>(xml);
-        output.WriteLine($"{registration!.Email} chose {registration.Plan}");
-    }
-    catch (XmlException ex)
-    {
-        output.WriteLine(ex.Message);
-    }
+    using FileStream file = File.OpenRead(path);
+    Registration registration = XmlSerializer.Deserialize<Registration>(file)
+        ?? throw new XmlException("The registration is nil.");
+
+    output.WriteLine($"'{registration.Email}' chose {registration.Plan ?? "no plan"}");
+}
+catch (XmlException ex)
+{
+    output.WriteLine($"Rejected {Path.GetFileName(path)}: {ex.Message}");
 }
 ```
 
-The code produces the following output:
+Run on a complete registration, one without `Email`, and one without `Plan`, the code produces the following output:
 
 ```text
-ada@contoso.example chose pro
-The required member 'Email' is missing. Path: /Registration | LineNumber: 1 | BytePositionInLine: 46.
-The required member 'Plan' is missing. Path: /Registration | LineNumber: 1 | BytePositionInLine: 64.
+'ada@contoso.example' chose pro
+Rejected missing-email.xml: The required member 'Email' is missing. Path: /Registration | LineNumber: 5 | BytePositionInLine: 16.
+Rejected missing-plan.xml: The required member 'Plan' is missing. Path: /Registration | LineNumber: 4 | BytePositionInLine: 16.
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/10_RequiredProperties.cs)
@@ -90,7 +83,7 @@ An attribute or the text of an element has no nil: a required one must be presen
 A required member must be read. One that [XmlIgnoreAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlIgnoreAttribute) ignores with
 [XmlIgnoreCondition.Always](/api-reference/CloudNimble/Text/Xml/Serialization/XmlIgnoreCondition), or with [XmlIgnoreCondition.WhenReading](/api-reference/CloudNimble/Text/Xml/Serialization/XmlIgnoreCondition) when no constructor
 parameter fills it, makes the serializer throw an [InvalidOperationException](https://learn.microsoft.com/dotnet/api/system.invalidoperationexception) when the type is first
-used, and XMLESS017 is reported when the type is compiled.
+used, and XMLESS2100 is reported when the type is compiled.
 
 ## Considerations
 
@@ -99,7 +92,7 @@ used, and XMLESS017 is reported when the type is compiled.
 - An empty element satisfies the requirement. For a `string` member, the value is the empty string. The attribute checks presence, not content.
 - A required member whose value is `null` is written with `xsi:nil="true"`, or left out by its ignore condition, by the usual rules. A member that is required and never nil can't hold `null`, and the writer refuses one.
 - A required collection that is written as repeated elements counts as present when the XML has at least one item.
-- A required member can't be ignored when it is read. `[XmlIgnore]`, with no condition or with `Always`, and `[XmlIgnore(Condition = XmlIgnoreCondition.WhenReading)]` on a member no constructor parameter fills make the serializer throw an `InvalidOperationException` when the type is first used, and `XMLESS017` is reported when the type is compiled. The other conditions still read the member and are allowed.
+- A required member can't be ignored when it is read. `[XmlIgnore]`, with no condition or with `Always`, and `[XmlIgnore(Condition = XmlIgnoreCondition.WhenReading)]` on a member no constructor parameter fills make the serializer throw an `InvalidOperationException` when the type is first used, and `XMLESS2100` is reported when the type is compiled. The other conditions still read the member and are allowed.
 - Constructor parameters with no default value are required without the attribute. See [Constructor parameters](/guides/required-properties#constructor-parameters).
 
 ## Constructors

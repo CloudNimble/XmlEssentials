@@ -6,37 +6,28 @@
 | `Disallow` | The serializer throws an [`XmlException`](/api-reference/CloudNimble/Text/Xml/XmlException). |
 
 ```csharp
-string[] documents =
-[
-    "<Registration><Email>ada@contoso.example</Email><Plan>pro</Plan><Coupon>SPRING</Coupon></Registration>",
-    "<Registration source=\"web\"><Email>ada@contoso.example</Email><Plan>pro</Plan></Registration>",
-];
-
 var options = new XmlSerializerOptions { UnmappedMemberHandling = XmlUnmappedMemberHandling.Disallow };
 
-foreach (string xml in documents)
+try
 {
-    Registration? registration = XmlSerializer.Deserialize<Registration>(xml);
-    output.WriteLine($"Skip: {registration!.Email} chose {registration.Plan}");
-
-    try
-    {
-        XmlSerializer.Deserialize<Registration>(xml, options);
-    }
-    catch (XmlException ex)
-    {
-        output.WriteLine($"Disallow: {ex.Message}");
-    }
+    using FileStream file = File.OpenRead(path);
+    XmlSerializer.Deserialize<Registration>(file, options);
+    output.WriteLine($"Accepted {Path.GetFileName(path)}");
+}
+catch (XmlException ex)
+{
+    output.WriteLine($"Rejected {Path.GetFileName(path)}: {ex.Message}");
 }
 ```
 
-The code produces the following output:
+Run on a registration that matches the type, one with an extra `Coupon` element, and one with a `source` attribute, the code produces the following output:
 
 ```text
-Skip: ada@contoso.example chose pro
-Disallow: Unknown element 'Coupon'. Path: /Registration | LineNumber: 1 | BytePositionInLine: 73.
-Skip: ada@contoso.example chose pro
-Disallow: Unknown attribute 'source'. Path: /Registration | LineNumber: 1 | BytePositionInLine: 28.
+Accepted complete.xml
+Rejected with-coupon.xml: Unknown element 'Coupon'. Path: /Registration | LineNumber: 5 | BytePositionInLine: 11.
+Rejected from-web.xml: Unknown attribute 'source'. Path: /Registration | LineNumber: 2 | BytePositionInLine: 28.
 ```
+
+With the default, `Skip`, all three are read.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/10_RequiredProperties.cs)

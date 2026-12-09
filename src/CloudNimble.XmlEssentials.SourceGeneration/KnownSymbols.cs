@@ -75,6 +75,11 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         internal INamedTypeSymbol? CDataAttribute { get; }
 
         /// <summary>
+        /// Gets the compilation the types were resolved in, which classifies the conversions between its types.
+        /// </summary>
+        internal Compilation Compilation { get; }
+
+        /// <summary>
         /// Gets <c>XmlConstructorAttribute</c>.
         /// </summary>
         internal INamedTypeSymbol? ConstructorAttribute { get; }
@@ -247,6 +252,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             AttributeAttribute = compilation.GetTypeByMetadataName(SymbolHelpers.AttributeAttribute);
             BclXmlIncludeAttribute = compilation.GetTypeByMetadataName(SymbolHelpers.BclXmlInclude);
             CDataAttribute = compilation.GetTypeByMetadataName(SymbolHelpers.CDataAttribute);
+            Compilation = compilation;
             ConstructorAttribute = compilation.GetTypeByMetadataName(SymbolHelpers.ConstructorAttribute);
             ContextType = compilation.GetTypeByMetadataName(SymbolHelpers.ContextType);
             ConverterAttribute = compilation.GetTypeByMetadataName(SymbolHelpers.ConverterAttribute);

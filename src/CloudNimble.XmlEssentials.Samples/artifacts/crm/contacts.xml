@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An export from a CRM. Each system that wrote a contact said "no nickname" its own way. -->
+<Contacts xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <Contact>
+    <Name>Ada Lovelace</Name>
+    <Nickname>Ada</Nickname>
+    <Age>36</Age>
+  </Contact>
+  <Contact>
+    <Name>Grace Hopper</Name>
+    <Age>85</Age>
+  </Contact>
+  <Contact>
+    <Name>Alan Turing</Name>
+    <Nickname />
+  </Contact>
+  <Contact>
+    <Name>Katherine Johnson</Name>
+    <Nickname xsi:nil="true" />
+    <Age xsi:nil="true" />
+  </Contact>
+</Contacts>

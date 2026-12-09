@@ -667,8 +667,8 @@ namespace CloudNimble.XmlEssentials.Tests
         }
 
         [TestMethod]
-        [DataRow("public sealed class Inner { public int A { get; set; } } public sealed class Note { [XmlText] public Inner? Body { get; set; } }", "Error XMLESS015: Member 'Note.Body' is mapped as XML text, and its type is not a single value @ (8,108)-(8,112) Body", DisplayName = "text that is an object")]
-        [DataRow("public sealed class Note { [XmlText] public List<string> Body { get; set; } = new(); }", "Error XMLESS015: Member 'Note.Body' is mapped as XML text, and its type is not a single value @ (8,57)-(8,61) Body", DisplayName = "text that is a collection")]
+        [DataRow("public sealed class Inner { public int A { get; set; } } public sealed class Note { [XmlText] public Inner? Body { get; set; } }", "Error XMLESS2001: 'Note.Body' has a complex type and is mapped as XML text. Map it with [XmlElement]. @ (8,108)-(8,112) Body", DisplayName = "text that is an object")]
+        [DataRow("public sealed class Note { [XmlText] public List<string> Body { get; set; } = new(); }", "Error XMLESS2001: 'Note.Body' has a complex type and is mapped as XML text. Map it with [XmlElement]. @ (8,57)-(8,61) Body", DisplayName = "text that is a collection")]
         public void TextMembersThatAreNotASingleValue_AreReportedRatherThanDropped(string types, string expected)
         {
             var source = Usings + types + "\n[XmlSerializable<Note>]\ninternal partial class AppXmlContext : XmlSerializerContext\n{\n}\n";
@@ -1105,19 +1105,19 @@ namespace CloudNimble.XmlEssentials.Tests
             XmlSerializerGeneratorTests.RunGenerated(Usings + """
                 public sealed class Counted
                 {
-                #pragma warning disable XMLESS019
+                #pragma warning disable XMLESS2200
                     [XmlElement(IsNullable = true)]
                     public int Count { get; set; }
-                #pragma warning restore XMLESS019
+                #pragma warning restore XMLESS2200
                 }
 
                 public sealed class Chosen
                 {
-                #pragma warning disable XMLESS022
+                #pragma warning disable XMLESS2203
                     [XmlElement<int>("Number", IsNullable = true)]
                     [XmlElement<string>("Text", IsNullable = false)]
                     public object? Value { get; set; }
-                #pragma warning restore XMLESS022
+                #pragma warning restore XMLESS2203
                 }
 
                 [XmlSerializable<Counted>]
@@ -1150,10 +1150,10 @@ namespace CloudNimble.XmlEssentials.Tests
                     }
                 }
                 """).Should().Be(
-                "InvalidOperationException: The member 'Count' on type 'Counted' sets XmlElementAttribute.IsNullable to true, and its type 'System.Int32' cannot be null.\n"
-                + "InvalidOperationException: The member 'Count' on type 'Counted' sets XmlElementAttribute.IsNullable to true, and its type 'System.Int32' cannot be null.\n"
-                + "InvalidOperationException: The member 'Value' on type 'Chosen' sets XmlElementAttribute.IsNullable to both true and false.\n"
-                + "InvalidOperationException: The member 'Value' on type 'Chosen' sets XmlElementAttribute.IsNullable to both true and false.");
+                "InvalidOperationException: The member 'Count' on type 'Counted' sets XmlElementAttribute.IsNullable to true, and its type 'System.Int32' cannot be null. Declare it as Nullable<System.Int32>.\n"
+                + "InvalidOperationException: The member 'Count' on type 'Counted' sets XmlElementAttribute.IsNullable to true, and its type 'System.Int32' cannot be null. Declare it as Nullable<System.Int32>.\n"
+                + "InvalidOperationException: The member 'Value' on type 'Chosen' sets XmlElementAttribute.IsNullable to both true and false. Set the same value on each.\n"
+                + "InvalidOperationException: The member 'Value' on type 'Chosen' sets XmlElementAttribute.IsNullable to both true and false. Set the same value on each.");
         }
 
         [TestMethod]
@@ -1979,6 +1979,98 @@ namespace CloudNimble.XmlEssentials.Tests
         }
 
         [TestMethod]
+        public void DictionaryValuesAndKeys_OfDerivedTypes_AreWrittenAndReadAsTheReflectionResolverDoesIt()
+        {
+            // The holder has a write fast path, which hands each dictionary to its type info.
+            XmlSerializerGeneratorTests.RunGenerated(Usings + """
+                [XmlPolymorphic(TypeDiscriminatorPropertyName = "kind", DiscriminatorPlacement = XmlDiscriminatorPlacement.Attribute)]
+                [XmlDerivedType<KindBook>("book")]
+                public class Kind
+                {
+                    public string? Title { get; set; }
+                }
+
+                public sealed class KindBook : Kind
+                {
+                    public string? Author { get; set; }
+                }
+
+                [XmlPolymorphic(DiscriminatorPlacement = XmlDiscriminatorPlacement.XsiType)]
+                [XmlDerivedType<TypedDvd>("Dvd")]
+                public class Typed
+                {
+                    public string? Title { get; set; }
+                }
+
+                public sealed class TypedDvd : Typed
+                {
+                    public int Runtime { get; set; }
+                }
+
+                [XmlDerivedType<Circle>]
+                public abstract class Shape
+                {
+                    public string? Label { get; set; }
+                }
+
+                public sealed class Circle : Shape
+                {
+                    public double Radius { get; set; }
+                }
+
+                public sealed class Catalog
+                {
+                    public Dictionary<string, Kind?> Kinds { get; set; } = new();
+                    public IDictionary<int, Typed>? Typed { get; set; }
+                    public IReadOnlyDictionary<string, Shape>? Shapes { get; set; }
+                    public ImmutableDictionary<Kind, int>? Keys { get; set; }
+                }
+
+                [XmlSerializable<Catalog>]
+                [XmlSerializable<Dictionary<string, Kind>>]
+                internal partial class AppXmlContext : XmlSerializerContext
+                {
+                }
+
+                public static class Use
+                {
+                    public static string Run()
+                    {
+                        static string Of(object? value) => value switch
+                        {
+                            null => "null",
+                            KindBook book => "KindBook(" + book.Title + "," + book.Author + ")",
+                            Kind kind => "Kind(" + kind.Title + ")",
+                            TypedDvd dvd => "TypedDvd(" + dvd.Title + "," + dvd.Runtime + ")",
+                            Typed typed => "Typed(" + typed.Title + ")",
+                            Circle circle => "Circle(" + circle.Label + "," + circle.Radius + ")",
+                            _ => value.ToString()!,
+                        };
+                        static string Map<TKey, TValue>(IEnumerable<KeyValuePair<TKey, TValue>>? map) => map is null ? "null" : "{" + string.Join(",", map.Select(pair => Of(pair.Key) + "=" + Of(pair.Value))) + "}";
+
+                        var catalog = new Catalog
+                        {
+                            Kinds = new Dictionary<string, Kind?> { ["a"] = new KindBook { Title = "t", Author = "au" }, ["b"] = new Kind { Title = "p" }, ["n"] = null },
+                            Typed = new Dictionary<int, Typed> { [1] = new TypedDvd { Title = "d", Runtime = 9 }, [2] = new Typed { Title = "q" } },
+                            Shapes = new Dictionary<string, Shape> { ["s"] = new Circle { Label = "c", Radius = 2 } },
+                            Keys = ImmutableDictionary<Kind, int>.Empty.Add(new KindBook { Title = "k", Author = "x" }, 1),
+                        };
+                        var root = new Dictionary<string, Kind> { ["r"] = new KindBook { Title = "r", Author = "s" } };
+                        return Both.Write(catalog, o => new AppXmlContext(o).Catalog, c => Map(c.Kinds) + ";" + Map(c.Typed) + ";" + Map(c.Shapes) + ";" + Map(c.Keys))
+                            + "\n" + Both.Write(root, o => (XmlTypeInfo<Dictionary<string, Kind>>)new AppXmlContext(o).GetTypeInfo(typeof(Dictionary<string, Kind>))!, Map);
+                    }
+                }
+                """ + Compare).Should().Be(
+                "<Catalog><Kinds><a kind=\"book\"><Title>t</Title><Author>au</Author></a><b><Title>p</Title></b><n " + Xsi + " xsi:nil=\"true\"/></Kinds>"
+                + "<Typed><Key>1</Key><Value " + Xsi + " xsi:type=\"Dvd\"><Title>d</Title><Runtime>9</Runtime></Value><Key>2</Key><Value><Title>q</Title></Value></Typed>"
+                + "<Shapes><Key>s</Key><Circle><Label>c</Label><Radius>2</Radius></Circle></Shapes>"
+                + "<Keys><Key kind=\"book\"><Title>k</Title><Author>x</Author></Key><Value>1</Value></Keys></Catalog>\nsame\n"
+                + "{a=KindBook(t,au),b=Kind(p),n=null};{1=TypedDvd(d,9),2=Typed(q)};{s=Circle(c,2)};{KindBook(k,x)=1}\n"
+                + "{a=KindBook(t,au),b=Kind(p),n=null};{1=TypedDvd(d,9),2=Typed(q)};{s=Circle(c,2)};{KindBook(k,x)=1}\n"
+                + "<DictionaryOfStringKind><r kind=\"book\"><Title>r</Title><Author>s</Author></r></DictionaryOfStringKind>\nsame\n{r=KindBook(r,s)}\n{r=KindBook(r,s)}");
+        }
+
+        [TestMethod]
         public void ElementNamesInTwoNamespaces_AreTwoNames_AndEachElementGoesToTheMemberOfItsNamespace()
         {
             XmlSerializerGeneratorTests.RunGenerated(Usings + """
@@ -2213,10 +2305,10 @@ namespace CloudNimble.XmlEssentials.Tests
                     }
                 }
                 """).Should().Be(
-                "NotSupportedException: Member 'Tagged.Tags' is mapped as both an element and a wrapped collection.\nsame\n"
-                + "NotSupportedException: Member 'Tagged.Tags' is mapped as both an element and a wrapped collection.\nsame\n"
-                + "NotSupportedException: Member 'Named.Name' is mapped as both an element and a wrapped collection.\nsame\n"
-                + "NotSupportedException: Member 'Named.Name' is mapped as both an element and a wrapped collection.\nsame");
+                "NotSupportedException: Member 'Tagged.Tags' is mapped as both an element and a wrapped collection. Remove the attribute that maps it as a wrapped collection.\nsame\n"
+                + "NotSupportedException: Member 'Tagged.Tags' is mapped as both an element and a wrapped collection. Remove the attribute that maps it as a wrapped collection.\nsame\n"
+                + "NotSupportedException: Member 'Named.Name' is mapped as both an element and a wrapped collection. Remove the attribute that maps it as a wrapped collection.\nsame\n"
+                + "NotSupportedException: Member 'Named.Name' is mapped as both an element and a wrapped collection. Remove the attribute that maps it as a wrapped collection.\nsame");
         }
 
         [TestMethod]
@@ -2224,7 +2316,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             // Every pair of attributes that put a member in two places is refused by the binder the context goes
             // through, with the message of the reflection resolver. A member with three names the first two. Mixed
-            // content with [XmlAttribute] is not here: the generator reports a collection as an attribute (XMLESS003),
+            // content with [XmlAttribute] is not here: the generator reports a collection as an attribute (XMLESS2000),
             // so no context is generated for it.
             XmlSerializerGeneratorTests.RunGenerated(Usings + """
                 public sealed class AttributeAndTypedElement
@@ -2417,40 +2509,40 @@ namespace CloudNimble.XmlEssentials.Tests
                     }
                 }
                 """).Should().Be(
-                "NotSupportedException: Member 'AttributeAndTypedElement.Code' is mapped as both an XML attribute and an element.\nsame\n"
-                + "NotSupportedException: Member 'AttributeAndTypedElement.Code' is mapped as both an XML attribute and an element.\nsame\n"
-                + "NotSupportedException: Member 'AttributeAndArrayItem.Code' is mapped as both an XML attribute and the items of a collection.\nsame\n"
-                + "NotSupportedException: Member 'AttributeAndArrayItem.Code' is mapped as both an XML attribute and the items of a collection.\nsame\n"
-                + "NotSupportedException: Member 'AttributeAndArray.Code' is mapped as both an XML attribute and a wrapped collection.\nsame\n"
-                + "NotSupportedException: Member 'AttributeAndArray.Code' is mapped as both an XML attribute and a wrapped collection.\nsame\n"
-                + "NotSupportedException: Member 'TextAndTypedElement.Body' is mapped as both simple content and an element.\nsame\n"
-                + "NotSupportedException: Member 'TextAndTypedElement.Body' is mapped as both simple content and an element.\nsame\n"
-                + "NotSupportedException: Member 'MixedAndText.Content' is mapped as both mixed content and simple content.\nsame\n"
-                + "NotSupportedException: Member 'MixedAndText.Content' is mapped as both mixed content and simple content.\nsame\n"
-                + "NotSupportedException: Member 'MixedAndArrayItem.Content' is mapped as both mixed content and the items of a collection.\nsame\n"
-                + "NotSupportedException: Member 'MixedAndArrayItem.Content' is mapped as both mixed content and the items of a collection.\nsame\n"
-                + "NotSupportedException: Member 'TextAndArray.Body' is mapped as both simple content and a wrapped collection.\nsame\n"
-                + "NotSupportedException: Member 'TextAndArray.Body' is mapped as both simple content and a wrapped collection.\nsame\n"
-                + "NotSupportedException: Member 'CDataAndArrayItem.Body' is mapped as both simple content and the items of a collection.\nsame\n"
-                + "NotSupportedException: Member 'CDataAndArrayItem.Body' is mapped as both simple content and the items of a collection.\nsame\n"
-                + "NotSupportedException: Member 'MixedAndElement.Content' is mapped as both mixed content and an element.\nsame\n"
-                + "NotSupportedException: Member 'MixedAndElement.Content' is mapped as both mixed content and an element.\nsame\n"
-                + "NotSupportedException: Member 'MixedAndArray.Content' is mapped as both mixed content and a wrapped collection.\nsame\n"
-                + "NotSupportedException: Member 'MixedAndArray.Content' is mapped as both mixed content and a wrapped collection.\nsame\n"
-                + "NotSupportedException: Member 'ThreePlaces.Code' is mapped as both an XML attribute and an element.\nsame\n"
-                + "NotSupportedException: Member 'ThreePlaces.Code' is mapped as both an XML attribute and an element.\nsame\n"
-                + "NotSupportedException: Member 'ExtensionDataAndAttribute.Extra' is mapped as both extension data and an XML attribute.\nsame\n"
-                + "NotSupportedException: Member 'ExtensionDataAndAttribute.Extra' is mapped as both extension data and an XML attribute.\nsame\n"
-                + "NotSupportedException: Member 'ExtensionDataAndTypedElement.Extra' is mapped as both extension data and an element.\nsame\n"
-                + "NotSupportedException: Member 'ExtensionDataAndTypedElement.Extra' is mapped as both extension data and an element.\nsame\n"
-                + "NotSupportedException: Member 'ExtensionDataAndText.Extra' is mapped as both extension data and simple content.\nsame\n"
-                + "NotSupportedException: Member 'ExtensionDataAndText.Extra' is mapped as both extension data and simple content.\nsame\n"
-                + "NotSupportedException: Member 'ExtensionDataAndArrayItem.Extra' is mapped as both extension data and the items of a collection.\nsame\n"
-                + "NotSupportedException: Member 'ExtensionDataAndArrayItem.Extra' is mapped as both extension data and the items of a collection.\nsame\n"
-                + "NotSupportedException: Member 'ExtensionDataAndMixed.Extra' is mapped as both extension data and mixed content.\nsame\n"
-                + "NotSupportedException: Member 'ExtensionDataAndMixed.Extra' is mapped as both extension data and mixed content.\nsame\n"
-                + "NotSupportedException: Member 'ExtensionDataInThreePlaces.Extra' is mapped as both extension data and an XML attribute.\nsame\n"
-                + "NotSupportedException: Member 'ExtensionDataInThreePlaces.Extra' is mapped as both extension data and an XML attribute.\nsame");
+                "NotSupportedException: Member 'AttributeAndTypedElement.Code' is mapped as both an XML attribute and an element. Remove the attribute that maps it as an element.\nsame\n"
+                + "NotSupportedException: Member 'AttributeAndTypedElement.Code' is mapped as both an XML attribute and an element. Remove the attribute that maps it as an element.\nsame\n"
+                + "NotSupportedException: Member 'AttributeAndArrayItem.Code' is mapped as both an XML attribute and the items of a collection. Remove the attribute that maps it as the items of a collection.\nsame\n"
+                + "NotSupportedException: Member 'AttributeAndArrayItem.Code' is mapped as both an XML attribute and the items of a collection. Remove the attribute that maps it as the items of a collection.\nsame\n"
+                + "NotSupportedException: Member 'AttributeAndArray.Code' is mapped as both an XML attribute and a wrapped collection. Remove the attribute that maps it as a wrapped collection.\nsame\n"
+                + "NotSupportedException: Member 'AttributeAndArray.Code' is mapped as both an XML attribute and a wrapped collection. Remove the attribute that maps it as a wrapped collection.\nsame\n"
+                + "NotSupportedException: Member 'TextAndTypedElement.Body' is mapped as both simple content and an element. Remove the attribute that maps it as an element.\nsame\n"
+                + "NotSupportedException: Member 'TextAndTypedElement.Body' is mapped as both simple content and an element. Remove the attribute that maps it as an element.\nsame\n"
+                + "NotSupportedException: Member 'MixedAndText.Content' is mapped as both mixed content and simple content. Remove the attribute that maps it as simple content.\nsame\n"
+                + "NotSupportedException: Member 'MixedAndText.Content' is mapped as both mixed content and simple content. Remove the attribute that maps it as simple content.\nsame\n"
+                + "NotSupportedException: Member 'MixedAndArrayItem.Content' is mapped as both mixed content and the items of a collection. Remove the attribute that maps it as the items of a collection.\nsame\n"
+                + "NotSupportedException: Member 'MixedAndArrayItem.Content' is mapped as both mixed content and the items of a collection. Remove the attribute that maps it as the items of a collection.\nsame\n"
+                + "NotSupportedException: Member 'TextAndArray.Body' is mapped as both simple content and a wrapped collection. Remove the attribute that maps it as a wrapped collection.\nsame\n"
+                + "NotSupportedException: Member 'TextAndArray.Body' is mapped as both simple content and a wrapped collection. Remove the attribute that maps it as a wrapped collection.\nsame\n"
+                + "NotSupportedException: Member 'CDataAndArrayItem.Body' is mapped as both simple content and the items of a collection. Remove the attribute that maps it as the items of a collection.\nsame\n"
+                + "NotSupportedException: Member 'CDataAndArrayItem.Body' is mapped as both simple content and the items of a collection. Remove the attribute that maps it as the items of a collection.\nsame\n"
+                + "NotSupportedException: Member 'MixedAndElement.Content' is mapped as both mixed content and an element. Remove the attribute that maps it as an element.\nsame\n"
+                + "NotSupportedException: Member 'MixedAndElement.Content' is mapped as both mixed content and an element. Remove the attribute that maps it as an element.\nsame\n"
+                + "NotSupportedException: Member 'MixedAndArray.Content' is mapped as both mixed content and a wrapped collection. Remove the attribute that maps it as a wrapped collection.\nsame\n"
+                + "NotSupportedException: Member 'MixedAndArray.Content' is mapped as both mixed content and a wrapped collection. Remove the attribute that maps it as a wrapped collection.\nsame\n"
+                + "NotSupportedException: Member 'ThreePlaces.Code' is mapped as both an XML attribute and an element. Remove the attribute that maps it as an element.\nsame\n"
+                + "NotSupportedException: Member 'ThreePlaces.Code' is mapped as both an XML attribute and an element. Remove the attribute that maps it as an element.\nsame\n"
+                + "NotSupportedException: Member 'ExtensionDataAndAttribute.Extra' is mapped as both extension data and an XML attribute. Remove the attribute that maps it as an XML attribute.\nsame\n"
+                + "NotSupportedException: Member 'ExtensionDataAndAttribute.Extra' is mapped as both extension data and an XML attribute. Remove the attribute that maps it as an XML attribute.\nsame\n"
+                + "NotSupportedException: Member 'ExtensionDataAndTypedElement.Extra' is mapped as both extension data and an element. Remove the attribute that maps it as an element.\nsame\n"
+                + "NotSupportedException: Member 'ExtensionDataAndTypedElement.Extra' is mapped as both extension data and an element. Remove the attribute that maps it as an element.\nsame\n"
+                + "NotSupportedException: Member 'ExtensionDataAndText.Extra' is mapped as both extension data and simple content. Remove the attribute that maps it as simple content.\nsame\n"
+                + "NotSupportedException: Member 'ExtensionDataAndText.Extra' is mapped as both extension data and simple content. Remove the attribute that maps it as simple content.\nsame\n"
+                + "NotSupportedException: Member 'ExtensionDataAndArrayItem.Extra' is mapped as both extension data and the items of a collection. Remove the attribute that maps it as the items of a collection.\nsame\n"
+                + "NotSupportedException: Member 'ExtensionDataAndArrayItem.Extra' is mapped as both extension data and the items of a collection. Remove the attribute that maps it as the items of a collection.\nsame\n"
+                + "NotSupportedException: Member 'ExtensionDataAndMixed.Extra' is mapped as both extension data and mixed content. Remove the attribute that maps it as mixed content.\nsame\n"
+                + "NotSupportedException: Member 'ExtensionDataAndMixed.Extra' is mapped as both extension data and mixed content. Remove the attribute that maps it as mixed content.\nsame\n"
+                + "NotSupportedException: Member 'ExtensionDataInThreePlaces.Extra' is mapped as both extension data and an XML attribute. Remove the attribute that maps it as an XML attribute.\nsame\n"
+                + "NotSupportedException: Member 'ExtensionDataInThreePlaces.Extra' is mapped as both extension data and an XML attribute. Remove the attribute that maps it as an XML attribute.\nsame");
         }
 
         [TestMethod]

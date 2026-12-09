@@ -2,48 +2,36 @@
 
 Each derived type is written under its own element name, and is read back as the same type. An object of the base type keeps the member's element name.
 
+A catalog whose entries are `<Book>`, `<Disc>`, and `<Products>` elements, such as *artifacts/catalog/media-catalog.xml*, reads into a `List<Product>` whose items have the derived types:
+
 ```csharp
-var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" };
-var catalog = new Catalog
-{
-    Products =
-    [
-        new Book { Title = "Clean Code", Author = "Robert C. Martin" },
-        new Dvd { Title = "The Matrix", Runtime = 136 },
-        new Product { Title = "Gift card" },
-    ],
-};
+using FileStream file = File.OpenRead(path);
+Catalog catalog = XmlSerializer.Deserialize<Catalog>(file)
+    ?? throw new InvalidDataException("The file holds a nil catalog.");
 
-string xml = XmlSerializer.Serialize(catalog, options);
-output.WriteLine(xml);
-
-Catalog? copy = XmlSerializer.Deserialize<Catalog>(xml, options);
-foreach (Product product in copy!.Products)
+foreach (Product product in catalog.Products)
 {
-    output.WriteLine($"{product.GetType().Name}: {product.Title}");
+    string detail = product switch
+    {
+        Book book => $"book by {book.Author}",
+        Dvd dvd => $"{dvd.Runtime}-minute DVD",
+        _ => "other product",
+    };
+
+    output.WriteLine($"{product.Title}: {detail}");
 }
 ```
 
 The code produces the following output:
 
-```xml
-<?xml version="1.0" encoding="utf-8"?>
-<Catalog>
-  <Book>
-    <Title>Clean Code</Title>
-    <Author>Robert C. Martin</Author>
-  </Book>
-  <Disc>
-    <Title>The Matrix</Title>
-    <Runtime>136</Runtime>
-  </Disc>
-  <Products>
-    <Title>Gift card</Title>
-  </Products>
-</Catalog>
-Book: Clean Code
-Dvd: The Matrix
-Product: Gift card
+```text
+Clean Code: book by Robert C. Martin
+The Matrix: 136-minute DVD
+Refactoring: book by Martin Fowler
+Gift card: other product
+Spirited Away: 125-minute DVD
+The Pragmatic Programmer: book by David Thomas and Andrew Hunt
+Reading lamp: other product
 ```
 
 ### Use xsi:type and fall back to an ancestor
@@ -69,7 +57,7 @@ string xml = XmlSerializer.Serialize(sportsCar, options);
 output.WriteLine(xml);
 
 Vehicle? copy = XmlSerializer.Deserialize<Vehicle>(xml, options);
-output.WriteLine(copy!.GetType().Name);
+output.WriteLine($"Read as a Car: {copy is Car}. Read as a SportsCar: {copy is SportsCar}.");
 ```
 
 `SportsCar` derives from `Car` and isn't declared, so it is written as a `Car`. The code produces the following output:
@@ -77,7 +65,7 @@ output.WriteLine(copy!.GetType().Name);
 ```text
 <Vehicle xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="Truck"><Make>Northwind</Make><Payload>12000</Payload></Vehicle>
 <Vehicle xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="Car"><Make>Contoso</Make><Doors>2</Doors></Vehicle>
-Car
+Read as a Car: True. Read as a SportsCar: False.
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/16_Polymorphism.cs)

@@ -1,34 +1,48 @@
-`XmlNodeList` is the type of `XmlElementNode.Children`. It's an `IList<XmlNode>` that holds an element's child nodes in document order: elements, text, CDATA sections, comments, and processing instructions. Use it to count, index, insert at a position, remove, and replace.
+`XmlNodeList` is the type of `XmlElementNode.Children`. It's an `IList<XmlNode>` that holds an element's child nodes in document order: elements, text, CDATA sections, comments, and processing instructions. Use it to count, index, insert at a position, remove, and replace. The sample removes a package reference from a project file, with the line it was on.
 
 ```csharp
-var order = (XmlElementNode)XmlNode.Parse("""<Order><Item>Keyboard</Item><Item>Mouse</Item><Item>Monitor</Item><Note>Gift</Note></Order>""")!;
+var project = (XmlElementNode)XmlNode.Parse(File.ReadAllText(path));
 
-order.Children.RemoveAt(0);
+foreach (XmlElementNode group in project.OfType<XmlElementNode>())
+{
+    XmlElementNode? reference = group.OfType<XmlElementNode>()
+        .FirstOrDefault(item => item.Attributes["Include"]?.Value == package);
 
-XmlElementNode note = order["Note"]!;
-order.Children.Remove(note);
-output.WriteLine($"The removed node has a parent: {note.Parent is not null}");
+    if (reference is null)
+    {
+        continue;
+    }
 
-var replacement = new XmlElementNode("Item");
-replacement.InnerText = "Trackball";
-order.Children[0] = replacement;
+    // Remove the line break and indentation that start the reference's line too, when the file has them.
+    int index = group.Children.IndexOf(reference);
+    group.Children.RemoveAt(index);
+    if (group.Children.ElementAtOrDefault(index - 1) is XmlTextNode indentation)
+    {
+        group.Children.Remove(indentation);
+    }
+}
 
-var archive = new XmlElementNode("Archive");
-archive.Add(note);
-
-order["Item"]!.InnerText = "Trackball (wireless)";
-
-output.WriteLine(order.ToString());
-output.WriteLine(archive.ToString());
+using FileStream file = File.Create(path);
+using var writer = new Utf8XmlWriter(file, new XmlWriterOptions
+{
+    EmptyElementStyle = XmlEmptyElementStyle.SelfClosingWithSpace,
+    NewLine = "\n",
+    OmitXmlDeclaration = true,
+});
+project.WriteTo(writer);
 ```
 
-The code produces the following output:
+For a copy of `artifacts/build/Contoso.Inventory.Api.csproj` and `Serilog.AspNetCore`, the file now has:
 
-```text
-The removed node has a parent: False
-<Order><Item>Trackball (wireless)</Item><Item>Monitor</Item></Order>
-<Archive><Note>Gift</Note></Archive>
+```xml
+  <ItemGroup>
+    <PackageReference Update="Meziantou.Analyzer" Version="3.0.344" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.0" />
+    <PackageReference Include="XmlEssentials" Version="1.0.0" />
+  </ItemGroup>
 ```
+
+After `RemoveAt` takes out the reference, `Remove` takes out the text node in front of it, the line break and indentation that started its line, when the file has one. A node that is removed has no parent afterward, so you can add it somewhere else.
 
 You don't create a list. Every `XmlElementNode` has one.
 

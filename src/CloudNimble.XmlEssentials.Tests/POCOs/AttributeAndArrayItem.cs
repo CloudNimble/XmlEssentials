@@ -15,11 +15,11 @@ namespace CloudNimble.XmlEssentials.Tests.POCOs
         /// Gets or sets a value annotated with both <see cref="XmlAttributeAttribute"/> and
         /// <see cref="XmlArrayItemAttribute"/>.
         /// </summary>
-#pragma warning disable XMLESS023 // An attribute and items: the binder refuses it, which is what is tested.
+#pragma warning disable XMLESS2003 // An attribute and items: the binder refuses it, which is what is tested.
         [XmlAttribute]
         [XmlArrayItem("i")]
         public string? Code { get; set; }
-#pragma warning restore XMLESS023
+#pragma warning restore XMLESS2003
 
         #endregion
 

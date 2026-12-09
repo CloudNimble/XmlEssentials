@@ -5,27 +5,55 @@ The members you use most:
 - `SetAttribute` adds an attribute or changes the value of one that exists.
 - `AddElement` creates a child element, appends it, and returns it.
 - `Add` appends any node.
-- The indexer (`order["Item"]`) returns the first child element with a local name, or `null`.
+- The indexer (`group["PackageReference"]`) returns the first child element with a local name, or `null`.
 - `InnerText` gets the text inside the element, or replaces the element's children with one text node.
 
+The sample builds the `sitemap.xml` of a web site and writes it to a file.
+
 ```csharp
-var order = new XmlElementNode("Order");
-order.SetAttribute("id", "1042");
+const string sitemap = "http://www.sitemaps.org/schemas/sitemap/0.9";
+string xhtml = KnownNamespaces.Sitemap["xhtml"];
+(string Url, DateOnly Modified, string? French)[] pages =
+[
+    ("https://inventory.contoso.example/", new DateOnly(2026, 3, 16), "https://inventory.contoso.example/fr/"),
+    ("https://inventory.contoso.example/pricing", new DateOnly(2026, 2, 2), "https://inventory.contoso.example/fr/tarifs"),
+    ("https://inventory.contoso.example/releases", new DateOnly(2026, 3, 16), null),
+];
 
-XmlElementNode customer = order.AddElement("Customer");
-customer.Add(new XmlTextNode("Ada Lovelace"));
+var urlset = new XmlElementNode("urlset", sitemap);
+urlset.Attributes.Add(new XmlAttributeNode("xhtml", xhtml, XmlNamespaces.Xmlns, "xmlns"));
 
-order.AddElement("Item").InnerText = "Keyboard";
-order.AddElement("Item").InnerText = "Mouse & pad";
-order.AddElement("Notes");
+foreach ((string url, DateOnly modified, string? french) in pages)
+{
+    XmlElementNode page = urlset.AddElement("url", sitemap);
+    page.AddElement("loc", sitemap).InnerText = url;
+    page.AddElement("lastmod", sitemap).InnerText = modified.ToString("yyyy-MM-dd");
 
-output.WriteLine(order.ToString());
+    if (french is not null)
+    {
+        var alternate = new XmlElementNode("link", xhtml, "xhtml");
+        alternate.SetAttribute("rel", "alternate");
+        alternate.SetAttribute("hreflang", "fr");
+        alternate.SetAttribute("href", french);
+        page.Add(alternate);
+    }
+}
+
+using FileStream file = File.Create(path);
+using var writer = new Utf8XmlWriter(file, new XmlWriterOptions { Indented = true, NewLine = "\n" });
+urlset.WriteTo(writer);
 ```
 
-The code produces the following output:
+The file starts like this:
 
 ```xml
-<Order id="1042"><Customer>Ada Lovelace</Customer><Item>Keyboard</Item><Item>Mouse &amp; pad</Item><Notes/></Order>
+<?xml version="1.0" encoding="utf-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://inventory.contoso.example/</loc>
+    <lastmod>2026-03-16</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://inventory.contoso.example/fr/"/>
+  </url>
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/29_BuildWithXmlNode.cs)

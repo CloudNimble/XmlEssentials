@@ -34,21 +34,26 @@ Provides the well-known XML namespace URIs that XmlEssentials uses. This class c
 | `Xsd` | `http://www.w3.org/2001/XMLSchema` | The XML Schema datatypes. |
 | `Refs` | `urn:CloudNimble.Text.Xml:refs` | The `id` and `ref` attributes that `XmlReferenceHandler.Preserve` writes. |
 
-The following code finds an `xsi:nil` attribute by its local name and namespace. The prefix in the document doesn't matter.
+The following code counts the `xsi:nil` attributes in a file by their local name and namespace. The prefix in the file doesn't matter.
 
 ```csharp
-var reader = new Utf8XmlReader("<Total xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:nil=\"true\" />"u8);
-reader.Read();
-while (reader.MoveToNextAttribute())
+int nil = 0;
+var reader = new Utf8XmlReader(File.ReadAllBytes(path));
+while (reader.Read())
 {
-    if (reader.LocalNameEquals(XmlAttributes.Nil) && reader.NamespaceUriEquals(XmlNamespaces.Xsi))
+    while (reader.MoveToNextAttribute())
     {
-        output.WriteLine($"xsi:nil is {reader.GetString()}");
+        if (reader.LocalNameEquals(XmlAttributes.Nil) && reader.NamespaceUriEquals(XmlNamespaces.Xsi))
+        {
+            nil++;
+        }
     }
 }
+
+output.WriteLine($"{nil} element marked xsi:nil");
 ```
 
-The code prints `xsi:nil is true`. It is part of the [namespaces sample](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/14_Namespaces.cs). For namespaces with the serializer, see [Use XML namespaces](/guides/namespaces).
+For a registration whose `Plan` is nil, the code prints `1 element marked xsi:nil`. It is part of the [namespaces sample](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/14_Namespaces.cs). For namespaces with the serializer, see [Use XML namespaces](/guides/namespaces).
 
 ## Remarks
 

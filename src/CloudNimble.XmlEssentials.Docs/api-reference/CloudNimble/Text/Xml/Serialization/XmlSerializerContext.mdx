@@ -27,8 +27,9 @@ Provides metadata about a set of types that is relevant to XML serialization, an
 You don't use `XmlSerializerContext` directly. You declare a partial class that derives from it, list your types with `[XmlSerializable]`, and the source generator in the `XmlEssentials` package writes the rest of the class.
 
 ```csharp
-[XmlSerializable<Order>]
-public partial class OrderXmlContext : XmlSerializerContext
+[XmlSerializable<PurchaseOrder>]
+[XmlSerializable<OrderAcknowledgement>]
+public partial class OrdersXmlContext : XmlSerializerContext
 {
 }
 ```
@@ -36,9 +37,9 @@ public partial class OrderXmlContext : XmlSerializerContext
 The generated half adds a static `Default` instance, a parameterless constructor, a constructor that takes `XmlSerializerOptions`, one `XmlTypeInfo<T>` property for each type, and an implementation of `GetTypeInfo`. Pass a type info property, or the context itself, to an `XmlSerializer` overload:
 
 ```csharp
-string xml = XmlSerializer.Serialize(order, OrderXmlContext.Default.Order);
-
-Order? copy = XmlSerializer.Deserialize(xml, OrderXmlContext.Default.Order);
+using FileStream file = File.OpenRead(path);
+PurchaseOrder order = XmlSerializer.Deserialize(file, OrdersXmlContext.Default.PurchaseOrder)
+    ?? throw new InvalidDataException("The file holds a nil order.");
 ```
 
 A context is bound to one `XmlSerializerOptions` instance, available from `Options`. The constructor makes the context the `TypeInfoResolver` of those options.
@@ -51,54 +52,77 @@ This class is analogous to `JsonSerializerContext` in `System.Text.Json`.
 
 ## Examples
 
-### Serialize and deserialize with generated type info
+### Read with generated type info
+
+The following example reads `artifacts/orders/purchase-order.xml` with the type info of `OrdersXmlContext`:
 
 ```csharp
-Order order = CreateOrder();
+using FileStream file = File.OpenRead(path);
+PurchaseOrder order = XmlSerializer.Deserialize(file, OrdersXmlContext.Default.PurchaseOrder)
+    ?? throw new InvalidDataException("The file holds a nil order.");
 
-string xml = XmlSerializer.Serialize(order, OrderXmlContext.Default.Order);
-output.WriteLine(xml);
+output.WriteLine($"Order {order.Id} from {order.Customer}");
+foreach (OrderLine line in order.Lines)
+{
+    output.WriteLine($"  {line.Quantity} x {line.Description} at {line.UnitPrice}");
+}
 
-Order? copy = XmlSerializer.Deserialize(xml, OrderXmlContext.Default.Order);
-output.WriteLine($"Order {copy!.Id} for {copy.Customer}: {copy.Lines.Count} lines");
+output.WriteLine($"Total: {order.Lines.Sum(line => line.Quantity * line.UnitPrice)}");
 ```
 
 The code produces the following output:
 
 ```text
-<?xml version="1.0" encoding="utf-8"?><Order Id="1042"><Customer>Ada</Customer><Line><Quantity>1</Quantity><Sku>KB-01</Sku></Line><Line><Quantity>2</Quantity><Sku>MS-02</Sku></Line></Order>
-Order 1042 for Ada: 2 lines
+Order 1042 from Contoso Pharmacy
+  4 x Wireless keyboard at 49.95
+  4 x Ergonomic mouse at 34.50
+  2 x 27-inch monitor at 289.00
+  2 x USB-C dock at 129.99
+  3 x Noise-cancelling headset at 79.00
+  6 x HDMI cable, 2 m at 8.75
+Total: 1465.28
 ```
 
 ### Create a context from your own options
 
-```csharp
-var options = new XmlSerializerOptions
-{
-    NewLine = "\n",
-    OmitXmlDeclaration = true,
-    WriteIndented = true,
-};
-var context = new OrderXmlContext(options);
+Create the context once, from the options it writes with, and keep it:
 
-string xml = XmlSerializer.Serialize(CreateOrder(), context.Order);
-output.WriteLine(xml);
+```csharp
+private static readonly BillingXmlContext s_billing = new(new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" });
 ```
 
-The code produces the following output:
+The following example reads an order with one context and writes its invoice with the other:
+
+```csharp
+PurchaseOrder order = XmlSerializer.Deserialize(File.ReadAllBytes(orderPath), OrdersXmlContext.Default.PurchaseOrder)
+    ?? throw new InvalidDataException("The file holds a nil order.");
+
+var invoice = new Invoice
+{
+    Number = $"INV-{order.Id}",
+    OrderId = order.Id,
+    BillTo = order.Customer,
+    Issued = order.Placed,
+    Due = order.Placed.AddDays(30),
+    Amount = order.Lines.Sum(line => line.Quantity * line.UnitPrice),
+};
+
+using FileStream file = File.Create(invoicePath);
+XmlSerializer.Serialize(file, invoice, s_billing.Invoice);
+```
+
+The invoice file contains:
 
 ```xml
-<Order Id="1042">
-  <Customer>Ada</Customer>
-  <Line>
-    <Quantity>1</Quantity>
-    <Sku>KB-01</Sku>
-  </Line>
-  <Line>
-    <Quantity>2</Quantity>
-    <Sku>MS-02</Sku>
-  </Line>
-</Order>
+<?xml version="1.0" encoding="utf-8"?>
+<Invoice>
+  <Number>INV-1042</Number>
+  <OrderId>1042</OrderId>
+  <BillTo>Contoso Pharmacy</BillTo>
+  <Issued>2026-03-14</Issued>
+  <Due>2026-04-13</Due>
+  <Amount>1465.28</Amount>
+</Invoice>
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/32_UseSourceGeneration.cs)
@@ -106,7 +130,7 @@ The code produces the following output:
 ## Best Practices
 
 - **Use `Default` unless you need other options.** It's created once and shared. When you do pass options to the constructor, create that context once and keep it.
-- **Prefer the `XmlTypeInfo<T>` properties to the context overloads.** `OrderXmlContext.Default.Order` fails to compile when the type isn't in the context. `XmlSerializer.Serialize(value, context)` finds out at run time.
+- **Prefer the `XmlTypeInfo<T>` properties to the context overloads.** `OrdersXmlContext.Default.PurchaseOrder` fails to compile when the type isn't in the context. `XmlSerializer.Serialize(value, context)` finds out at run time.
 - **List every root type.** A generated context uses no reflection: a type that it doesn't list and can't reach from a listed type is a `NotSupportedException`, unless it is a built-in value. That includes a collection or array type that you serialize as the document element, so list it too.
 - **Declare the naming policies, `DefaultPropertyMapping`, and `IncludeFields` you serialize with in `[XmlSourceGenerationOptions]`.** The write fast path is compiled for the values the attribute declares, and it's used when the run-time options agree with them. With other options a context in the default mode writes from the metadata, with the result the reflection resolver gives.
 - **Register a custom converter as you would without a context.** A context in the default mode or in `Metadata` mode uses a converter in `XmlSerializerOptions.Converters`, and a converter named by `[XmlConverter]` on a type or a member.
@@ -116,7 +140,7 @@ The code produces the following output:
 ## Considerations
 
 - **The constructor changes the options you pass.** It sets `TypeInfoResolver` on them, and throws `InvalidOperationException` when they're read-only. `XmlSerializerOptions.Default`, `Web`, `Strict`, and `Bcl` are read-only. If you pass the same options to two contexts, the second one becomes the resolver.
-- **A type info property belongs to the context's options.** `OrderXmlContext.Default.Order.Options` is the options of `Default`. Other options that ask the context for a type get type info of their own.
+- **A type info property belongs to the context's options.** `OrdersXmlContext.Default.PurchaseOrder.Options` is the options of `Default`. Other options that ask the context for a type get type info of their own.
 - **Contexts combine through `TypeInfoResolverChain`.** A generated `GetTypeInfo` returns `null` for a type the context neither lists nor reaches, unless the type is a built-in value, an XML value, `object`, or a type with a custom converter, so the next context in the chain is asked. The options that hold the chain decide how each type is written: a generated context creates type info for the options that ask. A context you write by hand answers with whatever its `GetTypeInfo(Type)` returns.
 - **A generated context follows every option.** In the default mode and in `Metadata` mode, the context gives the serializer metadata, and the engine that the reflection resolver uses reads and writes from it. Naming policies, `DefaultPropertyMapping`, `IncludeFields`, `IgnoreReadOnlyProperties`, `IgnoreReadOnlyFields`, `DefaultIgnoreCondition`, `ReferenceHandler`, custom converters, and the other settings of `XmlSerializerOptions` apply when the type info is created, with the result the reflection resolver gives.
 - **The write fast path is used when the options allow it.** In the default mode, the generator also writes a method that writes a type directly. The context uses it when the naming policies, `DefaultPropertyMapping`, and `IncludeFields` of the options equal what `[XmlSourceGenerationOptions]` declares, `IgnoreReadOnlyProperties` and `IgnoreReadOnlyFields` are `false`, there is no `ReferenceHandler`, and the options hold no custom converter for the type or for a simple type the method writes directly. With any other options the context writes from the metadata.

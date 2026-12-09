@@ -552,7 +552,7 @@ namespace CloudNimble.Text.Xml
         /// This method returns <see langword="false"/> in every case where
         /// <see cref="Parse(ReadOnlySpan{byte}, XmlDocumentOptions)"/> throws an <see cref="XmlException"/>.
         /// </remarks>
-        public static bool TryParse(ReadOnlySpan<byte> xml, XmlDocumentOptions options, out XmlDocument? document)
+        public static bool TryParse(ReadOnlySpan<byte> xml, XmlDocumentOptions options, [NotNullWhen(true)] out XmlDocument? document)
         {
             try
             {

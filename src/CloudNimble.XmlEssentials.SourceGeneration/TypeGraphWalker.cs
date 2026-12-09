@@ -347,181 +347,12 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             if (symbol is INamedTypeSymbol closedType)
             {
                 var inferred = new List<ITypeSymbol>();
-                AddClosedDerivedTypes(closedType, inferred);
+                ClosedTypeHierarchy.AddClosedDerivedTypes(closedType, inferred, known);
                 foreach (var derived in inferred)
                 {
                     VisitReachable(derived, SymbolHelpers.LocationOf(derived), options, emitSerialization, seen, specs, diagnostics, known);
                 }
             }
-        }
-
-        /// <summary>
-        /// Returns the types the compiler lists as derived from a closed type, or null when <paramref name="symbol"/> is not a closed type.
-        /// </summary>
-        /// <param name="symbol">A type or a member.</param>
-        /// <returns>
-        /// The derived types as they are declared: a generic one without type arguments. The list is empty for a
-        /// closed type nothing derives from.
-        /// </returns>
-        /// <remarks>
-        /// The compiler answers for a closed type of the source and of a referenced assembly alike, through
-        /// <see cref="ITypeSymbol.IsClosed"/> and <see cref="ITypeSymbol.GetClosedDerivedTypeInfo"/>. The derived
-        /// types it gives are those <c>IsClosedTypeAttribute.DerivedTypes</c> lists at run time, which is what the
-        /// reflection resolver reads. The compiler does not return that attribute from
-        /// <see cref="ISymbol.GetAttributes"/>, so it cannot be read from there.
-        /// <para>
-        /// Before .NET 11 the base library has no <c>IsClosedTypeAttribute</c>. A program may declare one so that
-        /// the compiler accepts <see langword="closed"/>, but the runtime library built for that .NET infers no
-        /// derived types, so the type is not treated as closed here either, and the generated context does what
-        /// the reflection resolver does.
-        /// </para>
-        /// </remarks>
-        internal static List<INamedTypeSymbol>? ClosedDerivedTypes(ISymbol symbol)
-        {
-            if (symbol is not INamedTypeSymbol { IsClosed: true } type || !BaseLibraryHasClosedTypes(type))
-            {
-                return null;
-            }
-
-            var listed = new List<INamedTypeSymbol>();
-            foreach (var derived in type.OriginalDefinition.GetClosedDerivedTypeInfo(default).ClosedDerivedTypes)
-            {
-                // A generic derived type is given constructed over the type parameters of the closed type. It is
-                // listed as declared, and given the arguments of the closed type where it is used.
-                listed.Add(derived.OriginalDefinition);
-            }
-
-            return listed;
-        }
-
-        /// <summary>
-        /// Returns whether the base library the program is built against defines the attribute the compiler writes
-        /// on a closed type, which it does from .NET 11.
-        /// </summary>
-        /// <param name="type">A closed type.</param>
-        /// <returns><see langword="true"/> when <see cref="object"/> comes from a base library that has <c>IsClosedTypeAttribute</c>.</returns>
-        internal static bool BaseLibraryHasClosedTypes(INamedTypeSymbol type)
-        {
-            var root = type;
-            while (root.BaseType is { } baseType)
-            {
-                root = baseType;
-            }
-
-            return root.ContainingAssembly.GetTypeByMetadataName("System.Runtime.CompilerServices.IsClosedTypeAttribute") is not null;
-        }
-
-        /// <summary>
-        /// Returns a derived type of a closed type with the type arguments it has for that closed type.
-        /// </summary>
-        /// <param name="closedType">The closed type, with its type arguments.</param>
-        /// <param name="listed">A derived type as <see cref="ClosedDerivedTypes"/> lists it: as it is declared.</param>
-        /// <param name="isGeneric">When this method returns, whether the derived type was given the type arguments of <paramref name="closedType"/>.</param>
-        /// <returns>The derived type, or null when it is not a derived type of <paramref name="closedType"/> with these arguments.</returns>
-        internal static INamedTypeSymbol? ConstructClosedDerived(INamedTypeSymbol closedType, INamedTypeSymbol listed, out bool isGeneric)
-        {
-            var derived = listed;
-
-            // ClosedDerivedTypes gives each type as its OriginalDefinition, so a generic one is its definition, never unbound.
-            isGeneric = derived.IsGenericType;
-            if (isGeneric)
-            {
-                if (derived.Arity != closedType.TypeArguments.Length)
-                {
-                    return null;
-                }
-
-                derived = derived.Construct([.. closedType.TypeArguments]);
-            }
-
-            return DerivesFrom(derived, closedType) ? derived : null;
-        }
-
-        /// <summary>
-        /// Adds the generic derived types of a closed type, each with the closed type it derives from.
-        /// </summary>
-        /// <param name="closedType">A type that may be closed.</param>
-        /// <param name="pairs">The list the pairs are added to: the closed type and the derived type, both with their type arguments.</param>
-        /// <remarks>
-        /// The runtime library cannot give a generic type its arguments under Native AOT, so the generated
-        /// metadata names each constructed type. A derived type that is closed itself is followed, as
-        /// <see cref="AddClosedDerivedTypes"/> follows it.
-        /// </remarks>
-        internal static void AddClosedDerivedPairs(INamedTypeSymbol closedType, List<(string Closed, string Derived)> pairs)
-        {
-            if (ClosedDerivedTypes(closedType) is not { } listedTypes)
-            {
-                return;
-            }
-
-            foreach (var listed in listedTypes)
-            {
-                if (ConstructClosedDerived(closedType, listed, out var isGeneric) is not { } derived)
-                {
-                    continue;
-                }
-
-                if (isGeneric)
-                {
-                    pairs.Add((SymbolHelpers.FullName(closedType), SymbolHelpers.FullName(derived)));
-                }
-
-                AddClosedDerivedPairs(derived, pairs);
-            }
-        }
-
-        /// <summary>
-        /// Adds the derived types of a closed type that an instance can have.
-        /// </summary>
-        /// <param name="closedType">A type that may be closed.</param>
-        /// <param name="found">The list the types are added to.</param>
-        /// <remarks>
-        /// A derived type that is closed itself cannot be created, so its own derived types are added in its
-        /// place. A generic derived type is a derived type of <paramref name="closedType"/> when it takes the same
-        /// type arguments, so it is given them.
-        /// </remarks>
-        internal static void AddClosedDerivedTypes(INamedTypeSymbol closedType, List<ITypeSymbol> found)
-        {
-            if (ClosedDerivedTypes(closedType) is not { } listedTypes)
-            {
-                return;
-            }
-
-            foreach (var listed in listedTypes)
-            {
-                if (ConstructClosedDerived(closedType, listed, out _) is not { } derived)
-                {
-                    continue;
-                }
-
-                if (ClosedDerivedTypes(derived) is not null)
-                {
-                    AddClosedDerivedTypes(derived, found);
-                }
-                else
-                {
-                    found.Add(derived);
-                }
-            }
-        }
-
-        /// <summary>
-        /// Returns whether <paramref name="type"/> has <paramref name="baseType"/> among its base types.
-        /// </summary>
-        /// <param name="type">The type.</param>
-        /// <param name="baseType">The base type to look for.</param>
-        /// <returns><see langword="true"/> when the type derives from the base type.</returns>
-        internal static bool DerivesFrom(INamedTypeSymbol type, INamedTypeSymbol baseType)
-        {
-            for (var current = type.BaseType; current is not null; current = current.BaseType)
-            {
-                if (SymbolEqualityComparer.Default.Equals(current, baseType))
-                {
-                    return true;
-                }
-            }
-
-            return false;
         }
 
         /// <summary>
@@ -734,7 +565,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// Returns whether <paramref name="type"/> cannot be serialized: a pointer, a function pointer, a ref struct, or a native integer.
         /// </summary>
         /// <param name="type">The type.</param>
-        /// <returns><see langword="true"/> when XMLESS002 applies.</returns>
+        /// <returns><see langword="true"/> when XMLESS1000 applies.</returns>
         /// <remarks>
         /// <c>nint</c> and <c>nuint</c> are <see cref="System.IntPtr"/> and <see cref="System.UIntPtr"/>, whose
         /// <see cref="ITypeSymbol.SpecialType"/> names them, so their names need no test of their own.
@@ -760,7 +591,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// when <see cref="IsUnsupported"/> refuses it, or what <see cref="FindUnrepresentable"/> finds inside it.
         /// </summary>
         /// <param name="type">The type.</param>
-        /// <returns>The type XMLESS002 names, or <see langword="null"/> when nothing is found.</returns>
+        /// <returns>The type XMLESS1000 names, or <see langword="null"/> when nothing is found.</returns>
         internal static ITypeSymbol? FindUnsupported(ITypeSymbol type)
         {
             return IsUnsupported(type) ? type : FindUnrepresentable(type);
@@ -1001,8 +832,9 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// A constructor marked <c>[XmlConstructor]</c> is used. Otherwise the public parameterless constructor
         /// is used, and a value type is created as its default. Otherwise the one public constructor with
         /// parameters is used, as in System.Text.Json and in the reflection resolver. A parameter no
-        /// member fills must have a default value. XMLESS005 is reported when the choice is ambiguous, and
-        /// XMLESS002 when no constructor can be used. A constructor that is not accessible is called through an accessor.
+        /// member fills must have a default value. XMLESS1100 is reported when the choice is ambiguous, XMLESS1101
+        /// when there is no constructor to choose, and XMLESS1102 when a parameter of the chosen one fills no member and
+        /// has no default value. A constructor that is not accessible is called through an accessor.
         /// </remarks>
         internal static void BindConstructor(INamedTypeSymbol type, List<MemberSpec> members, List<Diagnostic> diagnostics, KnownSymbols known, out IMethodSymbol? chosenConstructor)
         {
@@ -1028,7 +860,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             {
                 // There is no public constructor, and no parameterless one the generated code may call, so there
                 // is nothing the metadata can create the object with.
-                diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.UnsupportedType, type.Locations[0], type.ToDisplayString()));
+                diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.NoCallableConstructor, type.Locations[0], type.ToDisplayString()));
                 return;
             }
 
@@ -1063,7 +895,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                     // of the call, which only a parameter with a default value allows.
                     if (!parameter.HasExplicitDefaultValue)
                     {
-                        diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.UnsupportedType, type.Locations[0], type.ToDisplayString()));
+                        diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.ConstructorParameterFillsNoMember, type.Locations[0], type.ToDisplayString(), parameter.Name));
                         return;
                     }
 
@@ -1177,7 +1009,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// </remarks>
         internal static bool DeclaresDerivedTypes(ISymbol symbol, KnownSymbols known)
         {
-            return ClosedDerivedTypes(symbol) is not null || SymbolHelpers.GetAttribute(symbol, known.DerivedTypeAttribute) is not null;
+            return ClosedTypeHierarchy.IsClosedType(symbol) || SymbolHelpers.GetAttribute(symbol, known.DerivedTypeAttribute) is not null;
         }
 
         /// <summary>

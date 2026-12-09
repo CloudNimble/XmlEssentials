@@ -24,4 +24,12 @@
         </AdditionalFiles>
     </ItemGroup>
 
+    <ItemGroup>
+        <!-- The SDK leaves project files out of its default items, and one artifact is a project file to edit. -->
+        <None Include="artifacts\**\*.csproj" />
+        <None Update="artifacts\**\*">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </None>
+    </ItemGroup>
+
 </Project>

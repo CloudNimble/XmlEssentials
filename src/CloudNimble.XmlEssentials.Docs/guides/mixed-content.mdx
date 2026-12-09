@@ -28,44 +28,53 @@ public sealed class Paragraph
 }
 ```
 
-```csharp Program.cs
-string xml = "<Paragraph>Press <Key>Ctrl</Key> and <Key>S</Key> to save.</Paragraph>";
+A help topic, [*artifacts/help/save-your-work.xml*](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/artifacts/help/save-your-work.xml), is one sentence with markup in it:
 
-Paragraph? paragraph = XmlSerializer.Deserialize<Paragraph>(xml);
-foreach (XmlMixedContentItem item in paragraph!.Content)
+```xml save-your-work.xml
+<Paragraph>Press <Key>Ctrl</Key>+<Key>S</Key> to save. Saved files go to <Path>Documents/Contoso</Path>.</Paragraph>
+```
+
+This sample renders the topic as plain text, then adds a note to it and writes it back:
+
+```csharp Program.cs
+using FileStream file = File.OpenRead(path);
+Paragraph topic = XmlSerializer.Deserialize<Paragraph>(file)
+    ?? throw new InvalidDataException("The file holds a nil paragraph.");
+
+foreach (XmlMixedContentItem item in topic.Content)
 {
     switch (item)
     {
         case XmlMixedText text:
-            output.WriteLine($"Text: \"{text.Text}\"");
+            output.Write(text.Text);
+            break;
+        case XmlMixedElement { Element: { LocalName: "Key" } key }:
+            output.Write($"[{key.InnerText}]");
             break;
         case XmlMixedElement { Element: { } element }:
-            output.WriteLine($"Element: {element.LocalName} = {element.InnerText}");
+            output.Write(element.InnerText);
             break;
     }
 }
 
-var note = new XmlElementNode("Note");
-note.Add(new XmlTextNode("Changes are saved to disk."));
-paragraph.Content.Add(new XmlMixedText(" "));
-paragraph.Content.Add(new XmlMixedElement(note));
+output.WriteLine();
+
+var note = new XmlElementNode("Note") { InnerText = "Unsaved changes are kept for 24 hours." };
+topic.Content.Add(new XmlMixedText(" "));
+topic.Content.Add(new XmlMixedElement(note));
 
 var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-output.WriteLine(XmlSerializer.Serialize(paragraph, options));
+output.WriteLine(XmlSerializer.Serialize(topic, options));
 ```
 
 The code produces the following output:
 
 ```text
-Text: "Press "
-Element: Key = Ctrl
-Text: " and "
-Element: Key = S
-Text: " to save."
-<Paragraph>Press <Key>Ctrl</Key> and <Key>S</Key> to save. <Note>Changes are saved to disk.</Note></Paragraph>
+Press [Ctrl]+[S] to save. Saved files go to Documents/Contoso.
+<Paragraph>Press <Key>Ctrl</Key>+<Key>S</Key> to save. Saved files go to <Path>Documents/Contoso</Path>. <Note>Unsaved changes are kept for 24 hours.</Note></Paragraph>
 ```
 
-The spaces around each `<Key>` element are part of the text runs, so the sentence is written back exactly as it was read.
+The text around each element is part of the text runs, so the sentence is written back exactly as it was read.
 
 Know the following before you rely on mixed content:
 
@@ -98,19 +107,16 @@ public sealed class Script
 var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
 var script = new Script { Language = "js", Code = "if (a < b && b > 0) { run(); }" };
 
-string xml = XmlSerializer.Serialize(script, options);
-output.WriteLine(xml);
-
-Script? copy = XmlSerializer.Deserialize<Script>(xml, options);
-output.WriteLine(copy!.Code);
+output.WriteLine(XmlSerializer.Serialize(script, options));
 ```
 
 The code produces the following output:
 
 ```text
 <Script language="js"><![CDATA[if (a < b && b > 0) { run(); }]]></Script>
-if (a < b && b > 0) { run(); }
 ```
+
+Reading the element back gives `Code` the text `if (a < b && b > 0) { run(); }` again.
 
 `[XmlCData]` follows the rules of `[XmlText]`, which maps a member to the element's text without CDATA:
 
@@ -143,41 +149,59 @@ public sealed class Settings
 }
 ```
 
+An editor keeps its settings in a file that newer versions of the editor add to. This version knows only `Theme`, and it must not lose what it doesn't know when it saves. The file, [*artifacts/config/editor-settings.xml*](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/artifacts/config/editor-settings.xml):
+
+```xml editor-settings.xml
+<?xml version="1.0" encoding="utf-8"?>
+<Settings version="2" xmlns:ui="urn:example:ui" ui:density="compact">
+  <Theme>Dark</Theme>
+  <Telemetry enabled="false" />
+  <ui:Font size="14">Cascadia Code</ui:Font>
+</Settings>
+```
+
 ```csharp Program.cs
-string xml = """
-    <Settings version="2" xmlns:ui="urn:example:ui" ui:density="compact">
-      <Theme>Dark</Theme>
-      <Telemetry enabled="false" />
-      <ui:Font size="14">Cascadia Code</ui:Font>
-    </Settings>
-    """;
+var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" };
 
-Settings? settings = XmlSerializer.Deserialize<Settings>(xml);
-output.WriteLine($"Theme: {settings!.Theme}");
-
-foreach (KeyValuePair<XmlName, string> attribute in settings.Extra!.Attributes)
+Settings settings;
+using (FileStream file = File.OpenRead(path))
 {
-    output.WriteLine($"Attribute: {attribute.Key} = {attribute.Value}");
+    settings = XmlSerializer.Deserialize<Settings>(file, options)
+        ?? throw new InvalidDataException("The file holds nil settings.");
 }
 
-foreach (XmlElementNode element in settings.Extra.Elements)
+output.WriteLine($"Theme: {settings.Theme}");
+foreach (KeyValuePair<XmlName, string> attribute in settings.Extra?.Attributes ?? [])
 {
-    output.WriteLine($"Element: {element.LocalName}");
+    output.WriteLine($"Kept attribute: {attribute.Key} = {attribute.Value}");
+}
+
+foreach (XmlElementNode element in settings.Extra?.Elements ?? [])
+{
+    output.WriteLine($"Kept element: {element.LocalName}");
 }
 
 settings.Theme = "Light";
-var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n", OmitXmlDeclaration = true };
-output.WriteLine(XmlSerializer.Serialize(settings, options));
+using (FileStream file = File.Create(path))
+{
+    XmlSerializer.Serialize(file, settings, options);
+}
 ```
 
 The code produces the following output:
 
 ```text
 Theme: Dark
-Attribute: version = 2
-Attribute: ui:density = compact
-Element: Telemetry
-Element: Font
+Kept attribute: version = 2
+Kept attribute: ui:density = compact
+Kept element: Telemetry
+Kept element: Font
+```
+
+The file now contains:
+
+```xml editor-settings.xml
+<?xml version="1.0" encoding="utf-8"?>
 <Settings version="2" xmlns:ui="urn:example:ui" ui:density="compact">
   <Theme>Light</Theme>
   <Telemetry enabled="false"/>
@@ -185,7 +209,7 @@ Element: Font
 </Settings>
 ```
 
-The type knows only about `Theme`, and the document survives the round trip with the attributes, the `Telemetry` element, and the namespaced `Font` element intact.
+The type knows only about `Theme`, and the file survives the round trip with the attributes, the `Telemetry` element, and the namespaced `Font` element intact. For a file with nothing to keep, such as *editor-settings-plain.xml*, `Extra` is `null`, which is why the loops use `?.`.
 
 Details that matter:
 
@@ -203,15 +227,13 @@ Details that matter:
 When a type has no extension data member, `XmlSerializerOptions.UnmappedMemberHandling` decides what happens to unmapped content. The default, `XmlUnmappedMemberHandling.Skip`, ignores it. `XmlUnmappedMemberHandling.Disallow` treats it as an error, as `JsonUnmappedMemberHandling.Disallow` does.
 
 ```csharp Program.cs
-string xml = "<Contact><Name>Ada</Name><Phone>555-0100</Phone></Contact>";
+var options = new XmlSerializerOptions { UnmappedMemberHandling = XmlUnmappedMemberHandling.Disallow };
 
-Contact? contact = XmlSerializer.Deserialize<Contact>(xml);
-output.WriteLine(contact!.Name);
-
-var strict = new XmlSerializerOptions { UnmappedMemberHandling = XmlUnmappedMemberHandling.Disallow };
 try
 {
-    XmlSerializer.Deserialize<Contact>(xml, strict);
+    using FileStream file = File.OpenRead(path);
+    XmlSerializer.Deserialize<PurchaseOrder>(file, options);
+    output.WriteLine("Every element and attribute maps to the type");
 }
 catch (XmlException ex)
 {
@@ -219,18 +241,17 @@ catch (XmlException ex)
 }
 ```
 
-The code produces the following output:
+For an order from a partner on a newer version of the format, the code produces the following output:
 
 ```text
-Ada
-Unknown element 'Phone'. Path: /Contact | LineNumber: 1 | BytePositionInLine: 33.
+Unknown attribute 'schemaVersion'. Path: /PurchaseOrder | LineNumber: 3 | BytePositionInLine: 34.
 ```
 
-An unmapped attribute fails the same way, with a message that names the attribute: `Unknown attribute 'a'. Path: /Contact | LineNumber: 1 | BytePositionInLine: 15.` The `XmlSerializerOptions.Strict` preset sets `Disallow` for you.
+An unmapped element fails the same way, with a message that names the element. The `XmlSerializerOptions.Strict` preset sets `Disallow` for you.
 
 An extension data member takes precedence. A type that has one accepts unmapped content even when the options say `Disallow`, because the content is mapped: it goes to that member.
 
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/18_MixedContent.cs)
+[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/07_DeserializeFromXml.cs)
 
 ## See also
 

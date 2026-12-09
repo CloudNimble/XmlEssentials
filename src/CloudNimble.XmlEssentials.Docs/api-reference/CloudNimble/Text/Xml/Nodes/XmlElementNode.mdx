@@ -33,27 +33,55 @@ The members you use most:
 - `SetAttribute` adds an attribute or changes the value of one that exists.
 - `AddElement` creates a child element, appends it, and returns it.
 - `Add` appends any node.
-- The indexer (`order["Item"]`) returns the first child element with a local name, or `null`.
+- The indexer (`group["PackageReference"]`) returns the first child element with a local name, or `null`.
 - `InnerText` gets the text inside the element, or replaces the element's children with one text node.
 
+The sample builds the `sitemap.xml` of a web site and writes it to a file.
+
 ```csharp
-var order = new XmlElementNode("Order");
-order.SetAttribute("id", "1042");
+const string sitemap = "http://www.sitemaps.org/schemas/sitemap/0.9";
+string xhtml = KnownNamespaces.Sitemap["xhtml"];
+(string Url, DateOnly Modified, string? French)[] pages =
+[
+    ("https://inventory.contoso.example/", new DateOnly(2026, 3, 16), "https://inventory.contoso.example/fr/"),
+    ("https://inventory.contoso.example/pricing", new DateOnly(2026, 2, 2), "https://inventory.contoso.example/fr/tarifs"),
+    ("https://inventory.contoso.example/releases", new DateOnly(2026, 3, 16), null),
+];
 
-XmlElementNode customer = order.AddElement("Customer");
-customer.Add(new XmlTextNode("Ada Lovelace"));
+var urlset = new XmlElementNode("urlset", sitemap);
+urlset.Attributes.Add(new XmlAttributeNode("xhtml", xhtml, XmlNamespaces.Xmlns, "xmlns"));
 
-order.AddElement("Item").InnerText = "Keyboard";
-order.AddElement("Item").InnerText = "Mouse & pad";
-order.AddElement("Notes");
+foreach ((string url, DateOnly modified, string? french) in pages)
+{
+    XmlElementNode page = urlset.AddElement("url", sitemap);
+    page.AddElement("loc", sitemap).InnerText = url;
+    page.AddElement("lastmod", sitemap).InnerText = modified.ToString("yyyy-MM-dd");
 
-output.WriteLine(order.ToString());
+    if (french is not null)
+    {
+        var alternate = new XmlElementNode("link", xhtml, "xhtml");
+        alternate.SetAttribute("rel", "alternate");
+        alternate.SetAttribute("hreflang", "fr");
+        alternate.SetAttribute("href", french);
+        page.Add(alternate);
+    }
+}
+
+using FileStream file = File.Create(path);
+using var writer = new Utf8XmlWriter(file, new XmlWriterOptions { Indented = true, NewLine = "\n" });
+urlset.WriteTo(writer);
 ```
 
-The code produces the following output:
+The file starts like this:
 
 ```xml
-<Order id="1042"><Customer>Ada Lovelace</Customer><Item>Keyboard</Item><Item>Mouse &amp; pad</Item><Notes/></Order>
+<?xml version="1.0" encoding="utf-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://inventory.contoso.example/</loc>
+    <lastmod>2026-03-16</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://inventory.contoso.example/fr/"/>
+  </url>
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/29_BuildWithXmlNode.cs)
@@ -65,85 +93,61 @@ Enumerating the element enumerates [XmlElementNode.Children](/api-reference/Clou
 
 ## Examples
 
-### Add and insert children
+### Change an attribute, or add a child laid out like the others
+
+The sample sets the version of a package in a project file. When the project has no reference to the package, it copies the last reference with `DeepClone`, and the text node before it when the file has one, so that the new reference gets the same line break and indentation.
 
 ```csharp
-var order = (XmlElementNode)XmlNode.Parse("""<Order><Item>Keyboard</Item></Order>""")!;
+var project = (XmlElementNode)XmlNode.Parse(File.ReadAllText(path));
+XmlElementNode packages = project.OfType<XmlElementNode>().First(group => group["PackageReference"] is not null);
+XmlElementNode? reference = packages.OfType<XmlElementNode>()
+    .FirstOrDefault(item => item.Attributes["Include"]?.Value == package);
 
-order.AddElement("Item").InnerText = "Mouse";
+if (reference is null)
+{
+    // Copy the last reference, and the line break and indentation before it when the file has them, so that the new one looks like the rest.
+    XmlNodeList items = packages.Children;
+    int last = items.IndexOf(packages.OfType<XmlElementNode>().Last());
+    reference = (XmlElementNode)items[last].DeepClone();
+    reference.SetAttribute("Include", package);
+    items.Insert(last + 1, reference);
+    if (items.ElementAtOrDefault(last - 1) is XmlTextNode indentation)
+    {
+        items.Insert(last + 1, indentation.DeepClone());
+    }
+}
 
-var customer = new XmlElementNode("Customer");
-customer.InnerText = "Ada Lovelace";
-order.Children.Insert(0, customer);
+reference.SetAttribute("Version", version);
 
-order.Children.Insert(1, new XmlCommentNode(" items "));
-
-output.WriteLine(order.ToString());
+using FileStream file = File.Create(path);
+using var writer = new Utf8XmlWriter(file, new XmlWriterOptions
+{
+    EmptyElementStyle = XmlEmptyElementStyle.SelfClosingWithSpace,
+    NewLine = "\n",
+    OmitXmlDeclaration = true,
+});
+project.WriteTo(writer);
 ```
 
-The code produces the following output:
+For a copy of `artifacts/build/Contoso.Inventory.Api.csproj`, `Polly`, and `8.5.2`, the file now has:
 
 ```xml
-<Order><Customer>Ada Lovelace</Customer><!-- items --><Item>Keyboard</Item><Item>Mouse</Item></Order>
+  <ItemGroup>
+    <PackageReference Update="Meziantou.Analyzer" Version="3.0.344" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.0" />
+    <PackageReference Include="Serilog.AspNetCore" Version="9.0.0" />
+    <PackageReference Include="XmlEssentials" Version="1.0.0" />
+    <PackageReference Include="Polly" Version="8.5.2" />
+  </ItemGroup>
 ```
 
-### Set, change, and remove attributes
-
-```csharp
-var order = (XmlElementNode)XmlNode.Parse("""<Order id="1042" status="open" draft="true"/>""")!;
-
-order.SetAttribute("status", "shipped");
-order.SetAttribute("carrier", "Contoso Freight");
-order.Attributes["id"]!.Value = "1043";
-
-XmlAttributeNode draft = order.Attributes["draft"]!;
-order.Attributes.Remove(draft);
-
-output.WriteLine(order.ToString());
-```
-
-The code produces the following output:
-
-```xml
-<Order id="1043" status="shipped" carrier="Contoso Freight"/>
-```
+With `Serilog.AspNetCore` and `9.0.1`, `SetAttribute` changes the version in place, and that's the only change to the file.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/30_ChangeWithXmlNode.cs)
 
 ### Put elements and attributes in namespaces
 
-```csharp
-const string atom = "http://www.w3.org/2005/Atom";
-const string dc = "http://purl.org/dc/elements/1.1/";
-
-var feed = new XmlElementNode("feed", atom);
-feed.AddElement("title", atom).InnerText = "Release notes";
-
-var creator = new XmlElementNode("creator", dc, "dc");
-creator.InnerText = "Ada Lovelace";
-feed.Add(creator);
-
-XmlElementNode link = feed.AddElement("link", atom);
-link.SetAttribute("href", "https://example.com/");
-link.Attributes.Add(new XmlAttributeNode("language", "en", dc, "dc"));
-
-output.WriteLine(feed.ToString());
-
-feed.Attributes.Add(new XmlAttributeNode("dc", dc, XmlNamespaces.Xmlns, "xmlns"));
-output.WriteLine(feed.ToString());
-
-output.WriteLine($"{creator.Prefix}:{creator.LocalName} is in {creator.NamespaceUri}");
-```
-
-The code produces the following output:
-
-```text
-<feed xmlns="http://www.w3.org/2005/Atom"><title>Release notes</title><dc:creator xmlns:dc="http://purl.org/dc/elements/1.1/">Ada Lovelace</dc:creator><link href="https://example.com/" xmlns:dc="http://purl.org/dc/elements/1.1/" dc:language="en"/></feed>
-<feed xmlns="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/"><title>Release notes</title><dc:creator>Ada Lovelace</dc:creator><link href="https://example.com/" dc:language="en"/></feed>
-dc:creator is in http://purl.org/dc/elements/1.1/
-```
-
-The writer declares each namespace where a name first needs it. Adding an `xmlns:dc` declaration attribute to the root, as the second half does, declares the prefix once.
+An element with a namespace and no prefix is written with a default namespace declaration, and an element with a prefix is written with that prefix. A child doesn't inherit its parent's namespace, so pass it to every `AddElement`. To declare a prefix once, add the declaration to an ancestor as an attribute, `new XmlAttributeNode("xhtml", xhtml, XmlNamespaces.Xmlns, "xmlns")`, as the [sitemap sample](/guides/use-xmlnode#build-a-tree) does.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/29_BuildWithXmlNode.cs)
 

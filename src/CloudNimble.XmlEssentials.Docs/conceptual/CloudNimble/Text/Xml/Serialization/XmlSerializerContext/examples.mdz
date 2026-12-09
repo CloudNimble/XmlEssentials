@@ -1,51 +1,74 @@
-### Serialize and deserialize with generated type info
+### Read with generated type info
+
+The following example reads `artifacts/orders/purchase-order.xml` with the type info of `OrdersXmlContext`:
 
 ```csharp
-Order order = CreateOrder();
+using FileStream file = File.OpenRead(path);
+PurchaseOrder order = XmlSerializer.Deserialize(file, OrdersXmlContext.Default.PurchaseOrder)
+    ?? throw new InvalidDataException("The file holds a nil order.");
 
-string xml = XmlSerializer.Serialize(order, OrderXmlContext.Default.Order);
-output.WriteLine(xml);
+output.WriteLine($"Order {order.Id} from {order.Customer}");
+foreach (OrderLine line in order.Lines)
+{
+    output.WriteLine($"  {line.Quantity} x {line.Description} at {line.UnitPrice}");
+}
 
-Order? copy = XmlSerializer.Deserialize(xml, OrderXmlContext.Default.Order);
-output.WriteLine($"Order {copy!.Id} for {copy.Customer}: {copy.Lines.Count} lines");
+output.WriteLine($"Total: {order.Lines.Sum(line => line.Quantity * line.UnitPrice)}");
 ```
 
 The code produces the following output:
 
 ```text
-<?xml version="1.0" encoding="utf-8"?><Order Id="1042"><Customer>Ada</Customer><Line><Quantity>1</Quantity><Sku>KB-01</Sku></Line><Line><Quantity>2</Quantity><Sku>MS-02</Sku></Line></Order>
-Order 1042 for Ada: 2 lines
+Order 1042 from Contoso Pharmacy
+  4 x Wireless keyboard at 49.95
+  4 x Ergonomic mouse at 34.50
+  2 x 27-inch monitor at 289.00
+  2 x USB-C dock at 129.99
+  3 x Noise-cancelling headset at 79.00
+  6 x HDMI cable, 2 m at 8.75
+Total: 1465.28
 ```
 
 ### Create a context from your own options
 
-```csharp
-var options = new XmlSerializerOptions
-{
-    NewLine = "\n",
-    OmitXmlDeclaration = true,
-    WriteIndented = true,
-};
-var context = new OrderXmlContext(options);
+Create the context once, from the options it writes with, and keep it:
 
-string xml = XmlSerializer.Serialize(CreateOrder(), context.Order);
-output.WriteLine(xml);
+```csharp
+private static readonly BillingXmlContext s_billing = new(new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" });
 ```
 
-The code produces the following output:
+The following example reads an order with one context and writes its invoice with the other:
+
+```csharp
+PurchaseOrder order = XmlSerializer.Deserialize(File.ReadAllBytes(orderPath), OrdersXmlContext.Default.PurchaseOrder)
+    ?? throw new InvalidDataException("The file holds a nil order.");
+
+var invoice = new Invoice
+{
+    Number = $"INV-{order.Id}",
+    OrderId = order.Id,
+    BillTo = order.Customer,
+    Issued = order.Placed,
+    Due = order.Placed.AddDays(30),
+    Amount = order.Lines.Sum(line => line.Quantity * line.UnitPrice),
+};
+
+using FileStream file = File.Create(invoicePath);
+XmlSerializer.Serialize(file, invoice, s_billing.Invoice);
+```
+
+The invoice file contains:
 
 ```xml
-<Order Id="1042">
-  <Customer>Ada</Customer>
-  <Line>
-    <Quantity>1</Quantity>
-    <Sku>KB-01</Sku>
-  </Line>
-  <Line>
-    <Quantity>2</Quantity>
-    <Sku>MS-02</Sku>
-  </Line>
-</Order>
+<?xml version="1.0" encoding="utf-8"?>
+<Invoice>
+  <Number>INV-1042</Number>
+  <OrderId>1042</OrderId>
+  <BillTo>Contoso Pharmacy</BillTo>
+  <Issued>2026-03-14</Issued>
+  <Due>2026-04-13</Due>
+  <Amount>1465.28</Amount>
+</Invoice>
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/32_UseSourceGeneration.cs)

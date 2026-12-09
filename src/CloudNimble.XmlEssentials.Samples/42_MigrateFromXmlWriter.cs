@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.IO;
-using System.Text;
 using CloudNimble.Text.Xml;
 
 namespace CloudNimble.XmlEssentials.Samples
@@ -15,84 +14,58 @@ namespace CloudNimble.XmlEssentials.Samples
         #region Public Methods
 
         /// <summary>
-        /// Writes a fragment with no XML declaration into a buffer.
+        /// Writes the shop's price list to a file: a namespace, attributes, typed values, and a CDATA section.
         /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void Fragment(TextWriter output)
-        {
-            var buffer = new ArrayBufferWriter<byte>();
-            var options = new XmlWriterOptions { OmitXmlDeclaration = true };
-
-            using (var writer = new Utf8XmlWriter(buffer, options))
-            {
-                writer.WriteStartElement("Item");
-                writer.WriteAttributeString("sku", "KB-01");
-                writer.WriteStringValue("Keyboard");
-                writer.WriteEndElement();
-            }
-
-            output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
-        }
-
-        /// <summary>
-        /// Writes an indented inventory document to a stream: a namespace, an attribute, typed values, a comment, and a CDATA section.
-        /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void Run(TextWriter output)
+        /// <param name="path">The path of the file to create.</param>
+        public static void Run(string path)
         {
             const string ns = "urn:contoso:inventory";
+            (string Sku, string Name, decimal Price, bool InStock, string Notes)[] items =
+            [
+                ("KB-101", "Wireless keyboard", 49.95m, true, "<b>Ships in 2 days</b>"),
+                ("DK-310", "USB-C dock & charger", 129.99m, false, "<i>Back in April</i>"),
+            ];
 
-            using var stream = new MemoryStream();
-            var options = new XmlWriterOptions { Indented = true, NewLine = "\n" };
+            using FileStream file = File.Create(path);
+            using var writer = new Utf8XmlWriter(file, new XmlWriterOptions { Indented = true, NewLine = "\n" });
 
-            using (var writer = new Utf8XmlWriter(stream, options))
+            writer.WriteStartElement("inv", "PriceList", ns);
+            foreach ((string sku, string name, decimal price, bool inStock, string notes) in items)
             {
-                writer.WriteStartElement("inv", "Inventory", ns);
-
                 writer.WriteStartElement("inv", "Item", ns);
-                writer.WriteAttributeString("sku", "KB-01");
-                writer.WriteElementString("Name", ns, "Keyboard & stand");
+                writer.WriteAttributeString("sku", sku);
+                writer.WriteElementString("Name", ns, name);
 
                 writer.WriteStartElement("Price", ns);
-                writer.WriteNumberValue(49.90m);
+                writer.WriteNumberValue(price);
                 writer.WriteEndElement();
 
                 writer.WriteStartElement("InStock", ns);
-                writer.WriteBooleanValue(true);
+                writer.WriteBooleanValue(inStock);
                 writer.WriteEndElement();
 
                 writer.WriteStartElement("Notes", ns);
-                writer.WriteCData("<b>Ships in 2 days</b>");
-                writer.WriteEndElement();
-
+                writer.WriteCData(notes);
                 writer.WriteEndElement();
                 writer.WriteEndElement();
-                writer.Flush();
             }
 
-            output.WriteLine(Encoding.UTF8.GetString(stream.ToArray()));
+            writer.WriteEndElement();
         }
 
         /// <summary>
-        /// Disposes a writer that still has open elements. <c>System.Xml.XmlWriter</c> closes them; this writer throws.
+        /// Writes one item, with no XML declaration, to a response body that the host hands over as an
+        /// <see cref="IBufferWriter{T}"/>.
         /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void UnclosedElementIsRejected(TextWriter output)
+        /// <param name="body">The response body.</param>
+        public static void WriteResponseBody(IBufferWriter<byte> body)
         {
-            var buffer = new ArrayBufferWriter<byte>();
-            var writer = new Utf8XmlWriter(buffer);
+            using var writer = new Utf8XmlWriter(body, new XmlWriterOptions { OmitXmlDeclaration = true });
 
-            writer.WriteStartElement("Order");
             writer.WriteStartElement("Item");
-
-            try
-            {
-                writer.Dispose();
-            }
-            catch (XmlException ex)
-            {
-                output.WriteLine(ex.Message);
-            }
+            writer.WriteAttributeString("sku", "KB-101");
+            writer.WriteStringValue("Wireless keyboard");
+            writer.WriteEndElement();
         }
 
         #endregion

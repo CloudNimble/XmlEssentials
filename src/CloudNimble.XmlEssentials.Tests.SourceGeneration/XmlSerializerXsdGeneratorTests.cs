@@ -9,7 +9,7 @@ namespace CloudNimble.XmlEssentials.Tests
 {
 
     /// <summary>
-    /// XSD AdditionalFiles generator: POCOs, context, shared emit, XMLESS010–013.
+    /// XSD AdditionalFiles generator: POCOs, context, shared emit, and the XSD diagnostics XMLESS8000 to XMLESS9200.
     /// </summary>
     [TestClass]
     public class XmlSerializerXsdGeneratorTests
@@ -213,7 +213,7 @@ namespace CloudNimble.XmlEssentials.Tests
 
             // The type is in the file seller.xsd includes, and the diagnostic is in that file.
             GeneratorTestHost.DescribeSchemaDiagnostics(diagnostics, files).Should().Equal(
-                "Warning XMLESS018: The elements 'Buyer', 'Seller' share the type 'Company'. The generated class has one root name, 'Buyer'. @ common.xsd(6,3)-(6,17) xs:complexType");
+                "Warning XMLESS9100: The elements 'Buyer', 'Seller' share the type 'Company', and its class has one root name, 'Buyer'. @ common.xsd(6,3)-(6,17) xs:complexType");
             compilation.GetDiagnostics().Where(d => d.Severity is DiagnosticSeverity.Error).Select(d => d.ToString()).Should().BeEmpty();
             const string G = "XmlEssentials.Generated.";
             var context = "XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Party>, " + S + ".XmlSerializableAttribute<" + G + "Company>]";
@@ -261,7 +261,7 @@ namespace CloudNimble.XmlEssentials.Tests
             AdditionalText[] files = [new TestAdditionalText("a.xsd", first), new TestAdditionalText("b.xsd", second)];
             var (compilation, diagnostics, generated) = GeneratorTestHost.Run("public static class Marker { }", files, null);
             GeneratorTestHost.DescribeSchemaDiagnostics(diagnostics, files).Should().Equal(
-                "Error XMLESS012: The generated C# name 'Party' is used more than once @ b.xsd(1,18)-(1,22) name");
+                "Error XMLESS9000: The generated C# name 'Party' is used more than once. Rename one of the schema components that produce it. @ b.xsd(1,18)-(1,22) name");
             XmlSerializerGeneratorTests.Declared(compilation, generated).Should().Equal(
                 "class XmlEssentials.Generated.Party [" + S + ".XmlRootAttribute(\"A\")]",
                 "  required string Name [" + S + ".XmlElementAttribute(\"Name\", IsNullable = false)]",
@@ -298,10 +298,12 @@ namespace CloudNimble.XmlEssentials.Tests
             AdditionalText[] files = [new TestAdditionalText("a.xsd", first), new TestAdditionalText("b.xsd", second)];
             var (compilation, diagnostics, generated) = GeneratorTestHost.Run("public static class Marker { }", files, null);
 
-            // Both report the definition in b.xsd, the one that is not generated: a.xsd for the include, and b.xsd for itself.
+            // Both report the definition in b.xsd, the one that is not generated. For a.xsd the schema it makes with b.xsd
+            // defines Party twice, which XML Schema does not allow. b.xsd alone is a valid schema whose class has the name
+            // of the class a.xsd wrote.
             GeneratorTestHost.DescribeSchemaDiagnostics(diagnostics, files).Should().Equal(
-                "Error XMLESS012: The generated C# name 'Party' is used more than once @ b.xsd(1,18)-(1,22) name",
-                "Error XMLESS012: The generated C# name 'Party' is used more than once @ b.xsd(1,18)-(1,22) name");
+                "Error XMLESS8102: The complex type 'Party' is defined more than once. Remove one definition. @ b.xsd(1,18)-(1,22) name",
+                "Error XMLESS9000: The generated C# name 'Party' is used more than once. Rename one of the schema components that produce it. @ b.xsd(1,18)-(1,22) name");
             XmlSerializerGeneratorTests.Declared(compilation, generated).Should().Equal(
                 "class XmlEssentials.Generated.Party [" + S + ".XmlRootAttribute(\"A\")]",
                 "  required string Name [" + S + ".XmlElementAttribute(\"Name\", IsNullable = false)]",
@@ -310,7 +312,7 @@ namespace CloudNimble.XmlEssentials.Tests
         }
 
         [TestMethod]
-        public void MissingImport_ReportsXMLESS010()
+        public void MissingImport_ReportsXMLESS8000()
         {
             const string schema = """
                 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
@@ -327,11 +329,11 @@ namespace CloudNimble.XmlEssentials.Tests
             AdditionalText[] files = [new TestAdditionalText("root.xsd", schema)];
             var (_, diagnostics, _) = GeneratorTestHost.Run("public static class Marker { }", files, null);
             GeneratorTestHost.DescribeSchemaDiagnostics(diagnostics, files).Should().Equal(
-                "Error XMLESS010: Schema include/import 'missing.xsd' is not an AdditionalFile. @ root.xsd(1,35)-(1,49) schemaLocation");
+                "Error XMLESS8000: The schemaLocation 'missing.xsd' is not an AdditionalFile. Add the schema to AdditionalFiles. @ root.xsd(1,35)-(1,49) schemaLocation");
         }
 
         [TestMethod]
-        public void AbsoluteUriImport_ReportsXMLESS010()
+        public void AbsoluteUriImport_ReportsXMLESS8000()
         {
             const string schema = """
                 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
@@ -348,11 +350,11 @@ namespace CloudNimble.XmlEssentials.Tests
             AdditionalText[] files = [new TestAdditionalText("root.xsd", schema)];
             var (_, diagnostics, _) = GeneratorTestHost.Run("public static class Marker { }", files, null);
             GeneratorTestHost.DescribeSchemaDiagnostics(diagnostics, files).Should().Equal(
-                "Error XMLESS010: Schema include/import 'https://example.com/other.xsd' is not an AdditionalFile. @ root.xsd(1,14)-(1,28) schemaLocation");
+                "Error XMLESS8000: The schemaLocation 'https://example.com/other.xsd' is not a local file. Point it at a copy in AdditionalFiles. @ root.xsd(1,14)-(1,28) schemaLocation");
         }
 
         [TestMethod]
-        public void DtdInSchema_ReportsXMLESS010()
+        public void DtdInSchema_ReportsXMLESS8000()
         {
             const string schema = """
                 <?xml version="1.0"?>
@@ -374,23 +376,23 @@ namespace CloudNimble.XmlEssentials.Tests
 
             // The keyword of the document type declaration is the place.
             GeneratorTestHost.DescribeSchemaDiagnostics(diagnostics, files).Should().Equal(
-                "Error XMLESS010: Schema 'root.xsd' contains a DTD. @ root.xsd(1,2)-(1,9) DOCTYPE");
+                "Error XMLESS8000: Schema 'root.xsd' contains a DTD. Remove the DTD. @ root.xsd(1,2)-(1,9) DOCTYPE");
         }
 
         [TestMethod]
-        public void EntityDeclarationOutsideADocumentTypeDeclaration_ReportsXMLESS010_AtItsKeyword()
+        public void EntityDeclarationOutsideADocumentTypeDeclaration_ReportsXMLESS8000_AtItsKeyword()
         {
             // An entity declaration is part of a DTD wherever it is written, and a file that holds one is refused before
             // it is read. With no document type declaration before it, its keyword is the place.
             AdditionalText[] files = [new TestAdditionalText("root.xsd", "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">\n  <!ENTITY x \"y\">\n</xs:schema>")];
             var (_, diagnostics, generated) = GeneratorTestHost.Run("public static class Marker { }", files, null);
             GeneratorTestHost.DescribeSchemaDiagnostics(diagnostics, files).Should().Equal(
-                "Error XMLESS010: Schema 'root.xsd' contains a DTD. @ root.xsd(1,4)-(1,10) ENTITY");
+                "Error XMLESS8000: Schema 'root.xsd' contains a DTD. Remove the DTD. @ root.xsd(1,4)-(1,10) ENTITY");
             generated.Should().BeEmpty();
         }
 
         [TestMethod]
-        public void IncludeWithoutSchemaLocation_ReportsXMLESS010()
+        public void IncludeWithoutSchemaLocation_ReportsXMLESS8000()
         {
             const string schema = """
                 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
@@ -407,16 +409,16 @@ namespace CloudNimble.XmlEssentials.Tests
             AdditionalText[] files = [new TestAdditionalText("root.xsd", schema)];
             var (_, diagnostics, _) = GeneratorTestHost.Run("public static class Marker { }", files, null);
             GeneratorTestHost.DescribeSchemaDiagnostics(diagnostics, files).Should().Equal(
-                "Error XMLESS010: Schema 'root.xsd' has an include/import without schemaLocation. @ root.xsd(1,3)-(1,13) xs:include");
+                "Error XMLESS8000: The xs:include in 'root.xsd' has no schemaLocation. Set it to the file name of an AdditionalFile. @ root.xsd(1,3)-(1,13) xs:include");
         }
 
         [TestMethod]
-        public void MalformedSchema_ReportsXMLESS010()
+        public void MalformedSchema_ReportsXMLESS8000()
         {
             AdditionalText[] files = [new TestAdditionalText("root.xsd", "not xml")];
             var (_, diagnostics, _) = GeneratorTestHost.Run("public static class Marker { }", files, null);
             GeneratorTestHost.DescribeSchemaDiagnostics(diagnostics, files).Should().Equal(
-                "Error XMLESS010: Schema 'root.xsd' is not well-formed: Data at the root level is invalid. Line 1, position 1. @ root.xsd(0,0)-(0,0) ");
+                "Error XMLESS8000: Schema 'root.xsd' is not well-formed: Data at the root level is invalid. Line 1, position 1. Correct the XML. @ root.xsd(0,0)-(0,0) ");
         }
 
         [TestMethod]
@@ -439,7 +441,7 @@ namespace CloudNimble.XmlEssentials.Tests
             AdditionalText[] files = [new TestAdditionalText("root.xsd", text)];
             var (_, diagnostics, _) = GeneratorTestHost.Run("public static class Marker { }", files, null);
             GeneratorTestHost.DescribeSchemaDiagnostics(diagnostics, files).Should().Equal(
-                "Warning XMLESS018: The type 'xs:integre' that 'Root' refers to is not a type of XML Schema. It is mapped as a string. @ root.xsd(3,32)-(3,36) type");
+                "Warning XMLESS8101: The type 'xs:integre' that 'Root' refers to is not a type of XML Schema. Name a built-in type. @ root.xsd(3,32)-(3,36) type");
         }
 
         [TestMethod]
@@ -454,11 +456,11 @@ namespace CloudNimble.XmlEssentials.Tests
             AdditionalText[] files = [new TestAdditionalText("root.xsd", text)];
             var (_, diagnostics, _) = GeneratorTestHost.Run("public static class Marker { }", files, null);
             GeneratorTestHost.DescribeSchemaDiagnostics(diagnostics, files).Should().Equal(
-                "Warning XMLESS018: A global xs:element in 'root.xsd' has no name, so it is not generated. @ root.xsd(3,3)-(3,13) xs:element");
+                "Warning XMLESS8101: A global xs:element in 'root.xsd' has no name. Add a name attribute. @ root.xsd(3,3)-(3,13) xs:element");
         }
 
         [TestMethod]
-        public void MalformedSchema_ReportsXMLESS010_WhereTheReaderStopped()
+        public void MalformedSchema_ReportsXMLESS8000_WhereTheReaderStopped()
         {
             // The reader reports the line and position it stopped at, from one. The location is that character,
             // counted from zero, and at the end of a file that ends too soon it is one past the last character.
@@ -469,28 +471,28 @@ namespace CloudNimble.XmlEssentials.Tests
             ];
             var (_, diagnostics, _) = GeneratorTestHost.Run("public static class Marker { }", files, null);
             GeneratorTestHost.DescribeSchemaDiagnostics(diagnostics, files).Should().Equal(
-                "Error XMLESS010: Schema 'open.xsd' is not well-formed: Unexpected end of file has occurred. The following elements are not closed: xs:element, xs:schema. Line 2, position 27. @ open.xsd(1,26)-(1,26) ",
-                "Error XMLESS010: Schema 'twice.xsd' is not well-formed: 'name' is a duplicate attribute name. Line 2, position 27. @ twice.xsd(1,26)-(1,26) ");
+                "Error XMLESS8000: Schema 'open.xsd' is not well-formed: Unexpected end of file has occurred. The following elements are not closed: xs:element, xs:schema. Line 2, position 27. Correct the XML. @ open.xsd(1,26)-(1,26) ",
+                "Error XMLESS8000: Schema 'twice.xsd' is not well-formed: 'name' is a duplicate attribute name. Line 2, position 27. Correct the XML. @ twice.xsd(1,26)-(1,26) ");
         }
 
         [TestMethod]
-        [DataRow("", "Schema 'root.xsd' is not well-formed: Root element is missing.", "(0,0)-(0,0) ", DisplayName = "empty")]
-        [DataRow(" \r\n\t", "Schema 'root.xsd' is not well-formed: Root element is missing.", "(0,0)-(0,0) ", DisplayName = "whitespace")]
-        [DataRow("<!-- nothing yet -->", "Schema 'root.xsd' is not well-formed: Root element is missing.", "(0,0)-(0,0) ", DisplayName = "a comment")]
-        [DataRow("<?xml version=\"1.0\" encoding=\"utf-8\"?>", "Schema 'root.xsd' is not well-formed: Root element is missing.", "(0,0)-(0,0) ", DisplayName = "a declaration")]
-        [DataRow("<?editor fold?>", "Schema 'root.xsd' is not well-formed: Root element is missing.", "(0,0)-(0,0) ", DisplayName = "a processing instruction")]
-        [DataRow("<!DOCTYPE schema>", "Schema 'root.xsd' contains a DTD.", "(0,2)-(0,9) DOCTYPE", DisplayName = "a document type declaration")]
-        [DataRow("<!DOCTYPE", "Schema 'root.xsd' contains a DTD.", "(0,2)-(0,9) DOCTYPE", DisplayName = "a document type declaration that is being typed")]
-        [DataRow("<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"/><xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"/>", "Schema 'root.xsd' is not well-formed: There are multiple root elements. Line 1, position 58.", "(0,57)-(0,57) ", DisplayName = "a second document element")]
-        [DataRow("<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"/>after", "Schema 'root.xsd' is not well-formed: Data at the root level is invalid. Line 1, position 57.", "(0,56)-(0,56) ", DisplayName = "text after the document element")]
-        [DataRow("<schema><element name=\"Order\"/></schema>", "Schema 'root.xsd' is not an XML Schema: its document element is 'schema' in no namespace, not 'schema' in 'http://www.w3.org/2001/XMLSchema'.", "(0,1)-(0,7) schema", DisplayName = "schema in no namespace")]
-        [DataRow("<xs:element xmlns:xs=\"http://www.w3.org/2001/XMLSchema\" name=\"Order\"/>", "Schema 'root.xsd' is not an XML Schema: its document element is 'element' in the namespace 'http://www.w3.org/2001/XMLSchema', not 'schema' in 'http://www.w3.org/2001/XMLSchema'.", "(0,1)-(0,11) xs:element", DisplayName = "an element declaration")]
-        [DataRow("<Order xmlns=\"urn:orders\"><Id>1</Id></Order>", "Schema 'root.xsd' is not an XML Schema: its document element is 'Order' in the namespace 'urn:orders', not 'schema' in 'http://www.w3.org/2001/XMLSchema'.", "(0,1)-(0,6) Order", DisplayName = "an instance document")]
+        [DataRow("", "Schema 'root.xsd' is not well-formed: Root element is missing. Correct the XML.", "(0,0)-(0,0) ", DisplayName = "empty")]
+        [DataRow(" \r\n\t", "Schema 'root.xsd' is not well-formed: Root element is missing. Correct the XML.", "(0,0)-(0,0) ", DisplayName = "whitespace")]
+        [DataRow("<!-- nothing yet -->", "Schema 'root.xsd' is not well-formed: Root element is missing. Correct the XML.", "(0,0)-(0,0) ", DisplayName = "a comment")]
+        [DataRow("<?xml version=\"1.0\" encoding=\"utf-8\"?>", "Schema 'root.xsd' is not well-formed: Root element is missing. Correct the XML.", "(0,0)-(0,0) ", DisplayName = "a declaration")]
+        [DataRow("<?editor fold?>", "Schema 'root.xsd' is not well-formed: Root element is missing. Correct the XML.", "(0,0)-(0,0) ", DisplayName = "a processing instruction")]
+        [DataRow("<!DOCTYPE schema>", "Schema 'root.xsd' contains a DTD. Remove the DTD.", "(0,2)-(0,9) DOCTYPE", DisplayName = "a document type declaration")]
+        [DataRow("<!DOCTYPE", "Schema 'root.xsd' contains a DTD. Remove the DTD.", "(0,2)-(0,9) DOCTYPE", DisplayName = "a document type declaration that is being typed")]
+        [DataRow("<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"/><xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"/>", "Schema 'root.xsd' is not well-formed: There are multiple root elements. Line 1, position 58. Correct the XML.","(0,57)-(0,57) ", DisplayName = "a second document element")]
+        [DataRow("<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\"/>after", "Schema 'root.xsd' is not well-formed: Data at the root level is invalid. Line 1, position 57. Correct the XML.","(0,56)-(0,56) ", DisplayName = "text after the document element")]
+        [DataRow("<schema><element name=\"Order\"/></schema>", "Schema 'root.xsd' has the document element 'schema' in no namespace. Make it 'schema' in 'http://www.w3.org/2001/XMLSchema'.", "(0,1)-(0,7) schema", DisplayName = "schema in no namespace")]
+        [DataRow("<xs:element xmlns:xs=\"http://www.w3.org/2001/XMLSchema\" name=\"Order\"/>", "Schema 'root.xsd' has the document element 'element' in the namespace 'http://www.w3.org/2001/XMLSchema'. Make it 'schema' in 'http://www.w3.org/2001/XMLSchema'.", "(0,1)-(0,11) xs:element", DisplayName = "an element declaration")]
+        [DataRow("<Order xmlns=\"urn:orders\"><Id>1</Id></Order>", "Schema 'root.xsd' has the document element 'Order' in the namespace 'urn:orders'. Make it 'schema' in 'http://www.w3.org/2001/XMLSchema'.", "(0,1)-(0,6) Order", DisplayName = "an instance document")]
         public void FileThatIsNotASchemaDocument_IsReported_AndNothingIsGenerated(string text, string message, string location)
         {
             AdditionalText[] files = [new TestAdditionalText("root.xsd", text)];
             var (_, diagnostics, generated) = GeneratorTestHost.Run("public static class Marker { }", files, null);
-            GeneratorTestHost.DescribeSchemaDiagnostics(diagnostics, files).Should().Equal("Error XMLESS010: " + message + " @ root.xsd" + location);
+            GeneratorTestHost.DescribeSchemaDiagnostics(diagnostics, files).Should().Equal("Error XMLESS8000: " + message + " @ root.xsd" + location);
             generated.Should().BeEmpty();
         }
 
@@ -710,18 +712,18 @@ namespace CloudNimble.XmlEssentials.Tests
                 """;
             var (_, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "pack.xsd");
             diagnostics.Should().Equal(
-                "Info XMLESS011: The default value 'yes' of 'Flag' is not applied to the generated member. @ pack.xsd(4,50)-(4,57) default",
-                "Info XMLESS011: The default value '128' of 'Tiny' is not applied to the generated member. @ pack.xsd(5,47)-(5,54) default",
-                "Info XMLESS011: The default value '40000' of 'Small' is not applied to the generated member. @ pack.xsd(6,49)-(6,56) default",
-                "Info XMLESS011: The default value '2147483648' of 'Count' is not applied to the generated member. @ pack.xsd(7,47)-(7,54) default",
-                "Info XMLESS011: The default value '256' of 'Octet' is not applied to the generated member. @ pack.xsd(8,56)-(8,63) default",
-                "Info XMLESS011: The default value '65536' of 'Port' is not applied to the generated member. @ pack.xsd(9,56)-(9,63) default",
-                "Info XMLESS011: The default value '4294967296' of 'Wide' is not applied to the generated member. @ pack.xsd(10,54)-(10,61) default",
-                "Info XMLESS011: The default value 'nan' of 'Ratio' is not applied to the generated member. @ pack.xsd(11,50)-(11,57) default",
-                "Info XMLESS011: The default value '3.5E38x' of 'Rough' is not applied to the generated member. @ pack.xsd(12,49)-(12,56) default",
-                "Info XMLESS011: The default value '1e3' of 'Money' is not applied to the generated member. @ pack.xsd(13,51)-(13,58) default",
-                "Info XMLESS011: The default value '2024-01-01T00:00:00Z' of 'When' is not applied to the generated member. @ pack.xsd(14,51)-(14,58) default",
-                "Info XMLESS011: The default value '7' of 'Spare' is not applied to the generated member. @ pack.xsd(15,61)-(15,68) default");
+                "Info XMLESS9200: The default value 'yes' of 'Flag' is not applied to the generated member. @ pack.xsd(4,50)-(4,57) default",
+                "Info XMLESS9200: The default value '128' of 'Tiny' is not applied to the generated member. @ pack.xsd(5,47)-(5,54) default",
+                "Info XMLESS9200: The default value '40000' of 'Small' is not applied to the generated member. @ pack.xsd(6,49)-(6,56) default",
+                "Info XMLESS9200: The default value '2147483648' of 'Count' is not applied to the generated member. @ pack.xsd(7,47)-(7,54) default",
+                "Info XMLESS9200: The default value '256' of 'Octet' is not applied to the generated member. @ pack.xsd(8,56)-(8,63) default",
+                "Info XMLESS9200: The default value '65536' of 'Port' is not applied to the generated member. @ pack.xsd(9,56)-(9,63) default",
+                "Info XMLESS9200: The default value '4294967296' of 'Wide' is not applied to the generated member. @ pack.xsd(10,54)-(10,61) default",
+                "Info XMLESS9200: The default value 'nan' of 'Ratio' is not applied to the generated member. @ pack.xsd(11,50)-(11,57) default",
+                "Info XMLESS9200: The default value '3.5E38x' of 'Rough' is not applied to the generated member. @ pack.xsd(12,49)-(12,56) default",
+                "Info XMLESS9200: The default value '1e3' of 'Money' is not applied to the generated member. @ pack.xsd(13,51)-(13,58) default",
+                "Info XMLESS9200: The default value '2024-01-01T00:00:00Z' of 'When' is not applied to the generated member. @ pack.xsd(14,51)-(14,58) default",
+                "Info XMLESS9200: The default value '7' of 'Spare' is not applied to the generated member. @ pack.xsd(15,61)-(15,68) default");
         }
 
         [TestMethod]
@@ -754,13 +756,13 @@ namespace CloudNimble.XmlEssentials.Tests
                 """;
             var (_, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "pack.xsd");
             diagnostics.Should().Equal(
-                "Info XMLESS011: The default value '2024-01-01' of 'Day' is not applied to the generated member. @ pack.xsd(10,46)-(10,53) default",
-                "Info XMLESS011: The default value '12:00:00' of 'Clock' is not applied to the generated member. @ pack.xsd(11,48)-(11,55) default",
-                "Info XMLESS011: The default value 'PT1H' of 'Span' is not applied to the generated member. @ pack.xsd(12,51)-(12,58) default",
-                "Info XMLESS011: The default value '00000000-0000-0000-0000-000000000001' of 'Id' is not applied to the generated member. @ pack.xsd(13,45)-(13,52) default",
-                "Info XMLESS011: The default value 'http://example.com/' of 'Link' is not applied to the generated member. @ pack.xsd(14,49)-(14,56) default",
-                "Info XMLESS011: The default value 'AA==' of 'Blob' is not applied to the generated member. @ pack.xsd(15,55)-(15,62) default",
-                "Info XMLESS011: The default value 'medium' of 'Level' is not applied to the generated member. @ pack.xsd(16,46)-(16,53) default");
+                "Info XMLESS9200: The default value '2024-01-01' of 'Day' is not applied to the generated member. @ pack.xsd(10,46)-(10,53) default",
+                "Info XMLESS9200: The default value '12:00:00' of 'Clock' is not applied to the generated member. @ pack.xsd(11,48)-(11,55) default",
+                "Info XMLESS9200: The default value 'PT1H' of 'Span' is not applied to the generated member. @ pack.xsd(12,51)-(12,58) default",
+                "Info XMLESS9200: The default value '00000000-0000-0000-0000-000000000001' of 'Id' is not applied to the generated member. @ pack.xsd(13,45)-(13,52) default",
+                "Info XMLESS9200: The default value 'http://example.com/' of 'Link' is not applied to the generated member. @ pack.xsd(14,49)-(14,56) default",
+                "Info XMLESS9200: The default value 'AA==' of 'Blob' is not applied to the generated member. @ pack.xsd(15,55)-(15,62) default",
+                "Info XMLESS9200: The default value 'medium' of 'Level' is not applied to the generated member. @ pack.xsd(16,46)-(16,53) default");
         }
 
         [TestMethod]
@@ -806,7 +808,7 @@ namespace CloudNimble.XmlEssentials.Tests
                 </xs:schema>
                 """;
             var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "pack.xsd");
-            diagnostics.Should().Equal("Info XMLESS011: The default value '1E39' of 'Rough' is not applied to the generated member. @ pack.xsd(4,49)-(4,56) default");
+            diagnostics.Should().Equal("Info XMLESS9200: The default value '1E39' of 'Rough' is not applied to the generated member. @ pack.xsd(4,49)-(4,56) default");
             declared.Should().Equal(
                 "class XmlEssentials.Generated.Pack [" + S + ".XmlRootAttribute(\"Pack\")]",
                 "  required float Rough",
@@ -947,9 +949,9 @@ namespace CloudNimble.XmlEssentials.Tests
                 """;
             var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "pack.xsd");
             diagnostics.Should().Equal(
-                "Info XMLESS011: Identity constraint xs:unique is ignored. @ pack.xsd(1,3)-(1,12) xs:unique",
-                "Info XMLESS011: xs:appinfo in 'Pack' is ignored. @ pack.xsd(9,9)-(9,19) xs:appinfo",
-                "Info XMLESS011: Identity constraint xs:key is ignored. @ pack.xsd(11,7)-(11,13) xs:key");
+                "Warning XMLESS8101: The xs:unique in 'pack.xsd' is outside an element declaration. Move it into the xs:element it constrains. @ pack.xsd(1,3)-(1,12) xs:unique",
+                "Warning XMLESS8101: The xs:appinfo in 'Pack' is outside an xs:annotation. Move it into one. @ pack.xsd(9,9)-(9,19) xs:appinfo",
+                "Warning XMLESS8101: The xs:key in 'Pack' is outside an element declaration. Move it into the xs:element it constrains. @ pack.xsd(11,7)-(11,13) xs:key");
             declared.Should().Equal(
                 "class XmlEssentials.Generated.Pack [" + S + ".XmlRootAttribute(\"Pack\")]",
                 "  required string Id [" + S + ".XmlElementAttribute(\"Id\", IsNullable = false)]",
@@ -975,7 +977,7 @@ namespace CloudNimble.XmlEssentials.Tests
                 </xs:schema>
                 """;
             var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "ab.xsd");
-            diagnostics.Should().Equal("Error XMLESS012: The generated C# name 'A_B' is used more than once @ ab.xsd(6,17)-(6,21) name");
+            diagnostics.Should().Equal("Error XMLESS9000: The generated C# name 'A_B' is used more than once. Rename one of the schema components that produce it. @ ab.xsd(6,17)-(6,21) name");
             declared.Should().Equal(
                 "enum XmlEssentials.Generated.A_B",
                 "  x",
@@ -1009,7 +1011,7 @@ namespace CloudNimble.XmlEssentials.Tests
                 </xs:schema>
                 """;
             var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "pack.xsd");
-            diagnostics.Should().Equal("Warning XMLESS018: A repeating xs:group in 'Pack' is mapped as members that each repeat. The order between them is not kept. @ pack.xsd(14,30)-(14,39) maxOccurs");
+            diagnostics.Should().Equal("Warning XMLESS9100: The repeating xs:group in 'Pack' is generated as one list per element, so their order is not kept. @ pack.xsd(14,30)-(14,39) maxOccurs");
             declared.Should().Equal(
                 "class XmlEssentials.Generated.Pack [" + S + ".XmlRootAttribute(\"Pack\")]",
                 "  string? by [" + S + ".XmlAttributeAttribute(\"by\")]",
@@ -1028,7 +1030,7 @@ namespace CloudNimble.XmlEssentials.Tests
 
             // With no text there is no place in it, and the start of the file is the place.
             GeneratorTestHost.DescribeSchemaDiagnostics(diagnostics, files).Should().Equal(
-                "Error XMLESS010: Schema 'root.xsd' could not be read. @ root.xsd(0,0)-(0,0) ");
+                "Error XMLESS8000: Schema 'root.xsd' could not be read. Check its path in AdditionalFiles. @ root.xsd(0,0)-(0,0) ");
             generated.Should().BeEmpty();
         }
 
@@ -1062,7 +1064,7 @@ namespace CloudNimble.XmlEssentials.Tests
         }
 
         [TestMethod]
-        public void Redefine_ReportsXMLESS011()
+        public void Redefine_ReportsXMLESS9100()
         {
             const string schema = """
                 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
@@ -1079,7 +1081,7 @@ namespace CloudNimble.XmlEssentials.Tests
             AdditionalText[] files = [new TestAdditionalText("root.xsd", schema)];
             var (_, diagnostics, _) = GeneratorTestHost.Run("public static class Marker { }", files, null);
             GeneratorTestHost.DescribeSchemaDiagnostics(diagnostics, files).Should().Equal(
-                "Info XMLESS011: Schema 'root.xsd' contains xs:redefine, which is ignored. @ root.xsd(1,3)-(1,14) xs:redefine");
+                "Warning XMLESS9100: The xs:redefine in 'root.xsd' is not read, so the components it redefines are not generated. @ root.xsd(1,3)-(1,14) xs:redefine");
         }
 
         [TestMethod]
@@ -1112,7 +1114,7 @@ namespace CloudNimble.XmlEssentials.Tests
             AdditionalText[] files = [new TestAdditionalText("root.xsd", schema)];
             var (compilation, diagnostics, generated) = GeneratorTestHost.Run("public static class Marker { }", files, null);
             GeneratorTestHost.DescribeSchemaDiagnostics(diagnostics, files).Should().Equal(
-                "Info XMLESS011: Schema 'root.xsd' contains xs:notation, which is ignored. @ root.xsd(1,3)-(1,14) xs:notation");
+                "Info XMLESS9200: The xs:notation in 'root.xsd' is not acted on. @ root.xsd(1,3)-(1,14) xs:notation");
             XmlSerializerGeneratorTests.Declared(compilation, generated).Should().Equal(
                 "class XmlEssentials.Generated.Root [" + S + ".XmlRootAttribute(\"Root\")]",
                 "  required string Id [" + S + ".XmlElementAttribute(\"Id\", IsNullable = false)]",
@@ -1121,7 +1123,7 @@ namespace CloudNimble.XmlEssentials.Tests
         }
 
         [TestMethod]
-        public void NameCollision_ReportsXMLESS012()
+        public void NameCollision_ReportsXMLESS9000()
         {
             const string schema = """
                 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
@@ -1144,11 +1146,11 @@ namespace CloudNimble.XmlEssentials.Tests
             AdditionalText[] files = [new TestAdditionalText("root.xsd", schema)];
             var (_, diagnostics, _) = GeneratorTestHost.Run("public static class Marker { }", files, null);
             GeneratorTestHost.DescribeSchemaDiagnostics(diagnostics, files).Should().Equal(
-                "Error XMLESS012: The generated C# name 'A_B' is used more than once @ root.xsd(8,14)-(8,18) name");
+                "Error XMLESS9000: The generated C# name 'A_B' is used more than once. Rename one of the schema components that produce it. @ root.xsd(8,14)-(8,18) name");
         }
 
         [TestMethod]
-        public void InvalidElementName_ReportsXMLESS013()
+        public void InvalidElementName_ReportsXMLESS8100()
         {
             const string schema = """
                 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
@@ -1164,7 +1166,7 @@ namespace CloudNimble.XmlEssentials.Tests
             AdditionalText[] files = [new TestAdditionalText("root.xsd", schema)];
             var (_, diagnostics, _) = GeneratorTestHost.Run("public static class Marker { }", files, null);
             GeneratorTestHost.DescribeSchemaDiagnostics(diagnostics, files).Should().Equal(
-                "Error XMLESS013: The XML name '1bad' is not a valid XML Name @ root.xsd(1,14)-(1,18) name");
+                "Error XMLESS8100: The schema name '1bad' is not a valid XML name. Rename it. @ root.xsd(1,14)-(1,18) name");
         }
 
         [TestMethod]
@@ -1218,7 +1220,7 @@ namespace CloudNimble.XmlEssentials.Tests
             // In one namespace the second class cannot be generated, and that is reported.
             var (_, sameNamespace, _) = GeneratorTestHost.Run("public static class Marker { }", files, null);
             GeneratorTestHost.DescribeSchemaDiagnostics(sameNamespace, files).Should().Equal(
-                "Error XMLESS012: The generated C# name 'Order' is used more than once @ second.xsd(1,14)-(1,18) name");
+                "Error XMLESS9000: The generated C# name 'Order' is used more than once. Rename one of the schema components that produce it. @ second.xsd(1,14)-(1,18) name");
         }
 
         [TestMethod]

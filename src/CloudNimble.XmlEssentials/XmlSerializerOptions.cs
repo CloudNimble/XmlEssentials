@@ -340,7 +340,8 @@ namespace CloudNimble.Text.Xml
         /// The property is set after this instance has become read-only.
         /// </exception>
         /// <remarks>
-        /// A namespace set on the type with <see cref="XmlRootAttribute"/> takes precedence over this value.
+        /// A namespace set on the type with <see cref="XmlRootAttribute"/>, or on a base type that the type takes its
+        /// namespace from with <see cref="XmlRootAttribute.InheritNamespace"/>, takes precedence over this value.
         /// </remarks>
         public string? DefaultNamespace
         {

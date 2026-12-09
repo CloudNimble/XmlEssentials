@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Text;
 using CloudNimble.Text.Xml;
 using CloudNimble.Text.Xml.Serialization;
 
@@ -27,7 +28,7 @@ namespace CloudNimble.XmlEssentials.Samples.Models.Advanced
             {
                 if (reader.TokenType is XmlTokenType.Text or XmlTokenType.CData)
                 {
-                    value = Parse(reader.GetString()!);
+                    value = Parse(Encoding.UTF8.GetString(reader.ValueSpan));
                 }
             }
 

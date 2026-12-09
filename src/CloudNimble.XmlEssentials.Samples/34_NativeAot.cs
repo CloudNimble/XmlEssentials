@@ -1,13 +1,15 @@
 using System.IO;
-using System.Text;
+using System.Linq;
+using System.Threading.Tasks;
 using CloudNimble.Text.Xml;
-using CloudNimble.XmlEssentials.Samples.Models.Advanced;
+using CloudNimble.XmlEssentials.Samples.Models.Fulfillment;
 
 namespace CloudNimble.XmlEssentials.Samples
 {
 
     /// <summary>
-    /// Sample 34: the serializer calls that are safe in a trimmed or Native AOT application.
+    /// Sample 34: an order endpoint that is safe in a trimmed or Native AOT application, because every serializer call
+    /// passes generated type info.
     /// </summary>
     public static class NativeAot
     {
@@ -15,40 +17,25 @@ namespace CloudNimble.XmlEssentials.Samples
         #region Public Methods
 
         /// <summary>
-        /// Round-trips an order as UTF-8 with overloads that take type info, which need no reflection.
+        /// Reads a purchase order from a request body and writes an acknowledgement to the response body.
         /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void Run(TextWriter output)
+        /// <param name="request">The body of the request, which holds a purchase order.</param>
+        /// <param name="response">The body of the response.</param>
+        /// <returns>A task that completes when the response is written.</returns>
+        /// <exception cref="InvalidDataException">The request holds a nil order.</exception>
+        public static async Task Run(Stream request, Stream response)
         {
-            var order = new Order
+            PurchaseOrder order = await XmlSerializer.DeserializeAsync(request, OrdersXmlContext.Default.PurchaseOrder)
+                ?? throw new InvalidDataException("The request holds a nil order.");
+
+            var acknowledgement = new OrderAcknowledgement
             {
-                Id = 1042,
-                Customer = "Ada",
-                Lines = [new OrderLine { Sku = "KB-01", Quantity = 1 }],
+                OrderId = order.Id,
+                Lines = order.Lines.Count,
+                Total = order.Lines.Sum(line => line.Quantity * line.UnitPrice),
             };
 
-            byte[] utf8 = XmlSerializer.SerializeToUtf8Bytes(order, OrderXmlContext.Default.Order);
-            output.WriteLine(Encoding.UTF8.GetString(utf8));
-
-            Order? copy = XmlSerializer.Deserialize(utf8, OrderXmlContext.Default.Order);
-            output.WriteLine($"Order {copy!.Id} for {copy.Customer}: {copy.Lines.Count} line");
-        }
-
-        /// <summary>
-        /// Writes an order to a stream with the overload that takes a context.
-        /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void WriteToStream(TextWriter output)
-        {
-            var order = new Order { Id = 7, Customer = "Grace" };
-
-            using var stream = new MemoryStream();
-            XmlSerializer.Serialize(stream, order, OrderXmlContext.Default);
-            output.WriteLine($"{stream.Length} bytes");
-
-            stream.Position = 0;
-            Order? copy = XmlSerializer.Deserialize<Order>(stream, OrderXmlContext.Default);
-            output.WriteLine($"Order {copy!.Id} for {copy.Customer}");
+            await XmlSerializer.SerializeAsync(response, acknowledgement, OrdersXmlContext.Default.OrderAcknowledgement);
         }
 
         #endregion

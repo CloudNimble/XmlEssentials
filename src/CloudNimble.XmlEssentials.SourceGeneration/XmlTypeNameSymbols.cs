@@ -88,7 +88,8 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         internal static string Of(ITypeSymbol type, KnownSymbols known, out bool isFromAttribute)
         {
             var root = SymbolHelpers.UnwrapNullable(type);
-            if (InheritedRoot(root, known) is { } attribute
+            // [XmlRoot] names only the type it is on, as the runtime library reads it with inherit: false.
+            if (SymbolHelpers.GetAttribute(root, known.RootAttribute) is { } attribute
                 && (SymbolHelpers.GetString(attribute, AttributeArgumentNames.ElementName) ?? SymbolHelpers.GetConstructorString(attribute, 0)) is { Length: > 0 } name)
             {
                 isFromAttribute = true;
@@ -126,29 +127,6 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             {
                 builder.Append(ClrStyle(argument));
             }
-        }
-
-        /// <summary>
-        /// Returns the <c>[XmlRoot]</c> of a type or, when it has none, of the nearest base type that has one.
-        /// </summary>
-        /// <param name="type">The type.</param>
-        /// <param name="known">The known types of the compilation.</param>
-        /// <returns>The attribute, or null when neither the type nor a base type has one.</returns>
-        /// <remarks>
-        /// <c>XmlRootAttribute</c> is inherited, and the runtime library reads it with <c>inherit: true</c>, so a
-        /// class derived from one marked <c>[XmlRoot("rss")]</c> is named <c>rss</c> too.
-        /// </remarks>
-        private static AttributeData? InheritedRoot(ITypeSymbol type, KnownSymbols known)
-        {
-            for (var current = type; current is not null; current = current.BaseType)
-            {
-                if (SymbolHelpers.GetAttribute(current, known.RootAttribute) is { } attribute)
-                {
-                    return attribute;
-                }
-            }
-
-            return null;
         }
 
         private static string? SchemaName(ITypeSymbol type)

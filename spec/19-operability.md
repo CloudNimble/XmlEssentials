@@ -24,9 +24,10 @@ See [PR plan](22-pr-plan.md).
 | --- | --- | --- |
 | Parser complexity | High | Frozen subset; PR 2a–2d |
 | CS0104 | Medium | Docs; never `using System.Xml` in samples |
-| BCL `[XmlInclude]` | Medium | XMLESS007 |
-| Two attributes that put one member in two places, which the binder refuses | Medium | XMLESS023 (`MemberPlacementAnalyzer`, error) |
-| A required member that is never read | Medium | XMLESS017 (`RequiredMemberAnalyzer` for properties and the generator for fields under `IncludeFields`, error; `WhenReading` and `Always`, both refused by the binder) |
+| BCL `[XmlInclude]` | Medium | XMLESS4000 |
+| Two attributes that put one member in two places, which the binder refuses | Medium | XMLESS2003 (`MemberPlacementAnalyzer`, error) |
+| `[XmlRoot(InheritNamespace = true)]` with a namespace, or on a type with no base class, which the serializer refuses | Medium | XMLESS3100 and XMLESS3101 (`RootNamespaceAnalyzer`, error) |
+| A required member that is never read | Medium | XMLESS2100 (`RequiredMemberAnalyzer` for properties and the generator for fields under `IncludeFields`, error; `WhenReading` and `Always`, both refused by the binder) |
 | Unwrapped empty vs null | Medium | Documented; prefer `[XmlArray]` |
 | Coverage gate ignored by MTP | High | Exact CI: named `--coverage-output` per test host, then `dotcov check` on each file — not runsettings, not a merged `TestResults/` directory |
 | Mapping drift | High | Shared tests both paths |

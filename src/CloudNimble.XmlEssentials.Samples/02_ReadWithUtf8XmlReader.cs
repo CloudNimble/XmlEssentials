@@ -1,4 +1,3 @@
-using System;
 using System.IO;
 using CloudNimble.Text.Xml;
 
@@ -6,7 +5,7 @@ namespace CloudNimble.XmlEssentials.Samples
 {
 
     /// <summary>
-    /// Sample 2: walks a UTF-8 document one token at a time with <see cref="Utf8XmlReader"/>.
+    /// Sample 2: walks a UTF-8 file one token at a time with <see cref="Utf8XmlReader"/>.
     /// </summary>
     public static class ReadWithUtf8XmlReader
     {
@@ -14,20 +13,18 @@ namespace CloudNimble.XmlEssentials.Samples
         #region Public Methods
 
         /// <summary>
-        /// Reads an order, taking its attribute and the text of each child element.
+        /// Totals a purchase order file in one pass, without creating an object for the order or its lines.
         /// </summary>
+        /// <param name="path">The path of a purchase order file, such as <c>artifacts/orders/purchase-order.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void Run(TextWriter output)
+        public static void Run(string path, TextWriter output)
         {
-            ReadOnlySpan<byte> xml = """
-                <Order id="1042">
-                  <Item>Keyboard</Item>
-                  <Item>Mouse</Item>
-                  <Total>129.90</Total>
-                </Order>
-                """u8;
+            byte[] utf8 = File.ReadAllBytes(path);
+            int lines = 0;
+            int quantity = 0;
+            decimal total = 0;
 
-            var reader = new Utf8XmlReader(xml);
+            var reader = new Utf8XmlReader(utf8);
             while (reader.Read())
             {
                 if (reader.TokenType is not XmlTokenType.StartElement)
@@ -35,29 +32,28 @@ namespace CloudNimble.XmlEssentials.Samples
                     continue;
                 }
 
-                if (reader.LocalNameEquals("Order"u8))
-                {
-                    while (reader.MoveToNextAttribute())
-                    {
-                        if (reader.LocalNameEquals("id"u8))
-                        {
-                            output.WriteLine($"Order {reader.GetInt32()}");
-                        }
-                    }
-
-                    reader.MoveToElement();
-                }
-                else if (reader.LocalNameEquals("Item"u8))
+                if (reader.LocalNameEquals("Id"u8))
                 {
                     reader.Read();
-                    output.WriteLine($"Item: {reader.GetString()}");
+                    output.WriteLine($"Order {reader.GetInt32()}");
                 }
-                else if (reader.LocalNameEquals("Total"u8))
+                else if (reader.LocalNameEquals("Line"u8))
+                {
+                    lines++;
+                }
+                else if (reader.LocalNameEquals("Quantity"u8))
                 {
                     reader.Read();
-                    output.WriteLine($"Total: {reader.GetDecimal()}");
+                    quantity = reader.GetInt32();
+                }
+                else if (reader.LocalNameEquals("UnitPrice"u8))
+                {
+                    reader.Read();
+                    total += quantity * reader.GetDecimal();
                 }
             }
+
+            output.WriteLine($"{lines} lines, total {total}");
         }
 
         #endregion

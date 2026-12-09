@@ -44,97 +44,90 @@ You can combine the two models. `XmlElement.CloneNode()` copies one element of a
 
 ## Read a document
 
-The following pair loads a library document, lists the shelves and books, reads an attribute as a number, and checks for an element that isn't there.
+Every example on this page works on the storefront's configuration file, `artifacts/config/web.config`:
+
+```xml
+<configuration>
+  <!-- Settings for the storefront. The keys are read at startup. -->
+  <appSettings>
+    <clear />
+    <add key="Theme" value="dark" />
+    <add key="PageSize" value="20" />
+    <add key="SupportEmail" value="help@contoso.example" />
+  </appSettings>
+  <connectionStrings>
+    <add name="Orders" connectionString="Server=sql01;Database=Orders;Integrated Security=true" />
+    <add name="Reporting" connectionString="Server=sql02;Database=Reporting;Integrated Security=true" />
+  </connectionStrings>
+  <system.web>
+    <compilation debug="true" targetFramework="4.8" />
+    <httpRuntime targetFramework="4.8" maxRequestLength="4096" />
+  </system.web>
+</configuration>
+```
+
+The following pair loads it and lists the settings and the connection strings.
 
 <CodeGroup>
 
 ```csharp LINQ to XML
-XDocument document = XDocument.Parse(libraryXml);
-XElement library = document.Root!;
+XDocument document = XDocument.Load(path);
+XElement configuration = document.Root ?? throw new InvalidDataException("The file has no root element.");
 
-foreach (XElement shelf in library.Elements("Shelf"))
+foreach (XElement setting in configuration.Elements("appSettings").Elements("add"))
 {
-    Console.WriteLine($"Shelf: {(string?)shelf.Attribute("name")}");
-
-    foreach (XElement book in shelf.Elements("Book"))
-    {
-        string? title = (string?)book.Element("Title");
-        int year = (int)book.Attribute("year")!;
-        Console.WriteLine($"  {title} ({year})");
-    }
+    output.WriteLine($"{(string?)setting.Attribute("key")} = {(string?)setting.Attribute("value")}");
 }
 
-if (library.Element("Annex") is null)
+foreach (XElement connection in configuration.Elements("connectionStrings").Elements())
 {
-    Console.WriteLine("No annex");
+    output.WriteLine($"Connection string: {(string?)connection.Attribute("name")}");
 }
 ```
 
 ```csharp XmlEssentials
-using XmlDocument document = XmlDocument.Parse(LibraryXml);
-XmlElement library = document.RootElement;
-
-foreach (XmlElement shelf in library.EnumerateChildren())
+var elementsOnly = new XmlDocumentOptions
 {
-    if (shelf.ValueKind is not (XmlValueKind.Element or XmlValueKind.EmptyElement or XmlValueKind.Nil) || shelf.LocalName != "Shelf")
+    CommentHandling = XmlCommentHandling.Skip,
+    WhitespaceHandling = XmlWhitespaceHandling.Insignificant,
+};
+
+using FileStream file = File.OpenRead(path);
+using XmlDocument document = XmlDocument.Parse(file, elementsOnly);
+XmlElement configuration = document.RootElement;
+
+foreach (XmlElement setting in configuration.GetChild("appSettings").EnumerateChildren())
+{
+    if (setting.LocalName is "add")
     {
-        continue;
-    }
-
-    output.WriteLine($"Shelf: {shelf.GetAttribute("name").GetString()}");
-
-    foreach (XmlElement book in shelf.EnumerateChildren())
-    {
-        if (book.ValueKind is not (XmlValueKind.Element or XmlValueKind.EmptyElement or XmlValueKind.Nil) || book.LocalName != "Book")
-        {
-            continue;
-        }
-
-        string? title = book.GetChild("Title").GetString();
-        int year = book.GetAttribute("year").GetInt32();
-        output.WriteLine($"  {title} ({year})");
+        output.WriteLine($"{setting.GetAttribute("key").GetString()} = {setting.GetAttribute("value").GetString()}");
     }
 }
 
-if (!library.TryGetChild("Annex", out _))
+foreach (XmlElement connection in configuration.GetChild("connectionStrings").EnumerateChildren())
 {
-    output.WriteLine("No annex");
+    output.WriteLine($"Connection string: {connection.GetAttribute("name").GetString()}");
 }
 ```
 
 </CodeGroup>
 
-Both read this document:
-
-```xml
-<Library>
-  <Shelf name="Fiction">
-    <Book id="1" year="1965"><Title>Dune</Title></Book>
-    <Book id="2" year="1984"><Title>Neuromancer</Title></Book>
-  </Shelf>
-  <Shelf name="Science">
-    <Book id="3" year="1988"><Title>A Brief History of Time</Title></Book>
-  </Shelf>
-</Library>
-```
-
 Both produce the following output:
 
 ```text
-Shelf: Fiction
-  Dune (1965)
-  Neuromancer (1984)
-Shelf: Science
-  A Brief History of Time (1988)
-No annex
+Theme = dark
+PageSize = 20
+SupportEmail = help@contoso.example
+Connection string: Orders
+Connection string: Reporting
 ```
 
 What changed:
 
 - The document is in a `using` statement. An `XmlElement` is a view into the document's buffers, and it throws `ObjectDisposedException` after the document is disposed.
-- `EnumerateChildren` returns every child node, and in this indented document that includes the white space between elements. The loop keeps the nodes whose `ValueKind` is `Element` and whose name matches. `Elements("Shelf")` did both for you.
+- `EnumerateChildren` returns every child node. With `elementsOnly`, the document holds no comments and no indentation, so every child is an element, as `Elements()` gives you. See [Comments and white space](#comments-and-white-space).
 - `GetChild` and `GetAttribute` throw an `XmlException` when the name isn't found. Where LINQ to XML code tests for `null`, call `TryGetChild` or `TryGetAttribute`.
-- A cast becomes a method: `(int)attribute` is `GetInt32()`, and `(string)element` is `GetString()`.
+- A cast becomes a method: `(string)attribute` is `GetString()`, and `(int)element` is `GetInt32()`.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/43_MigrateFromXDocument.cs)
 
@@ -178,98 +171,45 @@ Details that differ from what the member names suggest:
 
 `XmlDocument.Parse` and `XmlNode.Parse` keep comments and keep the white space between elements, so a document that you parse and write back keeps its comments and indentation. `XDocument.Parse` and `System.Xml.XmlDocument.Load` also keep comments, but they drop white space between elements unless you ask for it with `LoadOptions.PreserveWhitespace` or `PreserveWhitespace = true`. The XmlEssentials default is the same as those settings.
 
-The consequence for migrated code is in the child count:
+The consequence for migrated code is in the child count. With the default options, the `configuration` element of `web.config` has nine children: the comment, the three section elements, and the five pieces of indentation around them. `XDocument.Load` with its defaults gives four, the comment and the three sections. Choose one of these when you move code that walks child nodes:
 
-```csharp Program.cs
-const string xml = """
-    <Order>
-      <!-- rush -->
-      <Item>Keyboard</Item>
-    </Order>
-    """;
+- Pass `XmlDocumentOptions` with `WhitespaceHandling = XmlWhitespaceHandling.Insignificant`, and `CommentHandling = XmlCommentHandling.Skip` if you don't want comments either, as the `elementsOnly` options in [Read a document](#read-a-document) do. The document then holds elements and text only.
+- Keep the defaults and filter on `ValueKind`, when you write the document back and want its comments and layout. An element has the kind `Element`, `EmptyElement` (written as one tag, `<add />`), or `Nil` (marked `xsi:nil="true"`).
 
-using (XmlDocument document = XmlDocument.Parse(xml))
-{
-    var buffer = new ArrayBufferWriter<byte>();
-    using (var writer = new Utf8XmlWriter(buffer, new XmlWriterOptions { NewLine = "\n", OmitXmlDeclaration = true }))
-    {
-        document.WriteTo(writer);
-    }
-
-    output.WriteLine($"Default: {CountChildren(document.RootElement)} children");
-    output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
-}
-
-var elementsOnly = new XmlDocumentOptions
-{
-    CommentHandling = XmlCommentHandling.Skip,
-    WhitespaceHandling = XmlWhitespaceHandling.Insignificant,
-};
-
-using (XmlDocument document = XmlDocument.Parse(xml, elementsOnly))
-{
-    output.WriteLine($"Skip and Insignificant: {CountChildren(document.RootElement)} child");
-}
-```
-
-`CountChildren` is a helper in the sample that counts what `EnumerateChildren` returns. The code produces the following output:
-
-```text
-Default: 5 children
-<Order>
-  <!-- rush -->
-  <Item>Keyboard</Item>
-</Order>
-Skip and Insignificant: 1 child
-```
-
-With the default options, `Order` has five children: white space, the comment, white space, `Item`, and white space. `XDocument.Parse` with its defaults gives two, the comment and `Item`. Choose one of these when you move code that walks child nodes:
-
-- Filter on `ValueKind`, as the samples on this page do. The document still round-trips.
-- Pass `XmlDocumentOptions` with `WhitespaceHandling = XmlWhitespaceHandling.Insignificant`, and `CommentHandling = XmlCommentHandling.Skip` if you don't want comments either. The document then holds elements and text only.
-
-The round trip keeps the document's content, not every byte of its formatting. Details that aren't part of the XML data, such as the quote character around an attribute value, are written in the writer's own style. Three of them are set by `XmlWriterOptions`: `NewLine` is the line ending of the whole output, which is why the sample sets it; `EmptyElementStyle` is the form of an empty-element tag, where `XmlEmptyElementStyle.SelfClosingWithSpace` gives the `<Item />` that `XDocument` writes; and `AttributeStyle` is the layout of attributes. See [Use XmlDocument](/guides/use-xmldocument#what-a-round-trip-keeps).
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/43_MigrateFromXDocument.cs)
+The round trip keeps the document's content, not every byte of its formatting. Details that aren't part of the XML data, such as the quote character around an attribute value, are written in the writer's own style. Three of them are set by `XmlWriterOptions`: `NewLine` is the line ending of the whole output; `EmptyElementStyle` is the form of an empty-element tag, where `XmlEmptyElementStyle.SelfClosingWithSpace` gives the `<add />` that `XDocument` writes; and `AttributeStyle` is the layout of attributes. See [Use XmlDocument](/guides/use-xmldocument#what-a-round-trip-keeps).
 
 ## Queries
 
 LINQ to XML is a query API: `Descendants`, `Ancestors`, `ElementsAfterSelf`, and the other axis methods return sequences that you compose with LINQ. `System.Xml.XmlDocument` has `SelectNodes` and `SelectSingleNode` for XPath. XmlEssentials has neither. `XmlElement.EnumerateChildren` returns a struct enumerator that works in `foreach` and doesn't implement `IEnumerable<T>`, so LINQ operators don't apply to it.
 
-For a search at any depth, write the recursion. This is the replacement for `document.Descendants("Title")`:
+For a search at any depth, walk the tree with a queue. The following pair finds every element that names a target framework, for an upgrade script:
 
 <CodeGroup>
 
 ```csharp LINQ to XML
-Console.WriteLine(string.Join(", ", document.Descendants("Title").Select(t => t.Value)));
+XDocument document = XDocument.Load(path);
+
+foreach (XElement element in document.Descendants().Where(element => element.Attribute("targetFramework") is not null))
+{
+    output.WriteLine($"<{element.Name.LocalName}> targets {(string?)element.Attribute("targetFramework")}");
+}
 ```
 
 ```csharp XmlEssentials
-public static void Descendants(TextWriter output)
+using FileStream file = File.OpenRead(path);
+using XmlDocument document = XmlDocument.Parse(file);
+
+var pending = new Queue<XmlElement>([document.RootElement]);
+while (pending.TryDequeue(out XmlElement element))
 {
-    using XmlDocument document = XmlDocument.Parse(LibraryXml);
+    if (element.TryGetAttribute("targetFramework", out XmlElement framework))
+    {
+        output.WriteLine($"<{element.LocalName}> targets {framework.GetString()}");
+    }
 
-    var titles = new List<string>();
-    CollectTitles(document.RootElement, titles);
-
-    output.WriteLine(string.Join(", ", titles));
-}
-
-private static void CollectTitles(XmlElement element, List<string> titles)
-{
     foreach (XmlElement child in element.EnumerateChildren())
     {
-        if (child.ValueKind is not (XmlValueKind.Element or XmlValueKind.EmptyElement or XmlValueKind.Nil))
-        {
-            continue;
-        }
-
-        if (child.LocalName == "Title")
-        {
-            titles.Add(child.GetString()!);
-        }
-
-        CollectTitles(child, titles);
+        pending.Enqueue(child);
     }
 }
 ```
@@ -279,14 +219,13 @@ private static void CollectTitles(XmlElement element, List<string> titles)
 Both produce the following output:
 
 ```text
-Dune, Neuromancer, A Brief History of Time
+<compilation> targets 4.8
+<httpRuntime> targets 4.8
 ```
 
-An element has one of three kinds: `Element` when it has a start tag and an end tag, `EmptyElement` when it's written as one tag (`<Item/>`), and `Nil` when it carries `xsi:nil="true"`. Test for every kind that can occur in your documents. `GetString` returns `null` for a nil element.
+The queue visits the elements level by level. `Descendants` visits them in document order; for this file, the two orders find the same elements in the same order. The queue also holds the comment and the white space between elements, which the default options keep: `TryGetAttribute` returns `false` for a node that isn't an element, and `EnumerateChildren` returns nothing for it, so the loop passes over them.
 
-In the mutable tree, `XmlElementNode.Children` is an `IList<XmlNode>`, so LINQ to Objects works on one level at a time. The next section uses `OfType<XmlElementNode>()` and `First` that way.
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/43_MigrateFromXDocument.cs)
+In the mutable tree, an element's indexer, `element["name"]`, returns its first child element with that local name. An `XmlElementNode` is also an `IEnumerable<XmlNode>` of its children, so LINQ to Objects works on one level at a time. The next section uses both.
 
 <Tip>
 If a query reads many values from one document into objects, [`XmlSerializer.Deserialize`](/guides/deserialize) usually replaces the query and the object construction together.
@@ -294,112 +233,66 @@ If a query reads many values from one document into objects, [`XmlSerializer.Des
 
 ## Change a document
 
-To change XML, parse it with `XmlNode.Parse`, which returns the root element of a mutable tree. The following pair renames a shelf, adds a book, and removes one.
+To change XML, parse it with `XmlNode.Parse`, which returns the root element of a mutable tree. The following pair prepares `web.config` for production: it turns off debug compilation, raises the page size, and saves the file.
 
 <CodeGroup>
 
 ```csharp LINQ to XML
-XElement fiction = library.Element("Shelf")!;
-fiction.SetAttributeValue("name", "Classics");
+XDocument document = XDocument.Load(path, LoadOptions.PreserveWhitespace);
+XElement configuration = document.Root ?? throw new InvalidDataException("The file has no root element.");
 
-fiction.Add(new XElement("Book",
-    new XAttribute("id", 4),
-    new XAttribute("year", 1951),
-    new XElement("Title", "Foundation")));
+configuration.Elements("system.web").Elements("compilation").Single().SetAttributeValue("debug", "false");
+configuration.Elements("appSettings").Elements("add").Single(add => (string?)add.Attribute("key") == "PageSize").SetAttributeValue("value", "50");
 
-fiction.Elements("Book").First(b => (string?)b.Attribute("id") == "2").Remove();
-
-Console.WriteLine(fiction.ToString(SaveOptions.DisableFormatting));
+document.Save(path, SaveOptions.DisableFormatting);
 ```
 
 ```csharp XmlEssentials
-var library = (XmlElementNode)XmlNode.Parse(
-    """<Library><Shelf name="Fiction"><Book id="1" year="1965"><Title>Dune</Title></Book><Book id="2" year="1984"><Title>Neuromancer</Title></Book></Shelf></Library>""")!;
+var configuration = (XmlElementNode)XmlNode.Parse(File.ReadAllText(path));
 
-XmlElementNode fiction = library["Shelf"]!;
-fiction.SetAttribute("name", "Classics");
+configuration["system.web"]!["compilation"]!.SetAttribute("debug", "false");
+configuration["appSettings"]!.OfType<XmlElementNode>().First(add => add.Attributes["key"]?.Value == "PageSize").SetAttribute("value", "50");
 
-XmlElementNode book = fiction.AddElement("Book");
-book.SetAttribute("id", "4");
-book.SetAttribute("year", "1951");
-book.AddElement("Title").Add(new XmlTextNode("Foundation"));
-
-XmlElementNode neuromancer = fiction.Children
-    .OfType<XmlElementNode>()
-    .First(b => b.Attributes["id"]?.Value == "2");
-fiction.Children.Remove(neuromancer);
-
-output.WriteLine(fiction.ToString());
+using FileStream file = File.Create(path);
+using var writer = new Utf8XmlWriter(file, new XmlWriterOptions
+{
+    EmptyElementStyle = XmlEmptyElementStyle.SelfClosingWithSpace,
+    NewLine = "\n",
+    OmitXmlDeclaration = true,
+});
+configuration.WriteTo(writer);
 ```
 
 </CodeGroup>
 
-Both produce the following output:
+The XmlEssentials code changes two values and nothing else. The file now has:
 
 ```xml
-<Shelf name="Classics"><Book id="1" year="1965"><Title>Dune</Title></Book><Book id="4" year="1951"><Title>Foundation</Title></Book></Shelf>
+    <add key="PageSize" value="50" />
 ```
+
+and:
+
+```xml
+    <compilation debug="false" targetFramework="4.8" />
+```
+
+Its comment, its indentation, and the space before each `/>` are as they were. The tree doesn't keep what's outside the root element, so the line feed at the very end of the file is gone. The LINQ to XML version changes the same two values, and also puts an XML declaration that the file didn't have in front of `<configuration>`, writes a byte order mark, and on Windows turns every line feed into CR LF.
 
 What changed:
 
-- There is no functional construction. You create a node and then add to it. `AddElement` returns the new element, so calls chain.
-- Attribute values and text are strings. LINQ to XML converts `4` and `1951` for you; here you write `"4"` and `"1951"`.
-- A node is removed through its parent's `Children` list. A node has no `Remove` method of its own.
-- `ToString` writes the element without a declaration and without adding indentation. `XElement.ToString()` indents unless you pass `SaveOptions.DisableFormatting`.
-- `XDocument.Parse` builds every node before it returns. `XmlNode.Parse` keeps the parsed input and makes the nodes under an element when you first reach into it, and an element that nothing reaches into is written straight from the input. See [How a parsed tree is built](/guides/use-xmlnode#how-a-parsed-tree-is-built).
+- Attribute values and text are strings. `SetAttribute` takes `"50"`, where `SetAttributeValue` would have converted `50` for you.
+- `Element(name)` becomes the indexer, `element["name"]`, which returns `null` when there's no such child. For any other test, an element is an `IEnumerable<XmlNode>` of its children, so `OfType<XmlElementNode>()` and `First` find the child, and `Attributes["key"]` reads an attribute by name, or returns `null`, as it does for `<clear />`.
+- The writer's options say how the file is written: no declaration, the `<add />` form of an empty element, and line feeds.
+- `XDocument.Load` builds every node before it returns. `XmlNode.Parse` keeps the parsed input and makes the nodes under an element when you first reach into it, and an element that nothing reaches into is written straight from the input. See [How a parsed tree is built](/guides/use-xmlnode#how-a-parsed-tree-is-built).
 
-The input in this sample is on one line. `XmlNode.Parse` keeps white space between elements, so in an indented document the new `Book` element would follow the old indentation text without any of its own.
+To add or remove elements in an indented file, copy or remove the indentation with them, as [Change a file and save it](/guides/use-xmlnode#change-a-file-and-save-it) shows.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/43_MigrateFromXDocument.cs)
 
 ## Save a document
 
-`XDocument.Save` and `System.Xml.XmlDocument.Save` take a stream, a `TextWriter`, a file name, or an `XmlWriter`. In XmlEssentials, both models write to a `Utf8XmlWriter`, and the writer's options control the declaration and the indentation.
-
-<CodeGroup>
-
-```csharp LINQ to XML
-var order = new XElement("Order",
-    new XAttribute("id", 1042),
-    new XElement("Item", "Keyboard"),
-    new XElement("Item", "Mouse"));
-
-using var stream = new MemoryStream();
-new XDocument(order).Save(stream);
-```
-
-```csharp XmlEssentials
-var order = new XmlElementNode("Order");
-order.SetAttribute("id", "1042");
-order.AddElement("Item").Add(new XmlTextNode("Keyboard"));
-order.AddElement("Item").Add(new XmlTextNode("Mouse"));
-
-using var stream = new MemoryStream();
-var options = new XmlWriterOptions { Indented = true, NewLine = "\n" };
-
-using (var writer = new Utf8XmlWriter(stream, options))
-{
-    order.WriteTo(writer);
-}
-
-output.WriteLine(Encoding.UTF8.GetString(stream.ToArray()));
-```
-
-</CodeGroup>
-
-The XmlEssentials code produces the following output:
-
-```xml
-<?xml version="1.0" encoding="utf-8"?>
-<Order id="1042">
-  <Item>Keyboard</Item>
-  <Item>Mouse</Item>
-</Order>
-```
-
-`XDocument.Save` writes the same text, preceded by a UTF-8 byte order mark. `Utf8XmlWriter` writes one only when `XmlWriterOptions.EmitByteOrderMark` is `true`.
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/43_MigrateFromXDocument.cs)
+`XDocument.Save` and `System.Xml.XmlDocument.Save` take a stream, a `TextWriter`, a file name, or an `XmlWriter`. In XmlEssentials, both models write to a `Utf8XmlWriter`, and the writer's options control the declaration, the indentation, and the line ending, as [Change a document](#change-a-document) shows. `XDocument.Save` to a stream writes a UTF-8 byte order mark; `Utf8XmlWriter` writes one only when `XmlWriterOptions.EmitByteOrderMark` is `true`.
 
 ## What isn't supported
 

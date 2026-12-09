@@ -42,7 +42,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         internal const string AttributeAttribute = "CloudNimble.Text.Xml.Serialization.XmlAttributeAttribute";
 
         /// <summary>
-        /// The metadata name of the BCL's <c>System.Xml.Serialization.XmlIncludeAttribute</c>, which XMLESS007
+        /// The metadata name of the BCL's <c>System.Xml.Serialization.XmlIncludeAttribute</c>, which XMLESS4000
         /// reports in the consumer's type graph. The generator only compares symbols with it.
         /// </summary>
         internal const string BclXmlInclude = "System.Xml.Serialization.XmlIncludeAttribute";
@@ -109,7 +109,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
 
         /// <summary>
         /// The metadata name of the library's <c>[XmlInclude]</c>, which includes a member that is not public, and
-        /// which XMLESS007 reports when it is put on a type.
+        /// which XMLESS4000 reports when it is put on a type.
         /// </summary>
         internal const string IncludeAttribute = "CloudNimble.Text.Xml.Serialization.XmlIncludeAttribute";
 

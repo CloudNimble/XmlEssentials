@@ -15,10 +15,10 @@ namespace CloudNimble.XmlEssentials.Tests.POCOs
         /// <summary>
         /// Gets or sets a value that the attribute says nothing about, its <c>IsNullable</c> included.
         /// </summary>
-#pragma warning disable XMLESS020 // The attribute is passed over on a member that is not a collection, which is what is tested.
+#pragma warning disable XMLESS2201 // The attribute is passed over on a member that is not a collection, which is what is tested.
         [XmlArray("Ignored", IsNullable = false)]
         public string? Value { get; set; }
-#pragma warning restore XMLESS020
+#pragma warning restore XMLESS2201
 
         #endregion
 

@@ -105,12 +105,18 @@ Do **not** check in `coverlet.runsettings` as the CI gate. Do **not** set coverl
 ## Breakdance
 
 ```xml
-<PackageReference Include="Breakdance.Assemblies" Version="8.*" />
+<PackageReference Include="Breakdance.Assemblies" Version="10.*-*" />
 ```
 
-NuGet id is **`Breakdance.Assemblies`**, not `CloudNimble.Breakdance.Assemblies`. Assembly namespace remains `CloudNimble.Breakdance.Assemblies`. Local Breakdance repo is `9.0.0-preview.1`; tests use 8.* to match EasyAF.
+`src/Directory.Build.props` gives every test project this reference. NuGet id is **`Breakdance.Assemblies`**, not `CloudNimble.Breakdance.Assemblies`. Assembly namespace remains `CloudNimble.Breakdance.Assemblies`. The version floats over the 10.0 previews (10.0.0-preview.1 today).
 
-Checked-in public API reports under `src/CloudNimble.XmlEssentials.Tests/Baselines/`. Update the baseline **in the same PR** that changes the public surface.
+The public API baseline is opted into on the reference, in `CloudNimble.XmlEssentials.Tests.csproj`:
+
+```xml
+<ProjectReference Include="..\CloudNimble.XmlEssentials\CloudNimble.XmlEssentials.csproj" BreakdancePublicApi="Assembly" />
+```
+
+Breakdance writes `src/CloudNimble.XmlEssentials.Tests/Baselines/<tfm>/CloudNimble.XmlEssentials.txt` for net10.0 and net11.0 (the compiler produces the report from metadata, in C# declaration syntax) and generates `CloudNimble_XmlEssentialsPublicApiTests.PublicApi_MatchesBaseline`, which runs on both. Regenerate from `/src` with `dotnet breakdance generate` and check the baselines in **in the same PR** that changes the public surface.
 
 ## slnx folders
 

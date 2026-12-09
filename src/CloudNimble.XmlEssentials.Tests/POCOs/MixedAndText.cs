@@ -15,11 +15,11 @@ namespace CloudNimble.XmlEssentials.Tests.POCOs
         /// <summary>
         /// Gets the content, annotated with both <see cref="XmlMixedAttribute"/> and <see cref="XmlTextAttribute"/>.
         /// </summary>
-#pragma warning disable XMLESS023 // Mixed content and text: the binder refuses it, which is what is tested.
+#pragma warning disable XMLESS2003 // Mixed content and text: the binder refuses it, which is what is tested.
         [XmlMixed]
         [XmlText]
         public List<XmlMixedContentItem> Content { get; } = [];
-#pragma warning restore XMLESS023
+#pragma warning restore XMLESS2003
 
         #endregion
 

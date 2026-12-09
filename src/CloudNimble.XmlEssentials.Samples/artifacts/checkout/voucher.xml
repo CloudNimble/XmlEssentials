@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Paid with a kind of payment this version of the application doesn't know. -->
+<Checkout>
+  <OrderId>1045</OrderId>
+  <Payment kind="voucher">
+    <Amount>25.00</Amount>
+  </Payment>
+</Checkout>

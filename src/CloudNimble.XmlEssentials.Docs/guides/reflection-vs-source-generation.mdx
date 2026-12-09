@@ -11,38 +11,45 @@ The split mirrors System.Text.Json: `XmlSerializerContext`, `[XmlSerializable]`,
 
 ## Reflection
 
-Reflection is the default. Call an overload that takes a value, and optionally an `XmlSerializerOptions` instance, and the serializer builds the contract at run time.
+Reflection is the default. Call an overload that takes a value, and optionally an `XmlSerializerOptions` instance, and the serializer builds the contract at run time. Every example on this page reads the same file, `artifacts/orders/purchase-order.xml`, into this class:
 
-```csharp Program.cs
-var receipt = new Receipt { Number = 77, Paid = 129.90m };
-var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
+```csharp PurchaseOrder.cs
+public sealed class PurchaseOrder
+{
+    public int Id { get; set; }
 
-string xml = XmlSerializer.Serialize(receipt, options);
-output.WriteLine(xml);
+    public string? Customer { get; set; }
 
-Receipt? copy = XmlSerializer.Deserialize<Receipt>(xml, options);
-output.WriteLine($"Receipt {copy!.Number}: {copy.Paid}");
-output.WriteLine(options.TypeInfoResolver!.GetType().Name);
+    public DateOnly Placed { get; set; }
+
+    public Address? ShipTo { get; set; }
+
+    [XmlElement("Line")]
+    public List<OrderLine> Lines { get; set; } = [];
+}
 ```
 
-```csharp Receipt.cs
-public sealed class Receipt
-{
-    public int Number { get; set; }
+The reflection call passes options and no type info:
 
-    public decimal Paid { get; set; }
-}
+```csharp Program.cs
+var options = new XmlSerializerOptions();
+
+using FileStream file = File.OpenRead(path);
+PurchaseOrder order = XmlSerializer.Deserialize<PurchaseOrder>(file, options)
+    ?? throw new InvalidDataException("The file holds a nil order.");
+
+output.WriteLine($"Order {order.Id} from {order.Customer}: {order.Lines.Count} lines");
+output.WriteLine($"Read with reflection: {options.TypeInfoResolver is DefaultXmlTypeInfoResolver}");
 ```
 
 The code produces the following output:
 
 ```text
-<Receipt><Number>77</Number><Paid>129.90</Paid></Receipt>
-Receipt 77: 129.90
-DefaultXmlTypeInfoResolver
+Order 1042 from Contoso Pharmacy: 6 lines
+Read with reflection: True
 ```
 
-The last line names the resolver that built the contract. When you don't set [`XmlSerializerOptions.TypeInfoResolver`](/api-reference/CloudNimble/Text/Xml/XmlSerializerOptions), the first `XmlSerializer` call that takes the options gives them [`DefaultXmlTypeInfoResolver`](/api-reference/CloudNimble/Text/Xml/Serialization/DefaultXmlTypeInfoResolver), the reflection resolver.
+The last line checks which resolver built the contract. When you don't set [`XmlSerializerOptions.TypeInfoResolver`](/api-reference/CloudNimble/Text/Xml/XmlSerializerOptions), the first `XmlSerializer` call that takes the options gives them [`DefaultXmlTypeInfoResolver`](/api-reference/CloudNimble/Text/Xml/Serialization/DefaultXmlTypeInfoResolver), the reflection resolver.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/31_ReflectionVsSourceGeneration.cs)
 
@@ -55,60 +62,31 @@ Reflection needs nothing but the type. It has two costs:
 
 With source generation, you declare a partial class that derives from [`XmlSerializerContext`](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSerializerContext) and list your types on it. The generator, which ships inside the `XmlEssentials` package, fills in the class with metadata for each type and with code that writes it.
 
-```csharp OrderXmlContext.cs
-[XmlSerializable<Order>]
-public partial class OrderXmlContext : XmlSerializerContext
+```csharp OrdersXmlContext.cs
+[XmlSerializable<PurchaseOrder>]
+[XmlSerializable<OrderAcknowledgement>]
+public partial class OrdersXmlContext : XmlSerializerContext
 {
 }
 ```
 
-You then pass the generated type info to the serializer:
+You then pass the generated type info to the serializer in place of the options:
 
 ```csharp Program.cs
-var order = new Order
-{
-    Id = 1042,
-    Customer = "Ada",
-    Lines =
-    [
-        new OrderLine { Sku = "KB-01", Quantity = 1 },
-        new OrderLine { Sku = "MS-02", Quantity = 2 },
-    ],
-};
+using FileStream file = File.OpenRead(path);
+PurchaseOrder order = XmlSerializer.Deserialize(file, OrdersXmlContext.Default.PurchaseOrder)
+    ?? throw new InvalidDataException("The file holds a nil order.");
 
-string xml = XmlSerializer.Serialize(order, OrderXmlContext.Default.Order);
-output.WriteLine(xml);
-
-Order? copy = XmlSerializer.Deserialize(xml, OrderXmlContext.Default.Order);
-output.WriteLine($"Order {copy!.Id} for {copy.Customer}: {copy.Lines.Count} lines");
-```
-
-```csharp Order.cs
-public sealed class Order
-{
-    public string? Customer { get; set; }
-
-    [XmlAttribute]
-    public int Id { get; set; }
-
-    [XmlElement("Line")]
-    public List<OrderLine> Lines { get; set; } = [];
-}
-
-public sealed class OrderLine
-{
-    public int Quantity { get; set; }
-
-    public string? Sku { get; set; }
-}
+output.WriteLine($"Order {order.Id} from {order.Customer}: {order.Lines.Count} lines");
 ```
 
 The code produces the following output:
 
 ```text
-<?xml version="1.0" encoding="utf-8"?><Order Id="1042"><Customer>Ada</Customer><Line><Quantity>1</Quantity><Sku>KB-01</Sku></Line><Line><Quantity>2</Quantity><Sku>MS-02</Sku></Line></Order>
-Order 1042 for Ada: 2 lines
+Order 1042 from Contoso Pharmacy: 6 lines
 ```
+
+The order is the same; only the way the serializer learned the type changed. `OrderAcknowledgement` is the reply that the [Native AOT endpoint](/guides/native-aot) writes.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/31_ReflectionVsSourceGeneration.cs)
 
@@ -122,7 +100,7 @@ For the full procedure, see [How to use source generation](/guides/source-genera
 | When the contract is built | At run time, on the first call for each type and options instance, by reflecting over the type. | The metadata is generated at compile time. The serializer creates the type info from it at run time, without reflecting over the type. |
 | Overloads you call | Those that take a value and optional `XmlSerializerOptions`. | Those that take an `XmlTypeInfo<T>` or an `XmlSerializerContext`. |
 | Trimming and Native AOT | Not safe. The overloads carry `[RequiresUnreferencedCode]` and `[RequiresDynamicCode]`. | Safe. The overloads carry no trimming or AOT annotations. |
-| Mapping errors | Found at run time, when the type is first used. | Many are compiler errors, `XMLESS001` and up. |
+| Mapping errors | Found at run time, when the type is first used. | Many are compiler errors. See [Analyzer rules](/guides/analyzer-rules). |
 | `XmlSerializerOptions` settings | All apply. | All apply, with the same result. See [Set options](/guides/source-generation#set-options). |
 | Custom converters | Supported, on a type, on a member, and in the options. | Supported, on a type, on a member, and in the options. See [Custom converters](/guides/custom-converters#use-a-converter-with-source-generation). |
 | `[XmlDerivedType]` polymorphism | Supported. | Supported. |
@@ -151,39 +129,23 @@ For the full tables, see [Benchmarks](/benchmarks).
 
 ## Interceptors
 
-The package also turns on *interceptors*. When a context in your project lists a type, the generator redirects calls that pass no options and no type info for that type to the generated context. You don't change the call.
+The package also turns on *interceptors*. When a context in your project lists a type, the generator redirects calls that pass no options and no type info for that type to the generated context. You don't change the call. This is the quickstart's call, word for word:
 
 ```csharp Program.cs
-var shipment = new Shipment { OrderId = 1042, Carrier = "Contoso Freight" };
+using FileStream file = File.OpenRead(path);
+PurchaseOrder order = XmlSerializer.Deserialize<PurchaseOrder>(file)
+    ?? throw new InvalidDataException("The file holds a nil order.");
 
-string xml = XmlSerializer.Serialize(shipment);
-output.WriteLine(xml);
-
-Shipment? copy = XmlSerializer.Deserialize<Shipment>(Encoding.UTF8.GetBytes(xml));
-output.WriteLine($"Shipment {copy!.OrderId}: {copy.Carrier}");
-
-var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-output.WriteLine(XmlSerializer.Serialize(shipment, options));
-output.WriteLine(options.TypeInfoResolver!.GetType().Name);
-```
-
-```csharp ShippingXmlContext.cs
-[XmlSerializable<Shipment>]
-public partial class ShippingXmlContext : XmlSerializerContext
-{
-}
+output.WriteLine($"Order {order.Id} from {order.Customer}: {order.Lines.Count} lines");
 ```
 
 The code produces the following output:
 
 ```text
-<?xml version="1.0" encoding="utf-8"?><Shipment><Carrier>Contoso Freight</Carrier><OrderId>1042</OrderId></Shipment>
-Shipment 1042: Contoso Freight
-<Shipment><Carrier>Contoso Freight</Carrier><OrderId>1042</OrderId></Shipment>
-DefaultXmlTypeInfoResolver
+Order 1042 from Contoso Pharmacy: 6 lines
 ```
 
-The first two calls look like reflection calls, but the generator rewrote them to use `ShippingXmlContext.Default.Shipment`. The document is the one the reflection resolver would write. The third call passes options, so it isn't redirected: your options decide how it runs, and the last line shows that their resolver is still the one they had.
+The call names only the type, but because `OrdersXmlContext` lists `PurchaseOrder`, the generator rewrote it to use `OrdersXmlContext.Default.PurchaseOrder`. The order is the one the reflection resolver would read. Add a context to an existing project and its calls stop reflecting over the type, without an edit. The [reflection example](#reflection) above passes options, so it isn't redirected: your options decide how it runs, and its last line shows that their resolver is still the reflection one.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/31_ReflectionVsSourceGeneration.cs)
 

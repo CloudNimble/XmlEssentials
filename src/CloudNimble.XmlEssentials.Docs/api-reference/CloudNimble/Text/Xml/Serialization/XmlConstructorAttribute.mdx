@@ -49,22 +49,20 @@ public sealed class DateRange
 }
 ```
 
+This sample reads a maintenance window, `<DateRange><Start>2026-03-09</Start><End>2026-03-15</End></DateRange>`, through the marked constructor:
+
 ```csharp
-var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-var week = new DateRange(new DateOnly(2026, 3, 9), days: 7);
+using FileStream file = File.OpenRead(path);
+DateRange window = XmlSerializer.Deserialize<DateRange>(file)
+    ?? throw new InvalidDataException("The file holds a nil date range.");
 
-string xml = XmlSerializer.Serialize(week, options);
-output.WriteLine(xml);
-
-DateRange? copy = XmlSerializer.Deserialize<DateRange>(xml, options);
-output.WriteLine($"{copy!.Start:yyyy-MM-dd} to {copy.End:yyyy-MM-dd}");
+output.WriteLine($"Closed from {window.Start:yyyy-MM-dd} to {window.End:yyyy-MM-dd}");
 ```
 
 The code produces the following output:
 
 ```text
-<DateRange><Start>2026-03-09</Start><End>2026-03-15</End></DateRange>
-2026-03-09 to 2026-03-15
+Closed from 2026-03-09 to 2026-03-15
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/11_ImmutableTypes.cs)

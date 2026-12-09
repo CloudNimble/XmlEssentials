@@ -1,33 +1,5 @@
 `XmlProcessingInstructionNode` is a processing instruction such as `<?print copies="2"?>`. `Target` is the name after `<?`, and `Data` is the rest, which can be `null`. The data is free text; when it looks like attributes, that's a convention of the application that reads it, and the tree doesn't parse it.
 
-```csharp
-var note = new XmlElementNode("Note");
-note.Add(new XmlCommentNode(" reviewed "));
-note.Add(new XmlTextNode("Use <b> & </b> for bold. "));
-note.Add(new XmlCDataNode("<b>Raw</b> & unescaped"));
-note.Add(new XmlProcessingInstructionNode("print", "copies=\"2\""));
-note.AddElement("Signature");
+`new XmlProcessingInstructionNode("print", "copies=\"2\"")` is written as `<?print copies="2"?>`, inside an element or on its own with `ToString`. A processing instruction doesn't count toward `XmlElementNode.InnerText`. A target of `xml` in any letter case, or data that contains `?>`, throws an `XmlException` when the node is written.
 
-output.WriteLine(note.ToString());
-
-foreach (XmlNode child in note.Children)
-{
-    output.WriteLine($"{child.GetType().Name}: {child.ValueKind}");
-}
-
-output.WriteLine($"InnerText: {note.InnerText}");
-```
-
-The code produces the following output:
-
-```text
-<Note><!-- reviewed -->Use &lt;b> &amp; &lt;/b> for bold. <![CDATA[<b>Raw</b> & unescaped]]><?print copies="2"?><Signature/></Note>
-XmlCommentNode: Comment
-XmlTextNode: Text
-XmlCDataNode: CData
-XmlProcessingInstructionNode: ProcessingInstruction
-XmlElementNode: Element
-InnerText: Use <b> & </b> for bold. <b>Raw</b> & unescaped
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/29_BuildWithXmlNode.cs)
+For the other node types, see [Add text, CDATA, comments, and processing instructions](/guides/use-xmlnode#add-text-cdata-comments-and-processing-instructions).

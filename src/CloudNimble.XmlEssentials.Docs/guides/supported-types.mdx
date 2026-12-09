@@ -9,92 +9,168 @@ This page lists every type that `XmlSerializer` reads and writes without a custo
 
 The typed getters on `Utf8XmlReader` and `XmlElement`, such as `GetInt32` and `GetDateTime`, parse values with the same code as the serializer. A value that one of them accepts is accepted by all three.
 
-## Built-in types at a glance
+## Read what another system wrote
 
-The following sample serializes one value of each built-in scalar type as the document element.
+A carrier's older system writes its manifests in forms that are legal XML Schema but aren't the ones .NET would choose: a GUID in braces, `1` for yes, a number padded with spaces and a `+`, a duration in minutes, an enum member as its number, and base64 broken over two lines. This is `artifacts/shipping/manifest-legacy.xml`:
 
-```csharp
-var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-
-Print(output, "bool", true, options);
-Print(output, "byte", (byte)255, options);
-Print(output, "sbyte", (sbyte)-128, options);
-Print(output, "short", (short)-32768, options);
-Print(output, "ushort", (ushort)65535, options);
-Print(output, "int", -42, options);
-Print(output, "uint", 4294967295u, options);
-Print(output, "long", long.MinValue, options);
-Print(output, "ulong", ulong.MaxValue, options);
-Print(output, "float", 3.14f, options);
-Print(output, "double", 1e-7, options);
-Print(output, "double", double.NaN, options);
-Print(output, "double", double.PositiveInfinity, options);
-Print(output, "double", double.NegativeInfinity, options);
-Print(output, "decimal", 19.990m, options);
-Print(output, "string", "Fish & chips", options);
-Print(output, "char", 'A', options);
-Print(output, "Guid", new Guid("0f8fad5b-d9cb-469f-a165-70867728950e"), options);
-Print(output, "DateTime", new DateTime(2026, 11, 23, 14, 30, 0, DateTimeKind.Unspecified), options);
-Print(output, "DateTime", new DateTime(2026, 11, 23, 14, 30, 0, DateTimeKind.Utc), options);
-Print(output, "DateTimeOffset", new DateTimeOffset(2026, 11, 23, 14, 30, 0, TimeSpan.FromHours(2)), options);
-Print(output, "DateOnly", new DateOnly(2026, 11, 23), options);
-Print(output, "TimeOnly", new TimeOnly(14, 30, 0, 250), options);
-Print(output, "TimeSpan", new TimeSpan(1, 2, 3, 4), options);
-Print(output, "byte[]", new byte[] { 1, 2, 3, 4, 5 }, options);
-Print(output, "Uri", new Uri("https://example.com/orders?id=1042&view=full"), options);
-Print(output, "Version", new Version(1, 2, 3), options);
-Print(output, "enum", OrderStatus.Shipped, options);
-Print(output, "[Flags] enum", DeliveryOptions.Gift | DeliveryOptions.Insured, options);
-Print<int?>(output, "int?", 5, options);
-Print<int?>(output, "int?", null, options);
+```xml
+<Manifest>
+  <Id>{0F8FAD5B-D9CB-469F-A165-70867728950E}</Id>
+  <Shipped>2026-03-14T09:30:00Z</Shipped>
+  <TransitTime>PT90M</TransitTime>
+  <Insured>1</Insured>
+  <Parcels> +003 </Parcels>
+  <WeightKg>12.5</WeightKg>
+  <DeclaredValue>1465.28</DeclaredValue>
+  <Status>2</Status>
+  <Options>Express Insured</Options>
+  <Signature>
+    AQIDBAUG
+    BwgJCg==
+  </Signature>
+  <TrackingUrl>https://track.contoso.example/CF-88412-7Q?lang=en&amp;view=full</TrackingUrl>
+</Manifest>
 ```
 
-`Print` writes the C# name of the type and the result of `XmlSerializer.Serialize`:
+Each value lands in a typed property, with nothing to parse by hand:
 
 ```csharp
-private static void Print<T>(TextWriter output, string type, T value, XmlSerializerOptions options)
+using FileStream file = File.OpenRead(path);
+Manifest manifest = XmlSerializer.Deserialize<Manifest>(file)
+    ?? throw new InvalidDataException("The file holds a nil manifest.");
+
+output.WriteLine($"Manifest {manifest.Id}");
+output.WriteLine($"  Shipped {manifest.Shipped:u} ({manifest.Shipped.Kind}), {manifest.TransitTime} in transit");
+output.WriteLine($"  {manifest.Parcels} parcels, {manifest.WeightKg} kg, declared {manifest.DeclaredValue}, insured: {manifest.Insured}");
+output.WriteLine($"  Status {manifest.Status}, options {manifest.Options}");
+output.WriteLine($"  Signature {Convert.ToHexString(manifest.Signature)}");
+output.WriteLine($"  Tracking {manifest.TrackingUrl}");
+```
+
+```csharp Manifest.cs
+public sealed class Manifest
 {
-    output.WriteLine($"{type,-15}{XmlSerializer.Serialize(value, options)}");
+    public Guid Id { get; set; }
+
+    public DateTime Shipped { get; set; }
+
+    public TimeSpan TransitTime { get; set; }
+
+    public bool Insured { get; set; }
+
+    public int Parcels { get; set; }
+
+    public double WeightKg { get; set; }
+
+    public decimal DeclaredValue { get; set; }
+
+    public OrderStatus Status { get; set; }
+
+    public DeliveryOptions Options { get; set; }
+
+    public byte[] Signature { get; set; } = [];
+
+    public Uri? TrackingUrl { get; set; }
 }
 ```
 
 The code produces the following output:
 
 ```text
-bool           <boolean>true</boolean>
-byte           <unsignedByte>255</unsignedByte>
-sbyte          <byte>-128</byte>
-short          <short>-32768</short>
-ushort         <unsignedShort>65535</unsignedShort>
-int            <int>-42</int>
-uint           <unsignedInt>4294967295</unsignedInt>
-long           <long>-9223372036854775808</long>
-ulong          <unsignedLong>18446744073709551615</unsignedLong>
-float          <float>3.14</float>
-double         <double>1E-07</double>
-double         <double>NaN</double>
-double         <double>INF</double>
-double         <double>-INF</double>
-decimal        <decimal>19.990</decimal>
-string         <string>Fish &amp; chips</string>
-char           <char>A</char>
-Guid           <guid>0f8fad5b-d9cb-469f-a165-70867728950e</guid>
-DateTime       <dateTime>2026-11-23T14:30:00</dateTime>
-DateTime       <dateTime>2026-11-23T14:30:00Z</dateTime>
-DateTimeOffset <dateTimeOffset>2026-11-23T14:30:00+02:00</dateTimeOffset>
-DateOnly       <dateOnly>2026-11-23</dateOnly>
-TimeOnly       <timeOnly>14:30:00.25</timeOnly>
-TimeSpan       <TimeSpan>P1DT2H3M4S</TimeSpan>
-byte[]         <base64Binary>AQIDBAU=</base64Binary>
-Uri            <Uri>https://example.com/orders?id=1042&amp;view=full</Uri>
-Version        <Version>1.2.3</Version>
-enum           <OrderStatus>Shipped</OrderStatus>
-[Flags] enum   <DeliveryOptions>Gift Insured</DeliveryOptions>
-int?           <int>5</int>
-int?           <int xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:nil="true"/>
+Manifest 0f8fad5b-d9cb-469f-a165-70867728950e
+  Shipped 2026-03-14 09:30:00Z (Utc), 01:30:00 in transit
+  3 parcels, 12.5 kg, declared 1465.28, insured: True
+  Status Delivered, options Express, Insured
+  Signature 0102030405060708090A
+  Tracking https://track.contoso.example/CF-88412-7Q?lang=en&view=full
+```
+
+A value that XML Schema doesn't allow is refused, with the place it was found. A spreadsheet export, `artifacts/shipping/manifest-exponent.xml`, wrote the declared value as `1.29E+3`, and `decimal` has no exponent:
+
+```text
+The value is not a valid decimal. Path: /Manifest/DeclaredValue | LineNumber: 10 | BytePositionInLine: 41.
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/37_SupportedTypes.cs)
+
+## Write values one way
+
+The serializer writes each type in one form. The same manifest, written with `WriteIndented`:
+
+```csharp
+var manifest = new Manifest
+{
+    Id = new Guid("0f8fad5b-d9cb-469f-a165-70867728950e"),
+    Shipped = new DateTime(2026, 3, 14, 9, 30, 0, DateTimeKind.Utc),
+    TransitTime = TimeSpan.FromMinutes(90),
+    Insured = true,
+    Parcels = 3,
+    WeightKg = 12.5,
+    DeclaredValue = 1465.28m,
+    Status = OrderStatus.Delivered,
+    Options = DeliveryOptions.Express | DeliveryOptions.Insured,
+    Signature = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    TrackingUrl = new Uri("https://track.contoso.example/CF-88412-7Q?lang=en&view=full"),
+};
+
+using FileStream file = File.Create(path);
+XmlSerializer.Serialize(file, manifest, new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" });
+```
+
+The file contains:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<Manifest>
+  <Id>0f8fad5b-d9cb-469f-a165-70867728950e</Id>
+  <Shipped>2026-03-14T09:30:00Z</Shipped>
+  <TransitTime>PT1H30M</TransitTime>
+  <Insured>true</Insured>
+  <Parcels>3</Parcels>
+  <WeightKg>12.5</WeightKg>
+  <DeclaredValue>1465.28</DeclaredValue>
+  <Status>Delivered</Status>
+  <Options>Express Insured</Options>
+  <Signature>AQIDBAUGBwgJCg==</Signature>
+  <TrackingUrl>https://track.contoso.example/CF-88412-7Q?lang=en&amp;view=full</TrackingUrl>
+</Manifest>
+```
+
+## Built-in types at a glance
+
+The following table shows the document `XmlSerializer.Serialize` writes for one value of each built-in scalar type, with `OmitXmlDeclaration` set, when the value is the document element.
+
+| Type | Value | Written as |
+| --- | --- | --- |
+| `bool` | `true` | `<boolean>true</boolean>` |
+| `byte` | `255` | `<unsignedByte>255</unsignedByte>` |
+| `sbyte` | `-128` | `<byte>-128</byte>` |
+| `short` | `-32768` | `<short>-32768</short>` |
+| `ushort` | `65535` | `<unsignedShort>65535</unsignedShort>` |
+| `int` | `-42` | `<int>-42</int>` |
+| `uint` | `4294967295` | `<unsignedInt>4294967295</unsignedInt>` |
+| `long` | `long.MinValue` | `<long>-9223372036854775808</long>` |
+| `ulong` | `ulong.MaxValue` | `<unsignedLong>18446744073709551615</unsignedLong>` |
+| `float` | `3.14f` | `<float>3.14</float>` |
+| `double` | `1e-7` | `<double>1E-07</double>` |
+| `double` | `double.NaN`, `PositiveInfinity`, `NegativeInfinity` | `<double>NaN</double>`, `<double>INF</double>`, `<double>-INF</double>` |
+| `decimal` | `19.990m` | `<decimal>19.990</decimal>` |
+| `string` | `"Fish & chips"` | `<string>Fish &amp; chips</string>` |
+| `char` | `'A'` | `<char>A</char>` |
+| `Guid` | `0f8fad5b-d9cb-469f-a165-70867728950e` | `<guid>0f8fad5b-d9cb-469f-a165-70867728950e</guid>` |
+| `DateTime` | 2026-11-23 14:30, `Unspecified` | `<dateTime>2026-11-23T14:30:00</dateTime>` |
+| `DateTime` | 2026-11-23 14:30, `Utc` | `<dateTime>2026-11-23T14:30:00Z</dateTime>` |
+| `DateTimeOffset` | 2026-11-23 14:30 +02:00 | `<dateTimeOffset>2026-11-23T14:30:00+02:00</dateTimeOffset>` |
+| `DateOnly` | 2026-11-23 | `<dateOnly>2026-11-23</dateOnly>` |
+| `TimeOnly` | 14:30:00.250 | `<timeOnly>14:30:00.25</timeOnly>` |
+| `TimeSpan` | 1 day, 2 hours, 3 minutes, 4 seconds | `<TimeSpan>P1DT2H3M4S</TimeSpan>` |
+| `byte[]` | `{ 1, 2, 3, 4, 5 }` | `<base64Binary>AQIDBAU=</base64Binary>` |
+| `Uri` | `https://example.com/orders?id=1042&view=full` | `<Uri>https://example.com/orders?id=1042&amp;view=full</Uri>` |
+| `Version` | `1.2.3` | `<Version>1.2.3</Version>` |
+| An enum | `OrderStatus.Shipped` | `<OrderStatus>Shipped</OrderStatus>` |
+| A `[Flags]` enum | `Gift \| Insured` | `<DeliveryOptions>Gift Insured</DeliveryOptions>` |
+| `int?` | `5` | `<int>5</int>` |
+| `int?` | `null` | `<int xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:nil="true"/>` |
 
 The element name of a value that is the document element is the XML Schema name of its type: `int`, `boolean`, `string`, `dateTime`, `base64Binary` for `byte[]`, and so on. These are the names `System.Xml.Serialization` writes. A type XML Schema has no name for is named the same way (`guid`, `dateOnly`, `dateTimeOffset`) or by its .NET name (`TimeSpan`, an enumeration). A nullable value type has the name of the underlying type. A property uses its own name instead. The text inside the element is the same in both cases, and it is the same when the property is written as an XML attribute.
 
@@ -164,43 +240,7 @@ For every type except `string`, leading and trailing spaces, tabs, and line ends
 
 ## Read forms other than the one that is written
 
-The following sample deserializes values that are legal but aren't written the way the serializer writes them. The last value is rejected.
-
-```csharp
-output.WriteLine(XmlSerializer.Deserialize<bool>("<boolean>1</boolean>"));
-output.WriteLine(XmlSerializer.Deserialize<int>("<int> +042 </int>"));
-output.WriteLine(double.IsPositiveInfinity(XmlSerializer.Deserialize<double>("<double>inf</double>")));
-output.WriteLine(XmlSerializer.Deserialize<Guid>("<guid>{0F8FAD5B-D9CB-469F-A165-70867728950E}</guid>"));
-output.WriteLine(XmlSerializer.Deserialize<DateTime>("<dateTime>2026-11-23T14:30:00Z</dateTime>").Kind);
-output.WriteLine(XmlSerializer.Deserialize<TimeSpan>("<TimeSpan>PT90M</TimeSpan>"));
-output.WriteLine(Convert.ToHexString(XmlSerializer.Deserialize<byte[]>("<base64Binary>AQID BAU=</base64Binary>")!));
-output.WriteLine(XmlSerializer.Deserialize<OrderStatus>("<OrderStatus>2</OrderStatus>"));
-
-try
-{
-    XmlSerializer.Deserialize<decimal>("<decimal>1E+2</decimal>");
-}
-catch (XmlException ex)
-{
-    output.WriteLine(ex.Message);
-}
-```
-
-The code produces the following output:
-
-```text
-True
-42
-True
-0f8fad5b-d9cb-469f-a165-70867728950e
-Utc
-01:30:00
-0102030405
-Delivered
-The value is not a valid decimal. Path: /decimal | LineNumber: 1 | BytePositionInLine: 24.
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/37_SupportedTypes.cs)
+The tables above give every form each type accepts. The [manifest](#read-what-another-system-wrote) at the top of this page uses several of them at once: `1` for a Boolean, ` +003 ` for an integer, a braced GUID, `PT90M` for a duration, `2` for an enum member, and base64 with line breaks in it.
 
 A value that can't be read throws an [`XmlException`](/api-reference/CloudNimble/Text/Xml/XmlException) with one of these messages:
 
@@ -227,51 +267,12 @@ An empty element is not a number, a Boolean value, or a date. `<int/>` is reject
 
 ## Enums
 
-An enum is written as the name of its member. A `[Flags]` enum is written as the names of the members that are set, separated by spaces. Set [`XmlSerializerOptions.EnumHandling`](/api-reference/CloudNimble/Text/Xml/XmlEnumHandling) to `XmlEnumHandling.Integer` to write the number instead.
+An enum is written as the name of its member. A `[Flags]` enum is written as the names of the members that are set, separated by spaces: the manifest above wrote `<Status>Delivered</Status>` and `<Options>Express Insured</Options>`, and read `<Status>2</Status>` and `Express Insured` back. Set [`XmlSerializerOptions.EnumHandling`](/api-reference/CloudNimble/Text/Xml/XmlEnumHandling) to `XmlEnumHandling.Integer` to write the number instead.
 
-```csharp
-var names = new XmlSerializerOptions { OmitXmlDeclaration = true };
-var numbers = new XmlSerializerOptions { OmitXmlDeclaration = true, EnumHandling = XmlEnumHandling.Integer };
-var extras = DeliveryOptions.Gift | DeliveryOptions.Insured;
-
-output.WriteLine(XmlSerializer.Serialize(OrderStatus.Shipped, names));
-output.WriteLine(XmlSerializer.Serialize(OrderStatus.Shipped, numbers));
-output.WriteLine(XmlSerializer.Serialize(extras, names));
-output.WriteLine(XmlSerializer.Serialize(extras, numbers));
-
-DeliveryOptions read = XmlSerializer.Deserialize<DeliveryOptions>("<DeliveryOptions>Express Insured</DeliveryOptions>");
-output.WriteLine(read == (DeliveryOptions.Express | DeliveryOptions.Insured));
-```
-
-```csharp Models
-public enum OrderStatus
-{
-    Pending = 0,
-    Shipped = 1,
-    Delivered = 2,
-}
-
-[Flags]
-public enum DeliveryOptions
-{
-    None = 0,
-    Gift = 1,
-    Express = 2,
-    Insured = 4,
-}
-```
-
-The code produces the following output:
-
-```text
-<OrderStatus>Shipped</OrderStatus>
-<OrderStatus>1</OrderStatus>
-<DeliveryOptions>Gift Insured</DeliveryOptions>
-<DeliveryOptions>5</DeliveryOptions>
-True
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/37_SupportedTypes.cs)
+| Value | Default | `EnumHandling = XmlEnumHandling.Integer` |
+| --- | --- | --- |
+| `OrderStatus.Shipped` (`Pending = 0`, `Shipped = 1`, `Delivered = 2`) | `<OrderStatus>Shipped</OrderStatus>` | `<OrderStatus>1</OrderStatus>` |
+| `DeliveryOptions.Gift \| DeliveryOptions.Insured` (`[Flags]`: `Gift = 1`, `Express = 2`, `Insured = 4`) | `<DeliveryOptions>Gift Insured</DeliveryOptions>` | `<DeliveryOptions>5</DeliveryOptions>` |
 
 | | Written as | Accepted on read |
 | --- | --- | --- |
@@ -284,33 +285,20 @@ System.Text.Json writes enums as numbers by default. XmlEssentials writes names 
 
 ## Nullable value types
 
-`Nullable<T>` is supported for every value type in the tables above and for every enum. A value is written exactly as `T` is. `null` is written as an empty element with `xsi:nil="true"` when it is the document element or an item of a collection, as the last line of the first sample shows. For a property, what is written depends on your options. See [Handle null values and xsi:nil](/guides/null-and-nil).
+`Nullable<T>` is supported for every value type in the tables above and for every enum. A value is written exactly as `T` is. `null` is written as an empty element with `xsi:nil="true"` when it is the document element or an item of a collection, as the last row of the [table at a glance](#built-in-types-at-a-glance) shows. For a property, what is written depends on your options. See [Handle null values and xsi:nil](/guides/null-and-nil).
 
 Reading an element with `xsi:nil="true"` into a type that can't be `null`, such as `int`, throws an `XmlException`: `The element is nil but type 'System.Int32' is not nillable.`
 
 ## Collections and dictionaries
 
-A collection is written as one child element for each item. A dictionary is written as one child element for each entry.
+A collection is written as one child element for each item. A dictionary is written as one child element for each entry. As the document element, with `OmitXmlDeclaration` set:
 
-```csharp
-var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-
-output.WriteLine(XmlSerializer.Serialize(new List<int> { 1, 2 }, options));
-output.WriteLine(XmlSerializer.Serialize(new[] { "red", "green" }, options));
-output.WriteLine(XmlSerializer.Serialize(new Dictionary<string, int> { ["apples"] = 3, ["ripe pears"] = 5 }, options));
-output.WriteLine(XmlSerializer.Serialize(new Dictionary<int, string> { [1042] = "Keyboard" }, options));
-```
-
-The code produces the following output:
-
-```xml
-<ArrayOfInt><int>1</int><int>2</int></ArrayOfInt>
-<ArrayOfString><string>red</string><string>green</string></ArrayOfString>
-<DictionaryOfStringInt32><apples>3</apples><Key>ripe pears</Key><Value>5</Value></DictionaryOfStringInt32>
-<DictionaryOfInt32String><Key>1042</Key><Value>Keyboard</Value></DictionaryOfInt32String>
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/37_SupportedTypes.cs)
+| Value | Written as |
+| --- | --- |
+| `new List<int> { 1, 2 }` | `<ArrayOfInt><int>1</int><int>2</int></ArrayOfInt>` |
+| `new[] { "red", "green" }` | `<ArrayOfString><string>red</string><string>green</string></ArrayOfString>` |
+| `new Dictionary<string, int> { ["apples"] = 3, ["ripe pears"] = 5 }` | `<DictionaryOfStringInt32><apples>3</apples><Key>ripe pears</Key><Value>5</Value></DictionaryOfStringInt32>` |
+| `new Dictionary<int, string> { [1042] = "Keyboard" }` | `<DictionaryOfInt32String><Key>1042</Key><Value>Keyboard</Value></DictionaryOfInt32String>` |
 
 A dictionary entry whose key is a string that is also a valid XML name made of ASCII characters is written as an element with that name. Every other entry, including every entry of a dictionary whose key isn't a string, is written as a `Key` element followed by a `Value` element. The key `Key` itself is written in the pair form.
 
@@ -367,36 +355,7 @@ An anonymous type is written under the element name `AnonymousType`, and each pr
 
 ## Types that aren't supported
 
-The serializer throws `NotSupportedException` for a type that it has no converter for. The message names the type.
-
-```csharp
-try
-{
-    XmlSerializer.Serialize(IntPtr.Zero);
-}
-catch (NotSupportedException ex)
-{
-    output.WriteLine(ex.Message);
-}
-
-try
-{
-    XmlSerializer.Serialize(new int[2, 2]);
-}
-catch (NotSupportedException ex)
-{
-    output.WriteLine(ex.Message);
-}
-```
-
-The code produces the following output:
-
-```text
-The type 'System.IntPtr' is not supported.
-The type 'System.Int32[,]' is not supported.
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/37_SupportedTypes.cs)
+The serializer throws `NotSupportedException` for a type that it has no converter for. The message names the type: `XmlSerializer.Serialize(IntPtr.Zero)` throws `The type 'System.IntPtr' is not supported.`, and `XmlSerializer.Serialize(new int[2, 2])` throws `The type 'System.Int32[,]' is not supported.`
 
 | Type | What happens |
 | --- | --- |

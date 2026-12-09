@@ -119,7 +119,7 @@ Identity is `null` on options (match STJ).
 - `SnakeCaseLower`/`SnakeCaseUpper` join with `_`, `KebabCaseLower`/`KebabCaseUpper` with `-`, lowercasing or uppercasing every letter (`ToLowerInvariant`/`ToUpperInvariant`). `Line2Address` → `line2_address`, `XMLHttpRequest` → `xml_http_request`.
 - `PascalCase` (`JsonNamingPolicy.PascalCase` from .NET 11) joins with no separator: the first letter of each word is uppercased and every other uppercase letter lowercased; lowercase letters after the first are kept. `userID2` → `UserId2`, `XMLHttpRequest` → `XmlHttpRequest`, `First Name` → `FirstName`.
 
-`XmlNamingPolicyTests` runs a table of names and 5,000 random identifiers (fixed seed) through each policy and through `JsonNamingPolicy`; `NamingPolicyTableTests` holds the generator's `Naming.Convert` to the same table as literals. A name a policy makes is still checked as an XML name where it is used (XMLESS006, and the binder at run time); the policies only change the case of letters, drop spaces and insert `_` or `-` between words, so an identifier that is an XML name stays one.
+`XmlNamingPolicyTests` runs a table of names and 5,000 random identifiers (fixed seed) through each policy and through `JsonNamingPolicy`; `NamingPolicyTableTests` holds the generator's `Naming.Convert` to the same table as literals. A name a policy makes is still checked as an XML name where it is used (XMLESS3000, and the binder at run time); the policies only change the case of letters, drop spaces and insert `_` or `-` between words, so an identifier that is an XML name stays one.
 
 ## Options
 

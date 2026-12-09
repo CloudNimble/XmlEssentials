@@ -55,15 +55,6 @@ output.WriteLine($"Before first use: {options.IsReadOnly}");
 XmlSerializer.Serialize(new InvoiceLine { Sku = "KB-101", Quantity = 2 }, options);
 output.WriteLine($"After first use: {options.IsReadOnly}");
 
-try
-{
-    options.WriteIndented = true;
-}
-catch (InvalidOperationException ex)
-{
-    output.WriteLine(ex.Message);
-}
-
 var frozen = new XmlSerializerOptions();
 frozen.MakeReadOnly();
 output.WriteLine($"After MakeReadOnly: {frozen.IsReadOnly}");
@@ -74,8 +65,18 @@ The code produces the following output:
 ```text
 Before first use: False
 After first use: True
-This XmlSerializerOptions instance is read-only.
 After MakeReadOnly: True
 ```
+
+### Change a setting after the first use
+
+```csharp
+var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
+XmlSerializer.Serialize(new InvoiceLine { Sku = "KB-101", Quantity = 2 }, options);
+
+options.WriteIndented = true;
+```
+
+The last line throws an `InvalidOperationException` with the message `This XmlSerializerOptions instance is read-only.`
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/13_ConfigureOptions.cs)

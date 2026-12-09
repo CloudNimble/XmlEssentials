@@ -3,39 +3,21 @@
 `Parse` has an overload for a `string`, a `ReadOnlySpan<char>`, UTF-8 bytes in a `ReadOnlySpan<byte>` or a `ReadOnlySequence<byte>`, and a `Stream` of UTF-8. Start every query at `RootElement`.
 
 ```csharp
-const string text = """<Order id="1042"><Item>Keyboard</Item></Order>""";
-byte[] utf8 = """<Order id="1043"><Item>Mouse</Item></Order>"""u8.ToArray();
+using XmlDocument settings = XmlDocument.Parse(File.ReadAllBytes(path));
+XmlElement values = settings.RootElement.GetChild("Values");
 
-using (XmlDocument fromString = XmlDocument.Parse(text))
-{
-    output.WriteLine($"string: order {fromString.RootElement.GetAttribute("id").GetInt32()}");
-}
-
-using (XmlDocument fromUtf8 = XmlDocument.Parse(utf8.AsSpan()))
-{
-    output.WriteLine($"UTF-8 span: order {fromUtf8.RootElement.GetAttribute("id").GetInt32()}");
-}
-
-using (var stream = new MemoryStream(utf8))
-using (XmlDocument fromStream = XmlDocument.Parse(stream))
-{
-    output.WriteLine($"stream: order {fromStream.RootElement.GetAttribute("id").GetInt32()}");
-}
-
-using (XmlDocument fromSequence = XmlDocument.Parse(new ReadOnlySequence<byte>(utf8)))
-{
-    output.WriteLine($"sequence: order {fromSequence.RootElement.GetAttribute("id").GetInt32()}");
-}
+output.WriteLine($"Theme: {values.GetChild("Theme").GetString()}");
+output.WriteLine($"Page size: {values.GetChild("PageSize").GetInt32()}");
 ```
 
-The code produces the following output:
+For `artifacts/config/appsettings.xml`, the code produces the following output:
 
 ```text
-string: order 1042
-UTF-8 span: order 1043
-stream: order 1043
-sequence: order 1043
+Theme: dark
+Page size: 20
 ```
+
+[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/26_ParseWithXmlDocument.cs)
 
 The other entry points are:
 

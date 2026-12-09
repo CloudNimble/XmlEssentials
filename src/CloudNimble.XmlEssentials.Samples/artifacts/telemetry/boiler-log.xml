@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?><Reading><Sensor>boiler-1</Sensor><Time>2026-03-15T00:00:00Z</Time><Celsius>70.25</Celsius></Reading>
+<?xml version="1.0" encoding="utf-8"?><Reading><Sensor>boiler-1</Sensor><Time>2026-03-15T00:30:00Z</Time><Celsius>70</Celsius></Reading>
+<?xml version="1.0" encoding="utf-8"?><Reading><Sensor>boiler-1</Sensor><Time>2026-03-15T01:00:00Z</Time><Celsius>69.75</Celsius></Reading>
+<?xml version="1.0" encoding="utf-8"?><Reading><Sensor>boiler-1</Sensor><Time>2026-03-15T01:30:00Z</Time><Celsius>69.5</Celsius></Reading>

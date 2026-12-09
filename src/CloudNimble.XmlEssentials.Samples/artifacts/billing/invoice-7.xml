@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sent by a billing system that chooses its own prefixes. -->
+<bill:Invoice xmlns:bill="urn:example:billing" xmlns:a="urn:example:audit" xmlns:ship="urn:example:shipping" number="7" a:revision="2">
+  <bill:Customer>Fabrikam</bill:Customer>
+  <ship:Note>Leave at the front desk</ship:Note>
+</bill:Invoice>

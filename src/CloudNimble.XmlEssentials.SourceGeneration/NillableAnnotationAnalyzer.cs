@@ -97,7 +97,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             if (!SymbolHelpers.IsMapped(member, known))
             {
                 // Nothing the binder does with IsNullable happens to a member it does not map.
-                return Diagnostic.Create(XmlDiagnosticDescriptors.NillableHasNoEffect, location, attribute, name, "the member is never read or written");
+                return Diagnostic.Create(XmlDiagnosticDescriptors.NillableHasNoEffect, location, attribute, name, "the member is not mapped");
             }
 
             if (MemberPlacementAnalyzer.IsRefused(member, known))
@@ -109,7 +109,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
 
             if (value is null)
             {
-                return Diagnostic.Create(XmlDiagnosticDescriptors.NillableHasNoEffect, location, WrapperName, name, "the member is not a collection that the attribute wraps");
+                return Diagnostic.Create(XmlDiagnosticDescriptors.NillableHasNoEffect, location, WrapperName, name, "the attribute wraps no collection");
             }
 
             if (conflict)
@@ -134,7 +134,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             // the member says, so it is not reported. A member that sets true states the default.
             var isRequired = RequiredMemberAnalyzer.IsRequired(member, known);
             return !value.Value && !isRequired && SymbolHelpers.IgnoreCondition(member, type, known) is MemberIgnoreCondition.Never
-                ? Diagnostic.Create(XmlDiagnosticDescriptors.NillableConflictsWithIgnore, location, attribute, name, "its ignore condition is Never, and a null is left out, because the element is never nil")
+                ? Diagnostic.Create(XmlDiagnosticDescriptors.NillableConflictsWithIgnore, location, attribute, name)
                 : null;
         }
 

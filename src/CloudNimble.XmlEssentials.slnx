@@ -7,7 +7,9 @@
     <Project Path="CloudNimble.XmlEssentials.SourceGeneration/CloudNimble.XmlEssentials.SourceGeneration.csproj" />
   </Folder>
   <Folder Name="/Docs/">
-    <Project Path="CloudNimble.XmlEssentials.Docs/CloudNimble.XmlEssentials.Docs.docsproj" Type="C#" />
+    <Project Path="CloudNimble.XmlEssentials.Docs/CloudNimble.XmlEssentials.Docs.docsproj" Type="C#">
+      <BuildDependency Project="CloudNimble.XmlEssentials/CloudNimble.XmlEssentials.csproj" />
+    </Project>
   </Folder>
   <Folder Name="/Spec/">
     <File Path="../spec/README.md" />

@@ -36,9 +36,7 @@ var dataOnly = new XmlReaderOptions
     CommentHandling = XmlCommentHandling.Skip,
     WhitespaceHandling = XmlWhitespaceHandling.Insignificant,
 };
-```
 
-```csharp
 var reader = new Utf8XmlReader(utf8Xml, dataOnly);
 ```
 
@@ -66,52 +64,47 @@ keeps its comments and its layout. For a read loop that wants data only, set
 
 Each example is a sample in the repository whose output is checked by a test.
 
-### Set limits
+### Check an upload with limits
 
-Each call reads the same document with one limit lowered. The last call uses the defaults.
+The sample reads an uploaded file to its end with two limits suited to input from outside, and reports the line and column of the first error.
 
 ```csharp
-var xml = "<Order note=\"gift\" rush=\"true\"><Customer><Name>Ada Lovelace</Name></Customer></Order>"u8;
+var limits = new XmlReaderOptions { MaxDepth = 16, MaxDocumentByteCount = 1024 * 1024 };
+int elements = 0;
 
-output.WriteLine(Drain(xml, new XmlReaderOptions { MaxDepth = 2 }));
-output.WriteLine(Drain(xml, new XmlReaderOptions { MaxAttributeCount = 1 }));
-output.WriteLine(Drain(xml, new XmlReaderOptions { MaxNameByteCount = 4 }));
-output.WriteLine(Drain(xml, new XmlReaderOptions { MaxTextByteCount = 8 }));
-output.WriteLine(Drain(xml, new XmlReaderOptions { MaxDocumentByteCount = 64 }));
-output.WriteLine(Drain(xml, new XmlReaderOptions()));
+try
+{
+    var reader = new Utf8XmlReader(File.ReadAllBytes(path), limits);
+    while (reader.Read())
+    {
+        if (reader.TokenType is XmlTokenType.StartElement)
+        {
+            elements++;
+        }
+    }
+}
+catch (XmlException ex)
+{
+    output.WriteLine($"Rejected {Path.GetFileName(path)}, line {ex.LineNumber}, column {ex.LinePosition}: {ex.Message}");
+    return;
+}
+
+output.WriteLine($"Accepted {Path.GetFileName(path)}: {elements} elements");
 ```
 
-```text
-XmlException: MaxDepth exceeded (2).
-XmlException: MaxAttributeCount exceeded (1).
-XmlException: MaxNameByteCount exceeded (4).
-XmlException: MaxTextByteCount exceeded (8).
-XmlException: MaxDocumentByteCount exceeded (64).
-Read 7 tokens.
-```
+| File in `artifacts` | Output |
+| --- | --- |
+| `orders/purchase-order.xml` | `Accepted purchase-order.xml: 39 elements` |
+| `orders/purchase-order-mismatched-tag.xml` | `Rejected purchase-order-mismatched-tag.xml, line 16, column 29: End tag does not match start tag.` |
+| `orders/purchase-order-with-dtd.xml` | `Rejected purchase-order-with-dtd.xml, line 2, column 1: DTD is not allowed.` |
+
+A limit that's exceeded throws an `XmlException` whose message names it, such as `MaxDepth exceeded (16).` A limit of 0 uses its default, so `new XmlReaderOptions()` is already protected; `MaxDocumentByteCount` is the one limit that is off by default. See [Set limits](/guides/use-utf8xmlreader#set-limits) for every limit and its default.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/21_ReadMarkupAndHandleErrors.cs)
 
 ### Read a fragment
 
-```csharp
-var options = new XmlReaderOptions { AllowMultipleRoots = true };
-var reader = new Utf8XmlReader("<Item>Keyboard</Item><Item>Mouse</Item>"u8, options);
-while (reader.Read())
-{
-    if (reader.TokenType is XmlTokenType.Text)
-    {
-        output.WriteLine(reader.GetString());
-    }
-}
-```
-
-```text
-Keyboard
-Mouse
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/21_ReadMarkupAndHandleErrors.cs)
+`AllowMultipleRoots = true` reads input with several top-level elements, such as `<Item>Keyboard</Item><Item>Mouse</Item>`. A fragment has no XML declaration in the middle: a log of complete documents, each with its own declaration, is rejected with `The XML declaration must be the first token in the document.` even with the option. See [Read a fragment](/guides/use-utf8xmlreader#read-a-fragment).
 
 ## Best Practices
 

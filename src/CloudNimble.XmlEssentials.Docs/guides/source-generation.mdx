@@ -24,9 +24,10 @@ The generator is part of the `XmlEssentials` package. There's no second package 
   <Step title="Declare a partial context class">
     Create a class that derives from [`XmlSerializerContext`](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSerializerContext) and mark it `partial`. Leave the body empty. The generator writes the other half.
 
-    ```csharp OrderXmlContext.cs
-    [XmlSerializable<Order>]
-    public partial class OrderXmlContext : XmlSerializerContext
+    ```csharp OrdersXmlContext.cs
+    [XmlSerializable<PurchaseOrder>]
+    [XmlSerializable<OrderAcknowledgement>]
+    public partial class OrdersXmlContext : XmlSerializerContext
     {
     }
     ```
@@ -34,110 +35,77 @@ The generator is part of the `XmlEssentials` package. There's no second package 
     The class can be `public` or `internal`.
   </Step>
   <Step title="List your root types">
-    Add one [`[XmlSerializable]`](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSerializableAttribute) attribute for each type you pass to the serializer. The generator follows the properties of each type, so `Order` brings in `OrderLine` without a second attribute. The type is a type argument of the attribute, as in `[XmlSerializable<Order>]`, so the compiler checks it. It can be any closed type, including an array (`[XmlSerializable<Order[]>]`) or a collection (`[XmlSerializable<List<Order>>]`).
+    Add one [`[XmlSerializable]`](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSerializableAttribute) attribute for each type you pass to the serializer. The generator follows the properties of each type, so `PurchaseOrder` brings in `Address` and `OrderLine` without more attributes. The type is a type argument of the attribute, as in `[XmlSerializable<PurchaseOrder>]`, so the compiler checks it. It can be any closed type, including an array (`[XmlSerializable<PurchaseOrder[]>]`) or a collection (`[XmlSerializable<List<PurchaseOrder>>]`).
 
-    ```csharp Order.cs
-    public sealed class Order
+    ```csharp PurchaseOrder.cs
+    public sealed class PurchaseOrder
     {
+        public int Id { get; set; }
+
         public string? Customer { get; set; }
 
-        [XmlAttribute]
-        public int Id { get; set; }
+        public DateOnly Placed { get; set; }
+
+        public Address? ShipTo { get; set; }
 
         [XmlElement("Line")]
         public List<OrderLine> Lines { get; set; } = [];
     }
-
-    public sealed class OrderLine
-    {
-        public int Quantity { get; set; }
-
-        public string? Sku { get; set; }
-    }
     ```
   </Step>
   <Step title="Pass the generated type info to the serializer">
-    The generator adds a static `Default` property to the context and one `XmlTypeInfo<T>` property for each type, named after the type. Pass that property to an `XmlSerializer` overload:
+    The generator adds a static `Default` property to the context and one `XmlTypeInfo<T>` property for each type, named after the type. Pass that property to an `XmlSerializer` overload. This reads `artifacts/orders/purchase-order.xml`:
 
     ```csharp Program.cs
-    Order order = CreateOrder();
+    using FileStream file = File.OpenRead(path);
+    PurchaseOrder order = XmlSerializer.Deserialize(file, OrdersXmlContext.Default.PurchaseOrder)
+        ?? throw new InvalidDataException("The file holds a nil order.");
 
-    string xml = XmlSerializer.Serialize(order, OrderXmlContext.Default.Order);
-    output.WriteLine(xml);
+    output.WriteLine($"Order {order.Id} from {order.Customer}");
+    foreach (OrderLine line in order.Lines)
+    {
+        output.WriteLine($"  {line.Quantity} x {line.Description} at {line.UnitPrice}");
+    }
 
-    Order? copy = XmlSerializer.Deserialize(xml, OrderXmlContext.Default.Order);
-    output.WriteLine($"Order {copy!.Id} for {copy.Customer}: {copy.Lines.Count} lines");
+    output.WriteLine($"Total: {order.Lines.Sum(line => line.Quantity * line.UnitPrice)}");
     ```
 
     The code produces the following output:
 
     ```text
-    <?xml version="1.0" encoding="utf-8"?><Order Id="1042"><Customer>Ada</Customer><Line><Quantity>1</Quantity><Sku>KB-01</Sku></Line><Line><Quantity>2</Quantity><Sku>MS-02</Sku></Line></Order>
-    Order 1042 for Ada: 2 lines
+    Order 1042 from Contoso Pharmacy
+      4 x Wireless keyboard at 49.95
+      4 x Ergonomic mouse at 34.50
+      2 x 27-inch monitor at 289.00
+      2 x USB-C dock at 129.99
+      3 x Noise-cancelling headset at 79.00
+      6 x HDMI cable, 2 m at 8.75
+    Total: 1465.28
     ```
 
-    `Deserialize` needs no type argument here: the compiler infers `Order` from the type info.
+    `Deserialize` needs no type argument here: the compiler infers `PurchaseOrder` from the type info. A file whose document element is marked `xsi:nil="true"` reads as `null`, and the sample refuses it.
   </Step>
 </Steps>
-
-`CreateOrder` builds the order that every example in this article uses: number 1042 for Ada, with two lines.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/32_UseSourceGeneration.cs)
 
 ## What the generator adds to your class
 
-For a context named `OrderXmlContext` that lists `Order`, the generated half of the class contains:
+For `OrdersXmlContext`, which lists `PurchaseOrder`, the generated half of the class contains:
 
 | Member | Purpose |
 | --- | --- |
-| `static OrderXmlContext Default` | A shared instance, with options taken from `[XmlSourceGenerationOptions]` when the attribute is present. |
-| `OrderXmlContext()` | Creates a context with the same options as `Default`. |
-| `OrderXmlContext(XmlSerializerOptions? options)` | Creates a context bound to your options. |
-| `XmlTypeInfo<Order> Order` | The type info for `Order`. There's one such property for every listed type and every object type it reaches, such as `OrderLine`. |
+| `static OrdersXmlContext Default` | A shared instance, with options taken from `[XmlSourceGenerationOptions]` when the attribute is present. |
+| `OrdersXmlContext()` | Creates a context with the same options as `Default`. |
+| `OrdersXmlContext(XmlSerializerOptions? options)` | Creates a context bound to your options. |
+| `XmlTypeInfo<PurchaseOrder> PurchaseOrder` | The type info for `PurchaseOrder`. There's one such property for every listed type and every object type it reaches, such as `Address` and `OrderLine`. |
 | `XmlTypeInfo? GetTypeInfo(Type type)` | Looks up type info by type. This is how the context overloads find it. |
 
-To give a property a different name, for example when two listed types share a name, set `TypeInfoPropertyName`:
-
-```csharp OrderLineXmlContext.cs
-[XmlSerializable<OrderLine>(TypeInfoPropertyName = "Line")]
-public partial class OrderLineXmlContext : XmlSerializerContext
-{
-}
-```
-
-```csharp Program.cs
-var line = new OrderLine { Sku = "KB-01", Quantity = 1 };
-
-string xml = XmlSerializer.Serialize(line, OrderLineXmlContext.Default.Line);
-output.WriteLine(xml);
-```
-
-The code produces the following output:
-
-```xml
-<?xml version="1.0" encoding="utf-8"?><OrderLine><Quantity>1</Quantity><Sku>KB-01</Sku></OrderLine>
-```
-
-The property name changes. The element name doesn't.
+To give a property a different name, for example when two listed types share a name in different namespaces, set `TypeInfoPropertyName` on the attribute: `[XmlSerializable<Billing.Invoice>(TypeInfoPropertyName = "BillingInvoice")]`. The property name changes. The element name doesn't.
 
 ## Pass the context instead of the type info
 
-Most serializer methods that take an `XmlTypeInfo<T>` also have an overload that takes the context: the ones for strings, UTF-8 bytes, streams, buffer writers, `Utf8XmlReader`, `Utf8XmlWriter`, and DOM nodes. The serializer then calls `GetTypeInfo` for you. The `PipeReader` and `IAsyncEnumerable<T>` methods take type info only.
-
-```csharp Program.cs
-string xml = XmlSerializer.Serialize(CreateOrder(), OrderXmlContext.Default);
-output.WriteLine(xml);
-
-Order? copy = XmlSerializer.Deserialize<Order>(xml, OrderXmlContext.Default);
-output.WriteLine($"Order {copy!.Id} for {copy.Customer}: {copy.Lines.Count} lines");
-```
-
-The code produces the following output:
-
-```text
-<?xml version="1.0" encoding="utf-8"?><Order Id="1042"><Customer>Ada</Customer><Line><Quantity>1</Quantity><Sku>KB-01</Sku></Line><Line><Quantity>2</Quantity><Sku>MS-02</Sku></Line></Order>
-Order 1042 for Ada: 2 lines
-```
+Most serializer methods that take an `XmlTypeInfo<T>` also have an overload that takes the context: the ones for strings, UTF-8 bytes, streams, buffer writers, `Utf8XmlReader`, `Utf8XmlWriter`, and DOM nodes. The serializer then calls `GetTypeInfo` for you: `XmlSerializer.Deserialize<PurchaseOrder>(file, OrdersXmlContext.Default)` reads the same order as the example above. The `PipeReader` and `IAsyncEnumerable<T>` methods take type info only.
 
 Prefer the type info overloads when you know the type at compile time. They skip the lookup, and a type that isn't in the context is a compiler error instead of a surprise at run time.
 
@@ -151,30 +119,34 @@ A context is bound to one `XmlSerializerOptions` instance, which you read from i
 
 ### At compile time
 
-Add [`[XmlSourceGenerationOptions]`](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSourceGenerationOptionsAttribute) to the context. `Default` and the parameterless constructor use these values.
+Add [`[XmlSourceGenerationOptions]`](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSourceGenerationOptionsAttribute) to the context. `Default` and the parameterless constructor use these values. A warehouse system that reads packing slips with lowercase, hyphenated names and no XML declaration gets a context of its own:
 
-```csharp CamelCaseOrderXmlContext.cs
+```csharp PackingSlipXmlContext.cs
 [XmlSourceGenerationOptions(
+    GenerationMode = XmlSourceGenerationMode.Serialization,
     OmitXmlDeclaration = true,
-    PropertyNamingPolicy = XmlKnownNamingPolicy.CamelCase)]
-[XmlSerializable<Order>]
-public partial class CamelCaseOrderXmlContext : XmlSerializerContext
+    PropertyNamingPolicy = XmlKnownNamingPolicy.KebabCaseLower)]
+[XmlSerializable<PackingSlip>]
+public partial class PackingSlipXmlContext : XmlSerializerContext
 {
 }
 ```
 
-```csharp Program.cs
-string xml = XmlSerializer.Serialize(CreateOrder(), CamelCaseOrderXmlContext.Default.Order);
-output.WriteLine(xml);
-```
-
-The code produces the following output:
+`XmlSerializer.Serialize(body, slip, PackingSlipXmlContext.Default.PackingSlip)` writes the slip for `artifacts/orders/purchase-order.xml` like this (the line breaks are added here; the body has none):
 
 ```xml
-<order id="1042"><customer>Ada</customer><Line><quantity>1</quantity><sku>KB-01</sku></Line><Line><quantity>2</quantity><sku>MS-02</sku></Line></order>
+<packing-slip><order-id>1042</order-id>
+<ship-to><street>4100 Harbor Way</street><city>Seattle</city><region>WA</region><postal-code>98134</postal-code></ship-to>
+<item><sku>KB-101</sku><quantity>4</quantity></item>
+<item><sku>MS-220</sku><quantity>4</quantity></item>
+<item><sku>MN-270</sku><quantity>2</quantity></item>
+<item><sku>DK-310</sku><quantity>2</quantity></item>
+<item><sku>HS-115</sku><quantity>3</quantity></item>
+<item><sku>CB-005</sku><quantity>6</quantity></item>
+</packing-slip>
 ```
 
-`Line` keeps its capital because `[XmlElement("Line")]` names it explicitly. A naming policy changes only the names it derives from member and type names.
+`item` keeps the name that `[XmlElement("item")]` gives it. A naming policy changes only the names it derives from member and type names. The whole sample, and what `GenerationMode` does, is in [Source-generation modes](/guides/source-generation-modes#write-with-a-context-that-only-writes).
 
 `GenerationMode` chooses what the generator writes. See [Source-generation modes](/guides/source-generation-modes). Every other property of the attribute sets the `XmlSerializerOptions` property of the same name on the default options:
 
@@ -191,38 +163,47 @@ The naming policies are the `XmlKnownNamingPolicy` values. For any other setting
 
 ### At run time
 
-Pass an `XmlSerializerOptions` instance to the context's constructor. The context makes itself the options' `TypeInfoResolver`, and the default options from the attribute aren't used: constructor options win.
+Pass an `XmlSerializerOptions` instance to the context's constructor. The context makes itself the options' `TypeInfoResolver`, and the default options from the attribute aren't used: constructor options win. Use this for a setting the attribute doesn't have, such as `NewLine`, `Converters`, or `ReferenceHandler`. Create the context once and keep it, as you would an options instance:
 
 ```csharp Program.cs
-var options = new XmlSerializerOptions
-{
-    NewLine = "\n",
-    OmitXmlDeclaration = true,
-    WriteIndented = true,
-};
-var context = new OrderXmlContext(options);
-
-string xml = XmlSerializer.Serialize(CreateOrder(), context.Order);
-output.WriteLine(xml);
+private static readonly BillingXmlContext s_billing = new(new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" });
 ```
 
-The code produces the following output:
+The following method reads an order with `OrdersXmlContext` and writes its invoice with `s_billing`:
+
+```csharp Program.cs
+PurchaseOrder order = XmlSerializer.Deserialize(File.ReadAllBytes(orderPath), OrdersXmlContext.Default.PurchaseOrder)
+    ?? throw new InvalidDataException("The file holds a nil order.");
+
+var invoice = new Invoice
+{
+    Number = $"INV-{order.Id}",
+    OrderId = order.Id,
+    BillTo = order.Customer,
+    Issued = order.Placed,
+    Due = order.Placed.AddDays(30),
+    Amount = order.Lines.Sum(line => line.Quantity * line.UnitPrice),
+};
+
+using FileStream file = File.Create(invoicePath);
+XmlSerializer.Serialize(file, invoice, s_billing.Invoice);
+```
+
+For `artifacts/orders/purchase-order.xml`, the invoice file contains:
 
 ```xml
-<Order Id="1042">
-  <Customer>Ada</Customer>
-  <Line>
-    <Quantity>1</Quantity>
-    <Sku>KB-01</Sku>
-  </Line>
-  <Line>
-    <Quantity>2</Quantity>
-    <Sku>MS-02</Sku>
-  </Line>
-</Order>
+<?xml version="1.0" encoding="utf-8"?>
+<Invoice>
+  <Number>INV-1042</Number>
+  <OrderId>1042</OrderId>
+  <BillTo>Contoso Pharmacy</BillTo>
+  <Issued>2026-03-14</Issued>
+  <Due>2026-04-13</Due>
+  <Amount>1465.28</Amount>
+</Invoice>
 ```
 
-Create the context once and keep it, as you would an options instance. The constructor throws `InvalidOperationException` when the options are read-only, which includes `XmlSerializerOptions.Default`, `Web`, `Strict`, and `Bcl`.
+The method reads the whole order before it creates the file, so a nil order leaves no empty invoice behind. The constructor throws `InvalidOperationException` when the options are read-only, which includes `XmlSerializerOptions.Default`, `Web`, `Strict`, and `Bcl`.
 
 ### How a context applies your options
 
@@ -243,20 +224,13 @@ A context in `XmlSourceGenerationMode.Serialization` has the fast path and no me
 
 ## Use more than one context
 
-A project can hold any number of contexts, for example one for each feature area. Take the type info for each type from the context that lists it:
+A project can hold any number of contexts, for example one for each feature area. Take the type info for each type from the context that lists it, as the invoice example does: `OrdersXmlContext.Default.PurchaseOrder` to read the order and `s_billing.Invoice` to write the invoice.
 
-```csharp Program.cs
-var shipment = new Shipment { OrderId = 1042, Carrier = "Contoso Freight" };
-
-output.WriteLine(XmlSerializer.Serialize(CreateOrder(), OrderXmlContext.Default.Order));
-output.WriteLine(XmlSerializer.Serialize(shipment, ShippingXmlContext.Default.Shipment));
-```
-
-The code produces the following output:
-
-```text
-<?xml version="1.0" encoding="utf-8"?><Order Id="1042"><Customer>Ada</Customer><Line><Quantity>1</Quantity><Sku>KB-01</Sku></Line><Line><Quantity>2</Quantity><Sku>MS-02</Sku></Line></Order>
-<?xml version="1.0" encoding="utf-8"?><Shipment><Carrier>Contoso Freight</Carrier><OrderId>1042</OrderId></Shipment>
+```csharp BillingXmlContext.cs
+[XmlSerializable<Invoice>]
+public partial class BillingXmlContext : XmlSerializerContext
+{
+}
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/32_UseSourceGeneration.cs)
@@ -267,29 +241,7 @@ You can add several generated contexts to `XmlSerializerOptions.TypeInfoResolver
 
 ## Understand the diagnostics
 
-The generator reports problems as compiler diagnostics in the `XmlEssentials` category. All are errors except `XMLESS011`, which is information, and `XMLESS018`, `XMLESS020` and `XMLESS021`, which are warnings. `XMLESS017` and `XMLESS019` to `XMLESS023` come from analyzers in the same package, which check every type in the compilation, whether or not a context lists it. They look at the properties and fields the serializer maps: an instance property with a getter, or an instance field, that is public or marked `[XmlInclude]`. A member marked `[XmlIgnore]` with `Always` is never mapped, so only `XMLESS017` and `XMLESS020` say anything about it. A field is mapped only when the options include fields, so `XMLESS017` for a field comes from the generator, for a type a context with `IncludeFields = true` binds.
-
-| ID | Message | Cause and fix |
-| --- | --- | --- |
-| `XMLESS001` | '*type*' must be a partial class that inherits XmlSerializerContext | A class has `[XmlSerializable]` but isn't `partial` or doesn't derive from `XmlSerializerContext`. Add the modifier or the base class. |
-| `XMLESS002` | The type '*type*' cannot be serialized by XmlEssentials | The type is a pointer, `IntPtr`, `UIntPtr`, or an open generic type, or the generator can't call a constructor: a parameter of the chosen constructor that no member fills has no default value, or a class has no `[XmlConstructor]`, no public constructor, and no parameterless constructor that is public or internal. |
-| `XMLESS003` | Member '*type*.*member*' is mapped as an XML attribute | A member with `[XmlAttribute]` has a type that isn't a simple value and has no `[XmlConverter]`. Map it as an element, or give the type a converter. |
-| `XMLESS004` | The type '*type*' has more than one [XmlText] or [XmlCData] | An element has one text content. Keep the attribute on one member. |
-| `XMLESS005` | The type '*type*' has more than one constructor that can bind its members | Two constructors are marked `[XmlConstructor]`, or none is marked and the type has more than one public constructor with parameters and no public parameterless one. Mark one. |
-| `XMLESS006` | The XML name '*name*' on '*member*' is not a valid XML Name | The name of a member, after the naming policy, can't be an element or attribute name. Rename it with `[XmlElement]`, `[XmlAttribute]`, or `[XmlPropertyName]`. |
-| `XMLESS007` | The type '*type*' uses XmlIncludeAttribute; use [XmlDerivedType] for known derived types | The type or one of its members carries `System.Xml.Serialization.XmlIncludeAttribute`, which this library doesn't read. Declare derived types with `[XmlDerivedType]`. |
-| `XMLESS010` | Varies | A schema file has a DTD, isn't well formed, or includes or imports a schema that isn't an `AdditionalFiles` item. See [Generate types from an XSD](/guides/xsd-source-generation). |
-| `XMLESS011` | Varies | Information only. A schema says something the generated code doesn't act on, and the documents stay the same. |
-| `XMLESS012` | The generated C# name '*name*' is used more than once | Two schema components produce the same class or enumeration name. |
-| `XMLESS013` | The XML name '*name*' is not a valid XML Name | A schema names an element or attribute with a name that isn't a valid XML name. |
-| `XMLESS015` | Member '*type*.*member*' is mapped as XML text, and its type is not a single value | A member with `[XmlText]` or `[XmlCData]` has a type that isn't a simple value and has no `[XmlConverter]`. Map it as an element, or give the type a converter. |
-| `XMLESS017` | '*member*' is required, and its ignore condition is XmlIgnoreCondition.*condition*, so it would never be read | A required member is marked `[XmlIgnore]` or `[XmlIgnore(Condition = XmlIgnoreCondition.WhenReading)]`, so the document can never give it a value, and the serializer throws an `InvalidOperationException` when the type is first used. A member ignored when reading is not reported when a parameter of the constructor the object is created through fills it, because that parameter is still filled, nor when the serializer refuses the type for something else first. A parameter fills the member it matches by C# name or XML name, so a member whose XML name comes from a naming policy is not reported when a parameter matches no member. The diagnostic is on the type, and an inherited member is reported on each type that inherits it. Remove one of the two. |
-| `XMLESS018` | Varies | Warning. A schema allows a document that the generated classes can't read or write as the schema describes it. See [Generate types from an XSD](/guides/xsd-source-generation#limitations). |
-| `XMLESS019` | '*member*' sets XmlElementAttribute.IsNullable to true, and its type '*type*' cannot be null | A member that may be nil must be able to hold `null`. Make the type nullable, such as `int?`, or remove `IsNullable`. |
-| `XMLESS020` | *attribute*.IsNullable on '*member*' has no effect, because *reason* | Warning. The member is never mapped (it is ignored, or isn't public and isn't marked `[XmlInclude]`), its type can't be `null`, or `[XmlArray]` sets it on a member that isn't a collection the attribute wraps. Remove `IsNullable`. |
-| `XMLESS021` | *attribute*.IsNullable on '*member*' conflicts with how the member is written: *reason* | Warning. `IsNullable = false` says the element is never nil, and `[XmlIgnore(Condition = Never)]` says a `null` is always written. Change one of the two. See [Handle null values](/guides/null-and-nil#say-whether-an-element-may-be-nil). |
-| `XMLESS022` | '*member*' sets XmlElementAttribute.IsNullable to both true and false | The `[XmlElement<T>]` attributes of one member disagree. Set the same value on each, or on one. See [Handle null values](/guides/null-and-nil#say-whether-an-element-may-be-nil). |
-| `XMLESS023` | '*member*' has both [*first*] and [*second*], which cannot be used together, and the serializer refuses the type when it is first used; keep [*first*] or [*second*] | A member has two attributes that each say where it goes: extension data, mixed content, text (`[XmlText]` or `[XmlCData]`), an attribute, an element, a wrapper, or the items of a collection. `[XmlArrayItem]` goes with `[XmlElement]` and with `[XmlArray]`; any other pair throws a `NotSupportedException` the first time the type is used. That includes `[XmlArray]` with `[XmlElement]` or `[XmlElement<T>]`, whether or not the member is a collection, as `System.Xml.Serialization` does: keep `[XmlArray]` to write the items in a wrapper element, with `[XmlArrayItem]` to name them, or `[XmlElement]` to write them with none. A member with more than two gets one diagnostic for each pair, and the exception names the pair in the first. A member the serializer never maps, such as one marked `[XmlIgnore]`, is not reported, because the serializer doesn't look at its attributes. `IsNullable` on a member this reports is not looked at either, so `XMLESS019` to `XMLESS022` say nothing about it. |
+The generator and the analyzers in the `XmlEssentials` package report mapping mistakes as compiler diagnostics, so a type the serializer would refuse at run time fails the build instead. Each diagnostic has an `XMLESS` ID whose first digit says what kind of mistake it reports. [Analyzer rules](/guides/analyzer-rules) lists every rule with its message, its cause, and how to fix it, and shows how to set the severity of a whole kind in `.editorconfig`.
 
 ## See also
 

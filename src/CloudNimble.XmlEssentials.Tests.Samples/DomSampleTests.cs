@@ -1,3 +1,6 @@
+using System.IO;
+using System.Threading.Tasks;
+using CloudNimble.Text.Xml;
 using CloudNimble.XmlEssentials.Samples;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -6,437 +9,257 @@ namespace CloudNimble.XmlEssentials.Tests.Samples
 {
 
     /// <summary>
-    /// Runs samples 26 to 30 and compares what each prints with the output the DOM guides show.
+    /// Runs samples 26 to 30 on the artifacts and compares what each prints or writes with the output the DOM guides show.
     /// </summary>
     [TestClass]
     public class DomSampleTests
     {
+
+        #region Fields
+
+        private const string Declaration = "<?xml version=\"1.0\" encoding=\"utf-8\"?>";
+
+        #endregion
 
         #region Public Methods
 
         [TestMethod]
         public void Sample26_ParseWithXmlDocument()
         {
-            SampleOutput.Capture(ParseWithXmlDocument.Run).Should().Be(
-                "string: order 1042\n" +
-                "UTF-8 span: order 1043\n" +
-                "stream: order 1043\n" +
-                "sequence: order 1043");
+            SampleOutput.Capture(output => ParseWithXmlDocument.Run(SampleArtifacts.GetPath("config/appsettings.xml"), output)).Should().Be(
+                "Theme: dark\n" +
+                "Page size: 20");
         }
 
         [TestMethod]
-        public void Sample26_ParseWithXmlDocument_ParseFromStreamAsync()
+        public async Task Sample26_ParseWithXmlDocument_ReadRequestBody()
         {
-            SampleOutput.Capture(output => ParseWithXmlDocument.ParseFromStreamAsync(output).GetAwaiter().GetResult()).Should().Be("order 1044: Monitor");
+            await using FileStream body = File.OpenRead(SampleArtifacts.GetPath("telemetry/boiler-readings.xml"));
+
+            (await SampleOutput.CaptureAsync(output => ParseWithXmlDocument.ReadRequestBody(body, output))).Should().Be("plant-3: 47 readings, 1 missing");
         }
 
         [TestMethod]
-        public void Sample26_ParseWithXmlDocument_Comments()
+        public async Task Sample26_ParseWithXmlDocument_ReadRequestBody_Disconnected()
         {
-            SampleOutput.Capture(ParseWithXmlDocument.Comments).Should().Be(
-                "Allow (the default): 2 children\n" +
-                "  Comment: ' rush '\n" +
-                "  Element: 'Keyboard'\n" +
-                "Skip: 1 child\n" +
-                "Disallow: Comments are not allowed.");
+            await using FileStream body = File.OpenRead(SampleArtifacts.GetPath("telemetry/boiler-readings-truncated.xml"));
+
+            var act = () => ParseWithXmlDocument.ReadRequestBody(body, TextWriter.Null);
+
+            (await act.Should().ThrowExactlyAsync<XmlException>()).Which.Message.Should().Be("Unexpected end of XML.");
         }
 
         [TestMethod]
-        public void Sample26_ParseWithXmlDocument_Declaration()
+        [DataRow("purchase-order.xml", "Accepted purchase-order.xml: a PurchaseOrder")]
+        [DataRow("purchase-order-mismatched-tag.xml", "Rejected purchase-order-mismatched-tag.xml")]
+        [DataRow("purchase-order-with-dtd.xml", "Rejected purchase-order-with-dtd.xml")]
+        public void Sample26_ParseWithXmlDocument_AcceptUpload(string file, string expected)
         {
-            SampleOutput.Capture(ParseWithXmlDocument.Declaration).Should().Be(
-                "version 1.1, encoding utf-8, standalone True\n" +
-                "has a declaration: False");
+            SampleOutput.Capture(output => ParseWithXmlDocument.AcceptUpload(SampleArtifacts.GetPath($"orders/{file}"), output)).Should().Be(expected);
         }
 
         [TestMethod]
-        public void Sample26_ParseWithXmlDocument_Lifetime()
+        public void Sample26_ParseWithXmlDocument_ParseEachItem()
         {
-            SampleOutput.Capture(ParseWithXmlDocument.Lifetime).Should().Be(
-                "The copied string is still valid: Keyboard\n" +
-                "The element is not: ObjectDisposedException\n" +
-                "A default element is Undefined");
-        }
-
-        [TestMethod]
-        public void Sample26_ParseWithXmlDocument_Limits()
-        {
-            SampleOutput.Capture(ParseWithXmlDocument.Limits).Should().Be(
-                "MaxDepth exceeded (2).\n" +
-                "MaxDocumentByteCount exceeded (64).");
-        }
-
-        [TestMethod]
-        public void Sample26_ParseWithXmlDocument_ParseValue()
-        {
-            SampleOutput.Capture(ParseWithXmlDocument.ParseValue).Should().Be(
-                "1: First post\n" +
-                "2: Second post");
-        }
-
-        [TestMethod]
-        public void Sample26_ParseWithXmlDocument_TryParseValue()
-        {
-            SampleOutput.Capture(ParseWithXmlDocument.TryParseValue).Should().Be(
-                "1: First post\n" +
-                "The next entry isn't all here. The reader is still on its StartElement.");
-        }
-
-        [TestMethod]
-        public void Sample26_ParseWithXmlDocument_TryParse()
-        {
-            SampleOutput.Capture(ParseWithXmlDocument.TryParse).Should().Be(
-                "Parsed: Order\n" +
-                "Not well formed: document is null: True");
-        }
-
-        [TestMethod]
-        public void Sample26_ParseWithXmlDocument_Whitespace()
-        {
-            SampleOutput.Capture(ParseWithXmlDocument.Whitespace).Should().Be(
-                "Significant (the default): 5 children\n" +
-                "  Text\n" +
-                "  Element\n" +
-                "  Text\n" +
-                "  Element\n" +
-                "  Text\n" +
-                "  Text of the root: '\\n  Keyboard\\n  Mouse\\n'\n" +
-                "  Text of the first Item: 'Keyboard'\n" +
-                "Insignificant: 2 children\n" +
-                "  Text of the root: 'KeyboardMouse'");
+            SampleOutput.Capture(output => ParseWithXmlDocument.ParseEachItem(SampleArtifacts.GetPath("feeds/release-notes.rss"), output)).Should().Be(
+                "4.1.3: Fixes rounding in stock valuation\n" +
+                "4.1.1: Fixes the export of empty bins\n" +
+                "4.0.2: Fixes sign-in with single sign-on\n" +
+                "4.0.1: Fixes the date picker in Safari\n" +
+                "3.8.1: Fixes CSV import of quoted fields");
         }
 
         [TestMethod]
         public void Sample27_QueryWithXmlElement()
         {
-            SampleOutput.Capture(QueryWithXmlElement.Run).Should().Be(
-                "Customer: Ada Lovelace\n" +
-                "Order id: 1042\n" +
-                "Total: 129.90 GBP\n" +
-                "No Discount element\n" +
-                "Child element 'Discount' was not found.\n" +
-                "Attribute 'status' was not found.");
+            SampleOutput.Capture(output => QueryWithXmlElement.Run(SampleArtifacts.GetPath("catalog/products.xml"), 50m, output)).Should().Be(
+                "Northwind Electronics, under 50:\n" +
+                "  KB-101 Wireless keyboard\n" +
+                "  MS-220 Ergonomic mouse\n" +
+                "  CB-005 HDMI cable, 2 m\n" +
+                "  CB-012 USB-C cable, 1 m\n" +
+                "  LS-020 Laptop stand");
         }
 
         [TestMethod]
-        public void Sample27_QueryWithXmlElement_Enumerate()
+        [DataRow("editor-settings.xml", "Theme: Dark\nFont: Cascadia Code, 14 pt\nDensity: compact")]
+        [DataRow("editor-settings-plain.xml", "Theme: Dark\nDensity: normal")]
+        public void Sample27_QueryWithXmlElement_ReadSettings(string file, string expected)
         {
-            SampleOutput.Capture(QueryWithXmlElement.Enumerate).Should().Be(
-                "2 attributes\n" +
-                "  id = 1042\n" +
-                "  status = open\n" +
-                "Item KB-1: Keyboard\n" +
-                "Item MS-2: Mouse\n" +
-                "Note (EmptyElement)");
+            SampleOutput.Capture(output => QueryWithXmlElement.ReadSettings(SampleArtifacts.GetPath($"config/{file}"), output)).Should().Be(expected);
         }
 
         [TestMethod]
-        public void Sample27_QueryWithXmlElement_NamesAsSpans()
+        [DataRow("purchase-order.xml", "Every quantity is a number")]
+        [DataRow("purchase-order-bad-quantity.xml", "DK-310: 'two' is not a quantity\n1 line(s) to fix")]
+        public void Sample27_QueryWithXmlElement_CheckQuantities(string file, string expected)
         {
-            SampleOutput.Capture(QueryWithXmlElement.NamesAsSpans).Should().Be(
-                "Customer: Ada Lovelace\n" +
-                "Total: 129.90\n" +
-                "Discount: not in the order\n" +
-                "id: 1042");
+            SampleOutput.Capture(output => QueryWithXmlElement.CheckQuantities(SampleArtifacts.GetPath($"orders/{file}"), output)).Should().Be(expected);
         }
 
         [TestMethod]
-        public void Sample27_QueryWithXmlElement_Namespaces()
+        public void Sample27_QueryWithXmlElement_IndexArticle()
         {
-            SampleOutput.Capture(QueryWithXmlElement.Namespaces).Should().Be(
-                "Atom title: Release notes\n" +
-                "Dublin Core title: Notes de version\n" +
-                "First title in any namespace: Release notes\n" +
-                "Prefix 'dc', local name 'title', namespace 'http://purl.org/dc/elements/1.1/'\n" +
-                "href: https://example.com/\n" +
-                "language: fr\n" +
-                "feed has 2 attributes:\n" +
-                "  xmlns = http://www.w3.org/2005/Atom\n" +
-                "  xmlns:dc = http://purl.org/dc/elements/1.1/");
-        }
-
-        [TestMethod]
-        public void Sample27_QueryWithXmlElement_Nil()
-        {
-            SampleOutput.Capture(QueryWithXmlElement.Nil).Should().Be(
-                "ValueKind: Nil\n" +
-                "IsNil: True\n" +
-                "GetString returns null: True\n" +
-                "GetInnerText returns an empty string: True\n" +
-                "The element is nil and has no value.\n" +
-                "xsi:nil = True");
-        }
-
-        [TestMethod]
-        public void Sample27_QueryWithXmlElement_TextAndMarkup()
-        {
-            SampleOutput.Capture(QueryWithXmlElement.TextAndMarkup).Should().Be(
-                "GetString:    Ship today, before 5 & not later.\n" +
-                "GetInnerText: Ship today, before 5 & not later.\n" +
-                "GetRawXml:    <Note priority=\"high\">Ship <b>today</b>, <![CDATA[before 5 & not later]]>.<?audit checked?></Note>\n" +
-                "On the processing instruction, GetString is 'checked' and GetInnerText is ''\n" +
-                "GetRawXml on an attribute is empty: True");
-        }
-
-        [TestMethod]
-        public void Sample27_QueryWithXmlElement_TryTypedValues()
-        {
-            SampleOutput.Capture(QueryWithXmlElement.TryTypedValues).Should().Be(
-                "sensor: 12\n" +
-                "ratio: 0.75\n" +
-                "level: not an integer ('high')\n" +
-                "count as a short: False (0)\n" +
-                "count as a uint: True (70000)");
-        }
-
-        [TestMethod]
-        public void Sample27_QueryWithXmlElement_TypedValues()
-        {
-            SampleOutput.Capture(QueryWithXmlElement.TypedValues).Should().Be(
-                "id: 7c9e6679-7425-40de-944b-e07fc1f90ae7\n" +
-                "express: True\n" +
-                "parcels: 3 (the string is ' 3 ')\n" +
-                "weight: 12.5\n" +
-                "cost: 49.90\n" +
-                "tracking: 940011189922\n" +
-                "shipped on: 2026-03-14 09:30 +00:00\n" +
-                "signature: 5 bytes\n" +
-                "Carrier as an integer: The value is not a valid integer.");
-        }
-
-        [TestMethod]
-        public void Sample27_QueryWithXmlElement_ValueKinds()
-        {
-            SampleOutput.Capture(QueryWithXmlElement.ValueKinds).Should().Be(
-                "Comment               Comment               ' packed by hand '\n" +
-                "Element               StartElement          <Item>\n" +
-                "EmptyElement          StartElement          <Gift>\n" +
-                "Nil                   StartElement          <Coupon>\n" +
-                "Text                  Text                  'Leave at the door'\n" +
-                "CData                 CData                 '<b>fragile</b>'\n" +
-                "ProcessingInstruction ProcessingInstruction target 'print', data 'label'");
+            SampleOutput.Capture(output => QueryWithXmlElement.IndexArticle(SampleArtifacts.GetPath("help/save-your-work.xml"), output)).Should().Be(
+                "Search text: Press Ctrl+S to save. Saved files go to Documents/Contoso.\n" +
+                "Markup: <Paragraph>Press <Key>Ctrl</Key>+<Key>S</Key> to save. Saved files go to <Path>Documents/Contoso</Path>.</Paragraph>");
         }
 
         [TestMethod]
         public void Sample28_WriteAndConvertXmlDocument()
         {
-            SampleOutput.Capture(WriteAndConvertXmlDocument.Run).Should().Be(
-                "<?xml version=\"1.0\" encoding=\"utf-8\"?><!-- exported nightly --><c:Catalog xmlns:c=\"urn:example:catalog\" updated=\"2026-03-14\"><c:Product sku=\"KB-1\">Keyboard</c:Product><c:Discontinued></c:Discontinued><c:Spare/></c:Catalog>\n" +
-                "Same as the input: True");
+            using var folder = new SampleFolder();
+
+            WriteAndConvertXmlDocument.Run(SampleArtifacts.GetPath("soap/order-status-response.xml"), folder.GetPath("order-status.xml"));
+
+            folder.ReadAllText("order-status.xml").Should().Be(
+                Declaration + "\n" +
+                "<OrderStatus xmlns=\"urn:contoso:orders:v1\">\n" +
+                "  <OrderId>1042</OrderId>\n" +
+                "  <State>Shipped</State>\n" +
+                "  <Carrier>Contoso Freight</Carrier>\n" +
+                "  <TrackingNumber>CF-88412-7Q</TrackingNumber>\n" +
+                "  <Shipped>2026-03-16T09:42:00Z</Shipped>\n" +
+                "</OrderStatus>");
         }
 
         [TestMethod]
-        public void Sample28_WriteAndConvertXmlDocument_CloneToNode()
+        [DataRow("order-status-response.xml", "Order 1042 is Shipped, tracking number CF-88412-7Q")]
+        [DataRow("order-status-not-found.xml", "The service has no such order")]
+        public void Sample28_WriteAndConvertXmlDocument_ReadPayload(string file, string expected)
         {
-            SampleOutput.Capture(WriteAndConvertXmlDocument.CloneToNode).Should().Be(
-                "<Product sku=\"KB-2\"><Name>Keyboard</Name><Price>49.90</Price></Product>");
+            SampleOutput.Capture(output => WriteAndConvertXmlDocument.ReadPayload(SampleArtifacts.GetPath($"soap/{file}"), output)).Should().Be(expected);
         }
 
         [TestMethod]
-        public void Sample28_WriteAndConvertXmlDocument_Declarations()
+        public void Sample28_WriteAndConvertXmlDocument_Minify()
         {
-            SampleOutput.Capture(WriteAndConvertXmlDocument.Declarations).Should().Be(
-                "<?xml version=\"1.0\" encoding=\"utf-8\"?><Order id=\"1042\"><Item>Keyboard</Item></Order>\n" +
-                "<Order id=\"1042\"><Item>Keyboard</Item></Order>\n" +
-                "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?><Order id=\"1042\"/>");
+            using var folder = new SampleFolder();
+            string path = folder.Copy("orders/purchase-order.xml");
+
+            WriteAndConvertXmlDocument.Minify(path);
+
+            folder.ReadAllText("purchase-order.xml").Should().Be(
+                Declaration +
+                "<PurchaseOrder><Id>1042</Id><Customer>Contoso Pharmacy</Customer><Placed>2026-03-14</Placed>" +
+                "<ShipTo><Street>4100 Harbor Way</Street><City>Seattle</City><Region>WA</Region><PostalCode>98134</PostalCode></ShipTo>" +
+                "<Line><Sku>KB-101</Sku><Description>Wireless keyboard</Description><Quantity>4</Quantity><UnitPrice>49.95</UnitPrice></Line>" +
+                "<Line><Sku>MS-220</Sku><Description>Ergonomic mouse</Description><Quantity>4</Quantity><UnitPrice>34.50</UnitPrice></Line>" +
+                "<Line><Sku>MN-270</Sku><Description>27-inch monitor</Description><Quantity>2</Quantity><UnitPrice>289.00</UnitPrice></Line>" +
+                "<Line><Sku>DK-310</Sku><Description>USB-C dock</Description><Quantity>2</Quantity><UnitPrice>129.99</UnitPrice></Line>" +
+                "<Line><Sku>HS-115</Sku><Description>Noise-cancelling headset</Description><Quantity>3</Quantity><UnitPrice>79.00</UnitPrice></Line>" +
+                "<Line><Sku>CB-005</Sku><Description>HDMI cable, 2 m</Description><Quantity>6</Quantity><UnitPrice>8.75</UnitPrice></Line>" +
+                "</PurchaseOrder>");
         }
 
         [TestMethod]
-        public void Sample28_WriteAndConvertXmlDocument_Deserialize()
+        public void Sample28_WriteAndConvertXmlDocument_CopyToTree()
         {
-            SampleOutput.Capture(WriteAndConvertXmlDocument.Deserialize).Should().Be(
-                "Keyboard: 49.90\n" +
-                "Mouse: 19.90\n" +
-                "Monitor: 249.00");
-        }
-
-        [TestMethod]
-        public void Sample28_WriteAndConvertXmlDocument_Layout()
-        {
-            SampleOutput.Capture(WriteAndConvertXmlDocument.Layout).Should().Be(
-                "<?xml version=\"1.0\" encoding=\"utf-8\"?><!-- exported nightly --><Order id=\"1042\" status=\"open\">\n" +
-                "  <!-- rush -->\n" +
-                "  <Item>Keyboard A</Item>\n" +
-                "  <Notes/>\n" +
-                "</Order>");
-        }
-
-        [TestMethod]
-        public void Sample28_WriteAndConvertXmlDocument_SerializeToDocument()
-        {
-            SampleOutput.Capture(WriteAndConvertXmlDocument.SerializeToDocument).Should().Be(
-                "<Product><Name>Keyboard</Name><Price>49.90</Price></Product>\n" +
-                "Price as a decimal: 49.90");
-        }
-
-        [TestMethod]
-        public void Sample28_WriteAndConvertXmlDocument_WriteElement()
-        {
-            SampleOutput.Capture(WriteAndConvertXmlDocument.WriteElement).Should().Be(
-                "<Picked>\n" +
-                "  <c:Product xmlns:c=\"urn:example:catalog\" sku=\"MS-2\">Mouse</c:Product>\n" +
-                "</Picked>");
+            SampleOutput.Capture(output => WriteAndConvertXmlDocument.CopyToTree(SampleArtifacts.GetPath("catalog/products.xml"), output)).Should().Be(
+                "<product sku=\"KB-101\" sale-price=\"44.95\"><title>Wireless keyboard</title><unit-price>49.95</unit-price></product>");
         }
 
         [TestMethod]
         public void Sample29_BuildWithXmlNode()
         {
-            SampleOutput.Capture(BuildWithXmlNode.Run).Should().Be(
-                "<Order id=\"1042\"><Customer>Ada Lovelace</Customer><Item>Keyboard</Item><Item>Mouse &amp; pad</Item><Notes/></Order>");
-        }
+            using var folder = new SampleFolder();
 
-        [TestMethod]
-        public void Sample29_BuildWithXmlNode_Declaration()
-        {
-            SampleOutput.Capture(BuildWithXmlNode.Declaration).Should().Be(
-                "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" +
-                "<Order id=\"1042\">\n" +
-                "  <Item>Keyboard</Item>\n" +
-                "</Order>\n" +
-                "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?><Order id=\"1042\"><Item>Keyboard</Item></Order>");
-        }
+            BuildWithXmlNode.Run(folder.GetPath("sitemap.xml"));
 
-        [TestMethod]
-        public void Sample29_BuildWithXmlNode_Namespaces()
-        {
-            SampleOutput.Capture(BuildWithXmlNode.Namespaces).Should().Be(
-                "<feed xmlns=\"http://www.w3.org/2005/Atom\"><title>Release notes</title><dc:creator xmlns:dc=\"http://purl.org/dc/elements/1.1/\">Ada Lovelace</dc:creator><link href=\"https://example.com/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" dc:language=\"en\"/></feed>\n" +
-                "<feed xmlns=\"http://www.w3.org/2005/Atom\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><title>Release notes</title><dc:creator>Ada Lovelace</dc:creator><link href=\"https://example.com/\" dc:language=\"en\"/></feed>\n" +
-                "dc:creator is in http://purl.org/dc/elements/1.1/");
-        }
-
-        [TestMethod]
-        public void Sample29_BuildWithXmlNode_NodeKinds()
-        {
-            SampleOutput.Capture(BuildWithXmlNode.NodeKinds).Should().Be(
-                "<Note><!-- reviewed -->Use &lt;b> &amp; &lt;/b> for bold. <![CDATA[<b>Raw</b> & unescaped]]><?print copies=\"2\"?><Signature/></Note>\n" +
-                "XmlCommentNode: Comment\n" +
-                "XmlTextNode: Text\n" +
-                "XmlCDataNode: CData\n" +
-                "XmlProcessingInstructionNode: ProcessingInstruction\n" +
-                "XmlElementNode: Element\n" +
-                "InnerText: Use <b> & </b> for bold. <b>Raw</b> & unescaped");
-        }
-
-        [TestMethod]
-        public void Sample29_BuildWithXmlNode_Prefixes()
-        {
-            SampleOutput.Capture(BuildWithXmlNode.Prefixes).Should().Be(
-                "<Item xmlns:ns1=\"urn:example:units\" ns1:unit=\"kg\"/>\n" +
-                "Prefixed names require a namespace URI.");
-        }
-
-        [TestMethod]
-        public void Sample29_BuildWithXmlNode_ToStringOnParts()
-        {
-            SampleOutput.Capture(BuildWithXmlNode.ToStringOnParts).Should().Be(
-                "<!-- reviewed -->\n" +
-                "<?print copies=\"2\"?>\n" +
-                "<?xml version=\"1.1\" encoding=\"utf-8\"?>\n" +
-                "Text: Text is not allowed at the document level.\n" +
-                "Attribute: Attributes must be written on an open start tag.");
+            folder.ReadAllText("sitemap.xml").Should().Be(
+                Declaration + "\n" +
+                "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\" xmlns:xhtml=\"http://www.w3.org/1999/xhtml\">\n" +
+                "  <url>\n" +
+                "    <loc>https://inventory.contoso.example/</loc>\n" +
+                "    <lastmod>2026-03-16</lastmod>\n" +
+                "    <xhtml:link rel=\"alternate\" hreflang=\"fr\" href=\"https://inventory.contoso.example/fr/\"/>\n" +
+                "  </url>\n" +
+                "  <url>\n" +
+                "    <loc>https://inventory.contoso.example/pricing</loc>\n" +
+                "    <lastmod>2026-02-02</lastmod>\n" +
+                "    <xhtml:link rel=\"alternate\" hreflang=\"fr\" href=\"https://inventory.contoso.example/fr/tarifs\"/>\n" +
+                "  </url>\n" +
+                "  <url>\n" +
+                "    <loc>https://inventory.contoso.example/releases</loc>\n" +
+                "    <lastmod>2026-03-16</lastmod>\n" +
+                "  </url>\n" +
+                "</urlset>");
         }
 
         [TestMethod]
         public void Sample30_ChangeWithXmlNode()
         {
-            SampleOutput.Capture(ChangeWithXmlNode.Run).Should().Be(
-                "Customer: Ada Lovelace\n" +
-                "Status: open\n" +
-                "Discount element found: False\n" +
-                "7 child nodes, 3 of them elements, 2 attributes\n" +
-                "KB-1: Keyboard\n" +
-                "MS-2: Mouse\n" +
-                "The first child is a Text node, and its parent is <Order>");
+            using var folder = new SampleFolder();
+            string path = folder.Copy("build/Contoso.Inventory.Api.csproj");
+
+            ChangeWithXmlNode.Run(path, "Serilog.AspNetCore", "9.0.1");
+
+            folder.ReadAllText("Contoso.Inventory.Api.csproj").Should().Be(
+                Original()[..^1].Replace("Include=\"Serilog.AspNetCore\" Version=\"9.0.0\"", "Include=\"Serilog.AspNetCore\" Version=\"9.0.1\""),
+                "the tree keeps the comment, the blank lines and the indentation, and writes the root element without the line end after it");
         }
 
         [TestMethod]
-        public void Sample30_ChangeWithXmlNode_Indentation()
+        public void Sample30_ChangeWithXmlNode_AddReference()
         {
-            SampleOutput.Capture(ChangeWithXmlNode.Indentation).Should().Be(
-                "<Order>\n" +
-                "  <Item>Keyboard</Item>\n" +
-                "<Item>Mouse</Item></Order>\n" +
-                "<Order><Item>Keyboard</Item><Item>Mouse</Item></Order>\n" +
-                "<Order>\n" +
-                "  <Item>Keyboard</Item>\n" +
-                "  <Item>Mouse</Item>\n" +
-                "</Order>");
+            using var folder = new SampleFolder();
+            string path = folder.Copy("build/Contoso.Inventory.Api.csproj");
+
+            ChangeWithXmlNode.Run(path, "Polly", "8.5.2");
+
+            folder.ReadAllText("Contoso.Inventory.Api.csproj").Should().Be(
+                Original()[..^1].Replace(
+                    "    <PackageReference Include=\"XmlEssentials\" Version=\"1.0.0\" />\n",
+                    "    <PackageReference Include=\"XmlEssentials\" Version=\"1.0.0\" />\n    <PackageReference Include=\"Polly\" Version=\"8.5.2\" />\n"));
         }
 
         [TestMethod]
-        public void Sample30_ChangeWithXmlNode_AddAndInsert()
+        public void Sample30_ChangeWithXmlNode_RemoveReference()
         {
-            SampleOutput.Capture(ChangeWithXmlNode.AddAndInsert).Should().Be(
-                "<Order><Customer>Ada Lovelace</Customer><!-- items --><Item>Keyboard</Item><Item>Mouse</Item></Order>");
+            using var folder = new SampleFolder();
+            string path = folder.Copy("build/Contoso.Inventory.Api.csproj");
+
+            ChangeWithXmlNode.RemoveReference(path, "Serilog.AspNetCore");
+
+            folder.ReadAllText("Contoso.Inventory.Api.csproj").Should().Be(
+                Original()[..^1].Replace("    <PackageReference Include=\"Serilog.AspNetCore\" Version=\"9.0.0\" />\n", ""));
         }
 
         [TestMethod]
-        public void Sample30_ChangeWithXmlNode_Attributes()
+        public void Sample30_ChangeWithXmlNode_AddReference_NoIndentation()
         {
-            SampleOutput.Capture(ChangeWithXmlNode.Attributes).Should().Be(
-                "<Order id=\"1043\" status=\"shipped\" carrier=\"Contoso Freight\"/>");
+            using var folder = new SampleFolder();
+            string path = folder.Copy("build/Contoso.Inventory.Generated.csproj");
+
+            ChangeWithXmlNode.Run(path, "Polly", "8.5.2");
+
+            folder.ReadAllText("Contoso.Inventory.Generated.csproj").Should().Be(
+                "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework><RootNamespace>Contoso.Inventory.Generated</RootNamespace></PropertyGroup>" +
+                "<ItemGroup><PackageReference Include=\"Serilog\" Version=\"4.2.0\" /><PackageReference Include=\"XmlEssentials\" Version=\"1.0.0\" /><PackageReference Include=\"Polly\" Version=\"8.5.2\" /></ItemGroup></Project>",
+                "a file with no indentation gets the new reference and no copy of another reference");
         }
 
         [TestMethod]
-        public void Sample30_ChangeWithXmlNode_ChangeAndWriteBack()
+        public void Sample30_ChangeWithXmlNode_RemoveReference_NoIndentation()
         {
-            SampleOutput.Capture(ChangeWithXmlNode.ChangeAndWriteBack).Should().Be(
-                "<Project Sdk=\"Microsoft.NET.Sdk\">\n" +
-                "  <PropertyGroup>\n" +
-                "    <Description></Description>\n" +
-                "  </PropertyGroup>\n" +
-                "  <!-- What the project depends on. -->\n" +
-                "  <ItemGroup>\n" +
-                "    <PackageReference Include=\"FluentAssertions\" Version=\"8.1.0\" />\n" +
-                "  </ItemGroup>\n" +
-                "</Project>");
+            using var folder = new SampleFolder();
+            string path = folder.Copy("build/Contoso.Inventory.Generated.csproj");
+
+            ChangeWithXmlNode.RemoveReference(path, "XmlEssentials");
+
+            folder.ReadAllText("Contoso.Inventory.Generated.csproj").Should().Be(
+                "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework><RootNamespace>Contoso.Inventory.Generated</RootNamespace></PropertyGroup>" +
+                "<ItemGroup><PackageReference Include=\"Serilog\" Version=\"4.2.0\" /></ItemGroup></Project>",
+                "a file with no indentation loses only the reference, not the one before it");
         }
 
-        [TestMethod]
-        public void Sample30_ChangeWithXmlNode_DeepClone()
-        {
-            SampleOutput.Capture(ChangeWithXmlNode.DeepClone).Should().Be(
-                "The node already has a parent.\n" +
-                "<Order><Item sku=\"KB-1\">Keyboard</Item></Order>\n" +
-                "<Backorder><Item sku=\"KB-1B\">Keyboard</Item></Backorder>");
-        }
+        #endregion
 
-        [TestMethod]
-        public void Sample30_ChangeWithXmlNode_ParseKeeps()
-        {
-            SampleOutput.Capture(ChangeWithXmlNode.ParseKeeps).Should().Be(
-                "<Order>\n" +
-                "  <!-- rush -->\n" +
-                "  <Item> Keyboard </Item>\n" +
-                "  <Notes></Notes>\n" +
-                "</Order>\n" +
-                "End tag does not match start tag.");
-        }
+        #region Private Methods
 
-        [TestMethod]
-        public void Sample30_ChangeWithXmlNode_ParseValue()
+        private static string Original()
         {
-            SampleOutput.Capture(ChangeWithXmlNode.ParseValue).Should().Be(
-                "<Entry id=\"1\" read=\"true\"><Title>First post</Title></Entry>\n" +
-                "<Entry id=\"2\" read=\"true\"><Title>Second post</Title></Entry>");
-        }
-
-        [TestMethod]
-        public void Sample30_ChangeWithXmlNode_RemoveAndReplace()
-        {
-            SampleOutput.Capture(ChangeWithXmlNode.RemoveAndReplace).Should().Be(
-                "The removed node has a parent: False\n" +
-                "<Order><Item>Trackball (wireless)</Item><Item>Monitor</Item></Order>\n" +
-                "<Archive><Note>Gift</Note></Archive>");
-        }
-
-        [TestMethod]
-        public void Sample30_ChangeWithXmlNode_Serializer()
-        {
-            SampleOutput.Capture(ChangeWithXmlNode.Serializer).Should().Be(
-                "<Product><Name>Keyboard</Name><Price>49.90</Price></Product>\n" +
-                "Keyboard: 44.90");
+            return File.ReadAllText(SampleArtifacts.GetPath("build/Contoso.Inventory.Api.csproj"));
         }
 
         #endregion

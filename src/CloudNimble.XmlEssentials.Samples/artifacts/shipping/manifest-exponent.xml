@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Exported from a spreadsheet, which wrote the declared value with an exponent. -->
+<Manifest>
+  <Id>2c7e8f4a-1b3d-4e5f-9a6b-7c8d9e0f1a2b</Id>
+  <Shipped>2026-03-15T14:00:00Z</Shipped>
+  <TransitTime>PT2H</TransitTime>
+  <Insured>0</Insured>
+  <Parcels>1</Parcels>
+  <WeightKg>3.2</WeightKg>
+  <DeclaredValue>1.29E+3</DeclaredValue>
+  <Status>1</Status>
+  <Options>Gift</Options>
+  <Signature></Signature>
+  <TrackingUrl>https://track.contoso.example/CF-88530-2K</TrackingUrl>
+</Manifest>

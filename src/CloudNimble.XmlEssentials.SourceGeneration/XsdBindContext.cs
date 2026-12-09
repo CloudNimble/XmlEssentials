@@ -274,20 +274,10 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         }
 
         /// <summary>
-        /// Reports something the schema says that the generated code does not act on and that changes no document.
-        /// </summary>
-        /// <param name="node">The element or attribute of the schema that says it.</param>
-        /// <param name="message">What is not acted on.</param>
-        internal void Note(XObject node, string message)
-        {
-            Report(XmlDiagnosticDescriptors.UnsupportedSchemaConstruct, node, message);
-        }
-
-        /// <summary>
-        /// Reports a problem with a schema node.
+        /// Reports a diagnostic with a fixed message about a schema node.
         /// </summary>
         /// <param name="descriptor">The diagnostic.</param>
-        /// <param name="node">The element or attribute of the schema the problem is in.</param>
+        /// <param name="node">The element or attribute of the schema the diagnostic is about.</param>
         /// <param name="argument">The argument of the message.</param>
         internal void Report(DiagnosticDescriptor descriptor, XObject node, string argument)
         {
@@ -295,13 +285,14 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         }
 
         /// <summary>
-        /// Reports something the schema allows that the generated types cannot read or write.
+        /// Reports one of the messages of a schema diagnostic whose message varies about a schema node.
         /// </summary>
-        /// <param name="node">The element or attribute of the schema that allows it.</param>
-        /// <param name="message">What is not mapped.</param>
-        internal void Warn(XObject node, string message)
+        /// <param name="message">The message, which names its diagnostic.</param>
+        /// <param name="node">The element or attribute of the schema the diagnostic is about.</param>
+        /// <param name="arguments">The arguments of the message.</param>
+        internal void Report(XsdMessage message, XObject node, params object[] arguments)
         {
-            Report(XmlDiagnosticDescriptors.UnmappedSchemaConstruct, node, message);
+            Diagnostics.Add(message.Create(node.GetLocation(), arguments));
         }
 
         #endregion

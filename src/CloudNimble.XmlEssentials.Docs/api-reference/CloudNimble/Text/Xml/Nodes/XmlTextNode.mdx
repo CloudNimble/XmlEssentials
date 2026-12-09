@@ -26,39 +26,11 @@ Represents a mutable XML text node. This class cannot be inherited.
 
 ## Usage
 
-`XmlTextNode` is character data inside an element. `Value` holds the text as you'd read it, not as markup: the characters `<` and `&` are escaped when the node is written. For an element that holds only text, setting `XmlElementNode.InnerText` is shorter than adding a text node. Create text nodes yourself for mixed content, where text sits beside child elements.
+`XmlTextNode` is character data inside an element. `Value` holds the text as you'd read it, not as markup: the characters `<` and `&` are escaped when the node is written, so `new XmlTextNode("Use ** & ** for bold.")` is written as `Use &lt;b> &amp; &lt;/b> for bold.` For an element that holds only text, setting `XmlElementNode.InnerText` is shorter than adding a text node, as the [sitemap sample](/guides/use-xmlnode#build-a-tree) does. Create text nodes yourself for mixed content, where text sits beside child elements.
 
-```csharp
-var note = new XmlElementNode("Note");
-note.Add(new XmlCommentNode(" reviewed "));
-note.Add(new XmlTextNode("Use ** & ** for bold. "));
-note.Add(new XmlCDataNode("**Raw** & unescaped"));
-note.Add(new XmlProcessingInstructionNode("print", "copies=\"2\""));
-note.AddElement("Signature");
+In a tree parsed from an indented file, the line breaks and indentation between elements are text nodes too. The [project file sample](/guides/use-xmlnode#change-a-file-and-save-it) copies one with `DeepClone` so that a reference it adds is laid out like the others.
 
-output.WriteLine(note.ToString());
-
-foreach (XmlNode child in note.Children)
-{
-    output.WriteLine($"{child.GetType().Name}: {child.ValueKind}");
-}
-
-output.WriteLine($"InnerText: {note.InnerText}");
-```
-
-The code produces the following output:
-
-```text
-<Note><!-- reviewed -->Use &lt;b> &amp; &lt;/b> for bold. <![CDATA[**Raw** & unescaped]]><?print copies="2"?><Signature/></Note>
-XmlCommentNode: Comment
-XmlTextNode: Text
-XmlCDataNode: CData
-XmlProcessingInstructionNode: ProcessingInstruction
-XmlElementNode: Element
-InnerText: Use ** & ** for bold. **Raw** & unescaped
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/29_BuildWithXmlNode.cs)
+`ToString` on a text node on its own throws `Text is not allowed at the document level.`, because text can't stand at the top of a document. Read `Value` instead.
 
 ## Considerations
 

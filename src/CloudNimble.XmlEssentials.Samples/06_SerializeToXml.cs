@@ -3,7 +3,7 @@ using System.Buffers;
 using System.IO;
 using System.Text;
 using CloudNimble.Text.Xml;
-using CloudNimble.XmlEssentials.Samples.Models.Serialization;
+using CloudNimble.XmlEssentials.Samples.Models.Orders;
 
 namespace CloudNimble.XmlEssentials.Samples
 {
@@ -17,139 +17,92 @@ namespace CloudNimble.XmlEssentials.Samples
         #region Public Methods
 
         /// <summary>
-        /// Serializes a <see cref="PurchaseOrder"/> to a string.
+        /// Writes a <see cref="PurchaseOrder"/>, with its address and lines, to an indented file.
         /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void Run(TextWriter output)
+        /// <param name="path">The path of the file to create.</param>
+        public static void Run(string path)
         {
             var order = new PurchaseOrder
             {
-                Id = 1042,
-                Customer = "Contoso",
-                Placed = new DateOnly(2026, 3, 14),
-                Total = 129.90m,
-            };
-
-            string xml = XmlSerializer.Serialize(order);
-            output.WriteLine(xml);
-        }
-
-        /// <summary>
-        /// Serializes text that holds markup characters, which the serializer escapes.
-        /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void EscapedText(TextWriter output)
-        {
-            var customer = new InvoiceCustomer { Name = "Fabrikam & Sons <West>", Email = "billing@fabrikam.example" };
-            var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-
-            string xml = XmlSerializer.Serialize(customer, options);
-            output.WriteLine(xml);
-
-            InvoiceCustomer? copy = XmlSerializer.Deserialize<InvoiceCustomer>(xml, options);
-            output.WriteLine(copy!.Name);
-        }
-
-        /// <summary>
-        /// Serializes an <see cref="Invoice"/> that holds another object and a list, with indentation.
-        /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void Indented(TextWriter output)
-        {
-            var invoice = new Invoice
-            {
-                Number = 7,
-                BillTo = new InvoiceCustomer { Name = "Contoso", Email = "ap@contoso.example" },
+                Id = 1047,
+                Customer = "Fabrikam Outfitters",
+                Placed = new DateOnly(2026, 3, 18),
+                ShipTo = new Address { Street = "77 Alder Street", City = "Portland", Region = "OR", PostalCode = "97205" },
                 Lines =
                 [
-                    new InvoiceLine { Sku = "KB-101", Quantity = 2 },
-                    new InvoiceLine { Sku = "MS-220", Quantity = 1 },
+                    new OrderLine { Sku = "DK-310", Description = "USB-C dock & charger", Quantity = 5, UnitPrice = 129.99m },
+                    new OrderLine { Sku = "CB-005", Description = "HDMI cable, 2 m", Quantity = 10, UnitPrice = 8.75m },
                 ],
             };
 
             var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" };
 
-            string xml = XmlSerializer.Serialize(invoice, options);
-            output.WriteLine(xml);
+            using FileStream file = File.Create(path);
+            XmlSerializer.Serialize(file, order, options);
         }
 
         /// <summary>
-        /// Serializes without the XML declaration, and with an XML 1.1 declaration.
+        /// Serializes an object to a string, without the XML declaration, and with an XML 1.1 declaration.
         /// </summary>
         /// <param name="output">The writer that receives what the sample prints.</param>
         public static void Declaration(TextWriter output)
         {
-            var customer = new InvoiceCustomer { Name = "Contoso", Email = "ap@contoso.example" };
+            var shipTo = new Address { Street = "77 Alder Street", City = "Portland", Region = "OR", PostalCode = "97205" };
+
+            output.WriteLine(XmlSerializer.Serialize(shipTo));
 
             var noDeclaration = new XmlSerializerOptions { OmitXmlDeclaration = true };
-            output.WriteLine(XmlSerializer.Serialize(customer, noDeclaration));
+            output.WriteLine(XmlSerializer.Serialize(shipTo, noDeclaration));
 
             var version11 = new XmlSerializerOptions { XmlVersion = XmlVersion.Version11 };
-            output.WriteLine(XmlSerializer.Serialize(customer, version11));
+            output.WriteLine(XmlSerializer.Serialize(shipTo, version11));
         }
 
         /// <summary>
-        /// Serializes to a UTF-8 byte array.
+        /// Serializes a status update to a UTF-8 byte array, such as the body of a queue message.
         /// </summary>
         /// <param name="output">The writer that receives what the sample prints.</param>
         public static void ToUtf8Bytes(TextWriter output)
         {
-            var customer = new InvoiceCustomer { Name = "Contoso", Email = "ap@contoso.example" };
+            var status = new OrderStatus { OrderId = 1042, State = "Shipped", Carrier = "Contoso Freight", TrackingNumber = "CF-88412-7Q", Shipped = new DateTimeOffset(2026, 3, 16, 9, 42, 0, TimeSpan.Zero) };
 
-            byte[] utf8 = XmlSerializer.SerializeToUtf8Bytes(customer);
+            byte[] body = XmlSerializer.SerializeToUtf8Bytes(status);
 
-            output.WriteLine($"{utf8.Length} bytes");
-            output.WriteLine(Encoding.UTF8.GetString(utf8));
+            output.WriteLine($"{body.Length} bytes");
+            output.WriteLine(Encoding.UTF8.GetString(body));
         }
 
         /// <summary>
-        /// Serializes to an <see cref="IBufferWriter{T}"/> of bytes.
+        /// Serializes to an <see cref="IBufferWriter{T}"/> of bytes, such as a <c>PipeWriter</c>.
         /// </summary>
         /// <param name="output">The writer that receives what the sample prints.</param>
         public static void ToBufferWriter(TextWriter output)
         {
-            var customer = new InvoiceCustomer { Name = "Contoso", Email = "ap@contoso.example" };
+            var status = new OrderStatus { OrderId = 1042, State = "Shipped", Carrier = "Contoso Freight", TrackingNumber = "CF-88412-7Q", Shipped = new DateTimeOffset(2026, 3, 16, 9, 42, 0, TimeSpan.Zero) };
             var buffer = new ArrayBufferWriter<byte>();
 
-            XmlSerializer.Serialize(buffer, customer);
+            XmlSerializer.Serialize(buffer, status);
 
             output.WriteLine($"{buffer.WrittenCount} bytes");
-            output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
         }
 
         /// <summary>
-        /// Serializes to a <see cref="Stream"/>.
+        /// Writes a SOAP envelope with a <see cref="Utf8XmlWriter"/> and serializes the result object into its body.
         /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void ToStream(TextWriter output)
+        /// <param name="path">The path of the file to create.</param>
+        public static void ToWriter(string path)
         {
-            var customer = new InvoiceCustomer { Name = "Contoso", Email = "ap@contoso.example" };
-            using var stream = new MemoryStream();
+            string soap = KnownNamespaces.Soap11["soap"];
+            var status = new OrderStatus { OrderId = 1042, State = "Shipped", Carrier = "Contoso Freight", TrackingNumber = "CF-88412-7Q", Shipped = new DateTimeOffset(2026, 3, 16, 9, 42, 0, TimeSpan.Zero) };
 
-            XmlSerializer.Serialize(stream, customer);
+            using FileStream file = File.Create(path);
+            using var writer = new Utf8XmlWriter(file, new XmlWriterOptions { Indented = true, NewLine = "\n" });
 
-            output.WriteLine($"{stream.Length} bytes");
-            output.WriteLine(Encoding.UTF8.GetString(stream.ToArray()));
-        }
-
-        /// <summary>
-        /// Serializes two objects into a document that a <see cref="Utf8XmlWriter"/> is writing.
-        /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void ToWriter(TextWriter output)
-        {
-            var buffer = new ArrayBufferWriter<byte>();
-            var writerOptions = new XmlWriterOptions { Indented = true, NewLine = "\n" };
-
-            using (var writer = new Utf8XmlWriter(buffer, writerOptions))
-            {
-                writer.WriteStartElement("Customers");
-                XmlSerializer.Serialize(writer, new InvoiceCustomer { Name = "Contoso", Email = "ap@contoso.example" });
-                XmlSerializer.Serialize(writer, new InvoiceCustomer { Name = "Fabrikam", Email = "billing@fabrikam.example" });
-                writer.WriteEndElement();
-            }
-
-            output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
+            writer.WriteStartElement("soap", "Envelope", soap);
+            writer.WriteStartElement("soap", "Body", soap);
+            XmlSerializer.Serialize(writer, status);
+            writer.WriteEndElement();
+            writer.WriteEndElement();
         }
 
         /// <summary>
@@ -158,7 +111,7 @@ namespace CloudNimble.XmlEssentials.Samples
         /// <param name="output">The writer that receives what the sample prints.</param>
         public static void RuntimeType(TextWriter output)
         {
-            object value = new InvoiceLine { Sku = "KB-101", Quantity = 2 };
+            object value = new OrderLine { Sku = "CB-005", Description = "HDMI cable, 2 m", Quantity = 12, UnitPrice = 8.75m };
             var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
 
             string xml = XmlSerializer.Serialize(value, value.GetType(), options);
@@ -166,18 +119,17 @@ namespace CloudNimble.XmlEssentials.Samples
         }
 
         /// <summary>
-        /// Serializes to an <see cref="XmlDocument"/> and reads a value from it.
+        /// Serializes to an <see cref="XmlDocument"/> and reads values from it.
         /// </summary>
         /// <param name="output">The writer that receives what the sample prints.</param>
         public static void ToDocument(TextWriter output)
         {
-            var customer = new InvoiceCustomer { Name = "Contoso", Email = "ap@contoso.example" };
+            var shipTo = new Address { Street = "77 Alder Street", City = "Portland", Region = "OR", PostalCode = "97205" };
 
-            using XmlDocument document = XmlSerializer.SerializeToDocument(customer);
+            using XmlDocument document = XmlSerializer.SerializeToDocument(shipTo);
 
             XmlElement root = document.RootElement;
-            output.WriteLine(root.LocalName);
-            output.WriteLine(root.GetChild("Email").GetString());
+            output.WriteLine($"{root.LocalName}: {root.GetChild("City").GetString()}, {root.GetChild("Region").GetString()}");
         }
 
         #endregion

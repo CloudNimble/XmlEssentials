@@ -23,49 +23,41 @@ That one rule closes two families of attack by construction:
 
 There is no setting that turns DTD processing on. With `System.Xml`, you get this behavior by setting `DtdProcessing.Prohibit` and a null `XmlResolver`. Here it is the only behavior.
 
-The following sample gives the serializer an entity expansion document and gives the document parser an external entity.
+The following method accepts an uploaded purchase order. Its options carry limits that fit the format (see [Limits](#limits)), and it turns every rejection into a message for the sender:
 
 ```csharp
-const string entityExpansion = """
-    <?xml version="1.0"?>
-    <!DOCTYPE Person [
-      <!ENTITY a "aaaaaaaaaa">
-      <!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">
-      <!ENTITY c "&b;&b;&b;&b;&b;&b;&b;&b;&b;&b;">
-    ]>
-    <Person><Name>&c;</Name><Age>36</Age></Person>
-    """;
+var limits = new XmlSerializerOptions
+{
+    MaxDocumentByteCount = 16 * 1024,
+    MaxDepth = 8,
+    MaxNameByteCount = 64,
+    MaxTextByteCount = 1024,
+};
 
 try
 {
-    XmlSerializer.Deserialize<Person>(entityExpansion);
+    using FileStream upload = File.OpenRead(path);
+    PurchaseOrder order = XmlSerializer.Deserialize<PurchaseOrder>(upload, limits)
+        ?? throw new InvalidDataException("The upload holds a nil order.");
+
+    output.WriteLine($"Accepted order {order.Id} from {order.Customer}");
 }
 catch (XmlException ex)
 {
-    output.WriteLine($"Line {ex.LineNumber}: {ex.Message}");
-}
-
-const string externalEntity = """
-    <!DOCTYPE Person [<!ENTITY secret SYSTEM "file:///etc/passwd">]>
-    <Person><Name>&secret;</Name></Person>
-    """;
-
-try
-{
-    using XmlDocument document = XmlDocument.Parse(externalEntity, new XmlDocumentOptions());
-}
-catch (XmlException ex)
-{
-    output.WriteLine($"Line {ex.LineNumber}: {ex.Message}");
+    output.WriteLine($"Rejected {Path.GetFileName(path)}: {ex.Message}");
 }
 ```
 
-The code produces the following output:
+Given a good order and three uploads with a DTD, it prints:
 
-```text
-Line 2: DTD is not allowed.
-Line 1: DTD is not allowed.
-```
+| File in `artifacts/orders/` | What it holds | Output |
+| --- | --- | --- |
+| `purchase-order.xml` | A good order | `Accepted order 1042 from Contoso Pharmacy` |
+| `purchase-order-with-dtd.xml` | An internal entity for the customer's name | `Rejected purchase-order-with-dtd.xml: DTD is not allowed. Path: /PurchaseOrder \| LineNumber: 2 \| BytePositionInLine: 1.` |
+| `purchase-order-entity-expansion.xml` | A billion laughs attack: nine entities, each ten copies of the one before | `Rejected purchase-order-entity-expansion.xml: DTD is not allowed. Path: /PurchaseOrder \| LineNumber: 2 \| BytePositionInLine: 1.` |
+| `purchase-order-external-entity.xml` | An external entity that points at `file:///etc/passwd` | `Rejected purchase-order-external-entity.xml: DTD is not allowed. Path: /PurchaseOrder \| LineNumber: 2 \| BytePositionInLine: 1.` |
+
+The reader stops at line 2, where the `<!DOCTYPE` starts. No entity is declared, expanded, or fetched.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/39_SecurityAndThreadSafety.cs)
 
@@ -110,59 +102,14 @@ A document that exceeds a limit throws an [`XmlException`](/api-reference/CloudN
 | `MaxCommentByteCount` | `MaxCommentByteCount exceeded (1048576).` |
 | `MaxDocumentByteCount` | `MaxDocumentByteCount exceeded (1024).`, with the value you set |
 
-The following sample reads a document that is 65 elements deep with the default limits, and then two documents with limits that the caller lowered.
+The [upload method above](#dtds-and-entities-are-rejected) lowers the limits to fit a purchase order, which is never more than three levels deep and has no value longer than a line of text. Given uploads that break them, it prints:
 
-```csharp
-string deep = string.Concat(Enumerable.Repeat("<a>", 65)) + string.Concat(Enumerable.Repeat("</a>", 65));
+| File in `artifacts/orders/` | What it holds | Output |
+| --- | --- | --- |
+| `purchase-order-deep-nesting.xml` | A `Notes` element with ten `Note` elements nested inside each other | `Rejected purchase-order-deep-nesting.xml: MaxDepth exceeded (8). Path: /PurchaseOrder \| LineNumber: 6 \| BytePositionInLine: 52.` |
+| `purchase-order-long-description.xml` | A product sheet of 1,403 bytes pasted into a description | `Rejected purchase-order-long-description.xml: MaxTextByteCount exceeded (1024). Path: /PurchaseOrder/Line[0]/Description \| LineNumber: 8 \| BytePositionInLine: 1421.` |
 
-try
-{
-    using XmlDocument document = XmlDocument.Parse(deep, new XmlDocumentOptions());
-}
-catch (XmlException ex)
-{
-    output.WriteLine(ex.Message);
-}
-
-var options = new XmlSerializerOptions
-{
-    MaxDepth = 8,
-    MaxAttributeCount = 16,
-    MaxNameByteCount = 64,
-    MaxTextByteCount = 256,
-};
-string longName = new('x', 300);
-
-try
-{
-    XmlSerializer.Deserialize<Person>($"<Person><Name>{longName}</Name></Person>", options);
-}
-catch (XmlException ex)
-{
-    output.WriteLine(ex.Message);
-}
-
-try
-{
-    XmlSerializer.Deserialize<Person>($"<Person><{longName}>Ada</{longName}></Person>", options);
-}
-catch (XmlException ex)
-{
-    output.WriteLine(ex.Message);
-}
-```
-
-The code produces the following output:
-
-```text
-MaxDepth exceeded (64).
-MaxTextByteCount exceeded (256).
-MaxNameByteCount exceeded (64).
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/39_SecurityAndThreadSafety.cs)
-
-The limits apply to content the serializer skips as well. An element that maps to no property is still read by the tokenizer, so its depth, names, and text are still checked.
+The limits apply to content the serializer skips as well. `Notes` maps to no property of `PurchaseOrder`, and the tokenizer still checks its depth, names, and text.
 
 System.Text.Json has one such limit, `MaxDepth`, with the same default of 64.
 
@@ -170,28 +117,13 @@ System.Text.Json has one such limit, `MaxDepth`, with the same default of 64.
 
 `MaxDocumentByteCount` is the only limit that is off by default, because the right value depends on your application. Without it, the size of a document is bounded only by what the caller hands the library. Set it whenever you read a stream that someone else controls.
 
-```csharp
-var options = new XmlSerializerOptions { MaxDocumentByteCount = 1024 };
-string xml = $"<Person><Name>{new string('x', 4000)}</Name></Person>";
-using var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
-
-try
-{
-    XmlSerializer.Deserialize<Person>(stream, options);
-}
-catch (XmlException ex)
-{
-    output.WriteLine(ex.Message);
-}
-```
-
-The code produces the following output:
+The upload method sets it to 16 KB. `artifacts/orders/purchase-order-large.xml` is a well-formed order of 150 lines and 24 KB, more than an upload may be, so the method prints:
 
 ```text
-MaxDocumentByteCount exceeded (1024).
+Rejected purchase-order-large.xml: MaxDocumentByteCount exceeded (16384).
 ```
 
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/39_SecurityAndThreadSafety.cs)
+The same file is a good order for code that sets no limit; the [thread safety](/guides/thread-safety#xmlserializer-and-xmlserializeroptions) sample totals it.
 
 When the limit is set, reading from a stream stops as soon as the limit is passed. The rest of the stream isn't buffered first.
 
@@ -199,68 +131,38 @@ When the limit is set, reading from a stream stops as soon as the limit is passe
 
 The serializer creates only the types that your code names: the type you pass to `Deserialize`, the types of its properties, and the derived types you declare with `[XmlDerivedType]`. A type discriminator in a document, whether it is an element name, an attribute, or `xsi:type`, is compared with the discriminators you declared. It is never passed to `Type.GetType` or used to load an assembly. The library contains no call that turns text from a document into a type.
 
-A discriminator that doesn't match a declared one throws an `XmlException` by default.
+A discriminator that doesn't match a declared one throws an `XmlException` by default. The following method reads a delivery whose carrier is named with `xsi:type`:
 
 ```csharp
-const string declared = """
-    <Delivery>
-      <Carrier xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="courier">
-        <Name>Swift</Name>
-        <Vehicle>Bicycle</Vehicle>
-      </Carrier>
-      <OrderId>1042</OrderId>
-    </Delivery>
-    """;
-
-Delivery? delivery = XmlSerializer.Deserialize<Delivery>(declared);
-output.WriteLine(delivery!.Carrier!.GetType().Name);
-
-const string undeclared = """
-    <Delivery>
-      <Carrier xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="System.Diagnostics.Process, System">
-        <Name>Swift</Name>
-      </Carrier>
-      <OrderId>1042</OrderId>
-    </Delivery>
-    """;
-
 try
 {
-    XmlSerializer.Deserialize<Delivery>(undeclared);
+    using FileStream file = File.OpenRead(path);
+    Delivery delivery = XmlSerializer.Deserialize<Delivery>(file)
+        ?? throw new InvalidDataException("The file holds a nil delivery.");
+
+    output.WriteLine($"Order {delivery.OrderId} goes with {delivery.Carrier.Name}, a {delivery.Carrier.GetType().Name}");
 }
 catch (XmlException ex)
 {
-    output.WriteLine(ex.Message);
+    output.WriteLine($"Rejected {Path.GetFileName(path)}: {ex.Message}");
 }
 ```
 
-```csharp Models
+```csharp Carrier.cs
 [XmlPolymorphic(DiscriminatorPlacement = XmlDiscriminatorPlacement.XsiType)]
 [XmlDerivedType<CourierCarrier>("courier")]
 public class Carrier
 {
     public string? Name { get; set; }
 }
-
-public sealed class CourierCarrier : Carrier
-{
-    public string? Vehicle { get; set; }
-}
-
-public sealed class Delivery
-{
-    public Carrier? Carrier { get; set; }
-
-    public int OrderId { get; set; }
-}
 ```
 
-The code produces the following output:
+`CourierCarrier` derives from `Carrier` and adds a `Vehicle`, and `Delivery` has a `Carrier` and an `OrderId`. The method prints:
 
-```text
-CourierCarrier
-Unknown type discriminator 'System.Diagnostics.Process, System'.
-```
+| File in `artifacts/shipping/` | `xsi:type` | Output |
+| --- | --- | --- |
+| `delivery-courier.xml` | `courier` | `Order 1042 goes with Swift Couriers, a CourierCarrier` |
+| `delivery-unknown-type.xml` | `System.Diagnostics.Process, System` | `Rejected delivery-unknown-type.xml: Unknown type discriminator 'System.Diagnostics.Process, System'. Path: /Delivery/Carrier \| LineNumber: 3 \| BytePositionInLine: 112.` |
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/39_SecurityAndThreadSafety.cs)
 

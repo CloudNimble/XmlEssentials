@@ -58,7 +58,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 var source = new XsdSource(file.Path, file.Text ?? "");
                 if (file.Text is null)
                 {
-                    diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.SchemaResolution, source.Start, "Schema '" + Path.GetFileName(file.Path) + "' could not be read."));
+                    diagnostics.Add(XsdMessages.SchemaUnreadable.Create(source.Start, Path.GetFileName(file.Path)));
                     continue;
                 }
 
@@ -68,7 +68,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 dtd = dtd >= 0 ? dtd : file.Text.IndexOf("<!ENTITY", StringComparison.OrdinalIgnoreCase);
                 if (dtd >= 0)
                 {
-                    diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.SchemaResolution, source.LocateName(dtd + 2), "Schema '" + Path.GetFileName(file.Path) + "' contains a DTD."));
+                    diagnostics.Add(XsdMessages.SchemaWithDtd.Create(source.LocateName(dtd + 2), Path.GetFileName(file.Path)));
                     continue;
                 }
 
@@ -79,7 +79,8 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 }
                 catch (XmlException ex)
                 {
-                    diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.SchemaResolution, source.Locate(ex), "Schema '" + Path.GetFileName(file.Path) + "' is not well-formed: " + ex.Message));
+                    // The message of the reader ends with a period, and the message of the diagnostic goes on after it.
+                    diagnostics.Add(XsdMessages.NotWellFormed.Create(source.Locate(ex), Path.GetFileName(file.Path), ex.Message.TrimEnd('.')));
                     continue;
                 }
 
@@ -89,9 +90,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 // file is some other document, and what it holds is not read as schema components.
                 if (root.Name.NamespaceName != Xs || root.Name.LocalName != "schema")
                 {
-                    diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.SchemaResolution, root.GetLocation(),
-                        "Schema '" + Path.GetFileName(file.Path) + "' is not an XML Schema: its document element is '" + root.Name.LocalName + "' in "
-                        + (root.Name.NamespaceName.Length == 0 ? "no namespace" : "the namespace '" + root.Name.NamespaceName + "'") + ", not 'schema' in '" + Xs + "'."));
+                    diagnostics.Add(XsdMessages.NotSchema.Create(root.GetLocation(), Path.GetFileName(file.Path), root.Name.LocalName, NamespacePhrase(root.Name), Xs));
                     continue;
                 }
 
@@ -176,21 +175,21 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 var location = child.Attr("schemaLocation");
                 if (string.IsNullOrWhiteSpace(location))
                 {
-                    diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.SchemaResolution, child.GetLocation(), "Schema '" + Path.GetFileName(file.Path) + "' has an include/import without schemaLocation."));
+                    diagnostics.Add(XsdMessages.IncludeWithoutLocation.Create(child.GetLocation(), child.Name.LocalName, Path.GetFileName(file.Path)));
                     continue;
                 }
 
                 var schemaLocation = location!;
                 if (schemaLocation.IndexOf("://", StringComparison.Ordinal) >= 0)
                 {
-                    diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.SchemaResolution, child.AttributeNode("schemaLocation").GetLocation(), "Schema include/import '" + schemaLocation + "' is not an AdditionalFile."));
+                    diagnostics.Add(XsdMessages.RemoteLocation.Create(child.AttributeNode("schemaLocation").GetLocation(), schemaLocation));
                     continue;
                 }
 
                 var name = Path.GetFileName(schemaLocation.Replace('/', Path.DirectorySeparatorChar));
                 if (!byFileName.TryGetValue(name, out var other) || !parsed.TryGetValue(other.Path, out var otherRoot))
                 {
-                    diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.SchemaResolution, child.AttributeNode("schemaLocation").GetLocation(), "Schema include/import '" + schemaLocation + "' is not an AdditionalFile."));
+                    diagnostics.Add(XsdMessages.NotAdditionalFile.Create(child.AttributeNode("schemaLocation").GetLocation(), schemaLocation));
                     continue;
                 }
 
@@ -217,7 +216,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <remarks>
         /// A declaration with no name, a reference with no <c>ref</c>, a derivation with no <c>base</c>, a simple
         /// type restriction with neither or both of <c>base</c> and a simple type, and an occurrence that is not a
-        /// number or whose minimum is above its maximum are each reported (XMLESS018) and left out. A particle
+        /// number or whose minimum is above its maximum are each reported (XMLESS8101) and left out. A particle
         /// with <c>maxOccurs="0"</c> is valid and can never occur, so it is left out with no report. What is in an
         /// <c>xs:annotation</c> is not schema content and is not looked at. Each file is looked at once, as it is
         /// read and before another file includes it, so what it holds is reported once and under its own name.
@@ -232,16 +231,16 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 // prefix was left off.
                 if (child.Name.NamespaceName != Xs)
                 {
-                    diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.UnmappedSchemaConstruct, child.GetLocation(),
-                        "The element '" + child.Name.LocalName + "' in " + (child.Name.NamespaceName.Length == 0 ? "no namespace" : "the namespace '" + child.Name.NamespaceName + "'")
-                        + " in '" + owner + "' is not an element of XML Schema, so it is not generated."));
+                    diagnostics.Add(child.Name.NamespaceName.Length == 0
+                        ? XsdMessages.UnprefixedElement.Create(child.GetLocation(), child.Name.LocalName, owner)
+                        : XsdMessages.ForeignElement.Create(child.GetLocation(), child.Name.LocalName, owner, child.Name.NamespaceName));
                     removed.Add(child);
                     continue;
                 }
 
                 if (InvalidConstruct(child, parent, owner, fileName) is { } problem)
                 {
-                    diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.UnmappedSchemaConstruct, problem.Node.GetLocation(), problem.Message));
+                    diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.InvalidSchemaConstruct, problem.Node.GetLocation(), problem.Message));
                     removed.Add(child);
                     continue;
                 }
@@ -285,31 +284,31 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             var hasRef = !string.IsNullOrWhiteSpace(child.Attr("ref"));
             if (isGlobal && child.Name.LocalName is "element" or "attribute" or "complexType" or "simpleType" or "group" or "attributeGroup" && !hasName)
             {
-                return (child, "A global " + label + " in '" + fileName + "' has no name, so it is not generated.");
+                return (child, XsdMessages.GlobalWithoutName.Text(label, fileName));
             }
 
             if (!isGlobal && child.Name.LocalName is "element" or "attribute" && hasName == hasRef)
             {
                 return (child, hasName
-                    ? "The " + label + " '" + name + "' in '" + owner + "' has both a name and a ref, so it is not generated."
-                    : "The " + label + " in '" + owner + "' has no name and no ref, so it is not generated.");
+                    ? XsdMessages.NameAndRef.Text(label, name!, owner)
+                    : XsdMessages.NameOrRefMissing.Text(label, owner));
             }
 
             if (!isGlobal && child.Name.LocalName is "group" or "attributeGroup" && !hasRef)
             {
-                return (child, "The " + label + " in '" + owner + "' has no ref, so it is not generated.");
+                return (child, XsdMessages.ReferenceWithoutRef.Text(label, owner));
             }
 
             // A ref is a QName, and one with nothing after its prefix names no declaration.
             if (!isGlobal && hasRef && string.IsNullOrWhiteSpace(LocalName(child.Attr("ref")!)))
             {
-                return (child.AttributeNode("ref"), "The " + label + " in '" + owner + "' has ref '" + child.Attr("ref") + "', which has no local name, so it is not generated.");
+                return (child.AttributeNode("ref"), XsdMessages.RefWithoutLocalName.Text(label, owner, child.Attr("ref")!));
             }
 
             if (child.Name.LocalName is "extension" or "restriction" && parent.Name.LocalName is "complexContent" or "simpleContent"
                 && string.IsNullOrWhiteSpace(child.Attr("base")))
             {
-                return (child, "The " + label + " in '" + owner + "' has no base, so its members are not generated.");
+                return (child, XsdMessages.DerivationWithoutBase.Text(label, owner));
             }
 
             if (child.Name.LocalName == "restriction" && parent.Name.LocalName == "simpleType")
@@ -318,7 +317,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 var hasSimpleType = child.Elements().Any(static nested => nested.Name.NamespaceName == Xs && nested.Name.LocalName == "simpleType");
                 if (hasBase == hasSimpleType)
                 {
-                    return (child, "The simple type '" + owner + "' has a restriction with " + (hasBase ? "both a base and a simple type" : "neither a base nor a simple type") + ", so it is mapped as a string.");
+                    return (child, (hasBase ? XsdMessages.RestrictionWithBaseAndSimpleType : XsdMessages.RestrictionWithoutBase).Text(owner));
                 }
             }
 
@@ -334,18 +333,18 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             var max = 1m;
             if (minOccurs is not null && !TryOccurs(minOccurs, out min))
             {
-                return (child.AttributeNode("minOccurs"), subject + " has minOccurs '" + minOccurs + "', which is not a number, so it is not generated.");
+                return (child.AttributeNode("minOccurs"), XsdMessages.MinOccursNotNumber.Text(subject, minOccurs));
             }
 
             var unbounded = maxOccurs?.Trim() == "unbounded";
             if (maxOccurs is not null && !unbounded && !TryOccurs(maxOccurs, out max))
             {
-                return (child.AttributeNode("maxOccurs"), subject + " has maxOccurs '" + maxOccurs + "', which is not a number or 'unbounded', so it is not generated.");
+                return (child.AttributeNode("maxOccurs"), XsdMessages.MaxOccursNotNumber.Text(subject, maxOccurs));
             }
 
             // The two values disagree with each other, and one of them may be the default, so the element is the place.
             return !unbounded && min > max
-                ? (child, subject + " has minOccurs '" + (minOccurs ?? "1") + "' greater than maxOccurs '" + (maxOccurs ?? "1") + "', so it is not generated.")
+                ? (child, XsdMessages.MinAboveMax.Text(subject, minOccurs ?? "1", maxOccurs ?? "1"))
                 : null;
         }
 
@@ -399,6 +398,35 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         }
 
         /// <summary>
+        /// Returns the message for an element of XML Schema where the content model of its parent does not allow it,
+        /// with the fix that keeps what it was most likely written for.
+        /// </summary>
+        /// <param name="localName">The local name of the element.</param>
+        /// <returns>
+        /// For a particle, that it belongs in a compositor; for the content of an annotation, that it belongs in one;
+        /// for anything else, that it is to be removed.
+        /// </returns>
+        internal static XsdMessage Misplaced(string localName)
+        {
+            return localName switch
+            {
+                "element" or "any" => XsdMessages.ElementOutsideCompositor,
+                "appinfo" or "documentation" => XsdMessages.OutsideAnnotation,
+                _ => XsdMessages.NotAllowedHere,
+            };
+        }
+
+        /// <summary>
+        /// Returns the namespace of a name as a diagnostic says it.
+        /// </summary>
+        /// <param name="name">The name of an element.</param>
+        /// <returns><c>no namespace</c>, or <c>the namespace '…'</c> with the namespace name.</returns>
+        internal static string NamespacePhrase(XName name)
+        {
+            return name.NamespaceName.Length == 0 ? "no namespace" : "the namespace '" + name.NamespaceName + "'";
+        }
+
+        /// <summary>
         /// Reports each built-in type a schema names that XML Schema does not define, and each type in another
         /// namespace that the schema does not define.
         /// </summary>
@@ -430,14 +458,23 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
 
                     if (child.HasUndeclaredPrefix(attribute))
                     {
-                        bind.Warn(child.AttributeNode(attribute), "The type '" + qname.Trim() + "' that '" + owner + "' refers to has a prefix that no namespace declaration binds. It is mapped as a string.");
+                        // A prefix is followed by a colon: a name with no colon has no prefix to leave undeclared.
+                        var trimmed = qname.Trim();
+                        bind.Report(XsdMessages.UndeclaredPrefix, child.AttributeNode(attribute), trimmed, owner, trimmed.Substring(0, trimmed.IndexOf(':')));
                         continue;
                     }
 
                     var local = LocalName(qname);
                     if (child.IsXsdReference(attribute) ? XsdBuiltInTypes.ClrTypeOf(local) is null : !bind.ComplexTypes.ContainsKey(local) && !bind.SimpleTypes.ContainsKey(local) && local != "guid")
                     {
-                        bind.Warn(child.AttributeNode(attribute), "The type '" + qname.Trim() + "' that '" + owner + "' refers to is not " + (child.IsXsdReference(attribute) ? "a type of XML Schema" : "in the schema") + ". It is mapped as a string.");
+                        if (child.IsXsdReference(attribute))
+                        {
+                            bind.Report(XsdMessages.NotBuiltInType, child.AttributeNode(attribute), qname.Trim(), owner);
+                        }
+                        else
+                        {
+                            bind.Report(XsdMessages.TypeNotInSchema, child.AttributeNode(attribute), qname.Trim(), owner, local);
+                        }
                     }
                 }
 
@@ -501,15 +538,18 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             // Each component is an element of XML Schema: RemoveInvalidConstructs removed the others.
             foreach (var child in components)
             {
+                // A redefinition changes the components of another schema, which documents then use, and none of them
+                // is generated. A notation changes no document.
                 if (child.Name.LocalName is "redefine" or "notation")
                 {
-                    bind.Note(child, "Schema '" + fileName + "' contains xs:" + child.Name.LocalName + ", which is ignored.");
+                    bind.Report(child.Name.LocalName == "redefine" ? XsdMessages.RedefineNotRead : XsdMessages.NotationNotActedOn, child, fileName);
                     continue;
                 }
 
+                // An identity constraint belongs to an element declaration (XML Schema Part 1, 3.11.2), not to a schema.
                 if (child.Name.LocalName is "key" or "keyref" or "unique")
                 {
-                    bind.Note(child, "Identity constraint xs:" + child.Name.LocalName + " is ignored.");
+                    bind.Report(XsdMessages.IdentityConstraintOutsideElement, child, child.Name.LocalName, fileName);
                     continue;
                 }
 
@@ -547,7 +587,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                     // reported, and the first is the one generated.
                     if (bind.ComplexTypes.ContainsKey(name))
                     {
-                        bind.Report(XmlDiagnosticDescriptors.GeneratedNameCollision, child.AttributeNode("name"), Sanitize(name));
+                        bind.Report(XmlDiagnosticDescriptors.DuplicateSchemaType, child.AttributeNode("name"), name);
                         continue;
                     }
 
@@ -678,7 +718,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
 
                 if (!Naming.IsXmlName(elementName!))
                 {
-                    bind.Report(XmlDiagnosticDescriptors.GeneratedInvalidXmlName, element.AttributeNode("name"), elementName!);
+                    bind.Report(XmlDiagnosticDescriptors.InvalidSchemaName, element.AttributeNode("name"), elementName!);
                     continue;
                 }
 
@@ -857,7 +897,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                     {
                         var names = new List<string> { written.RootName };
                         names.AddRange(users.FindAll(user => user != written.RootName));
-                        bind.Warn(complex, "The elements '" + string.Join("', '", names) + "' share the type '" + typeName + "'. The generated class has one root name, '" + written.RootName + "'.");
+                        bind.Report(XsdMessages.SharedType, complex, string.Join("', '", names), typeName, written.RootName);
                     }
 
                     var detached = bind.Detached();
@@ -874,7 +914,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                     rootName = users[0];
                     if (users.Count > 1)
                     {
-                        bind.Warn(complex, "The elements '" + string.Join("', '", users) + "' share the type '" + typeName + "'. The generated class has one root name, '" + rootName + "'.");
+                        bind.Report(XsdMessages.SharedType, complex, string.Join("', '", users), typeName, rootName);
                     }
                 }
 
@@ -1110,7 +1150,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                     if (isNamedComplex && derivation.Name.LocalName == "restriction")
                     {
                         // A restriction declares again what it keeps of its base, so it adds no member.
-                        bind.Note(derivation, "'" + owner + "' restricts '" + baseName + "'. It is mapped as a class derived from it, and what it restricts is not enforced.");
+                        bind.Report(XsdMessages.RestrictionNotEnforced, derivation, owner, baseName);
                         content = null;
                     }
                     else
@@ -1128,7 +1168,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                         }
                         else if (child.Name.LocalName == "complexContent" && !isNamedComplex && !(derivation.IsXsdReference("base") && baseName == "anyType"))
                         {
-                            bind.Warn(derivation.AttributeNode("base"), "The base type '" + baseName + "' of '" + owner + "' is not a complex type of the schema, so its members are not generated.");
+                            bind.Report(XsdMessages.BaseNotComplexType, derivation.AttributeNode("base"), baseName, owner);
                         }
                     }
                 }
@@ -1215,7 +1255,8 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
 
                 if (child.Name.LocalName is "key" or "keyref" or "unique")
                 {
-                    bind.Note(child, "Identity constraint xs:" + child.Name.LocalName + " is ignored.");
+                    // An identity constraint belongs to an element declaration, not to its type.
+                    bind.Report(XsdMessages.IdentityConstraintOutsideElement, child, child.Name.LocalName, owner);
                 }
                 else if (child.Name.LocalName is "sequence" or "choice" or "all")
                 {
@@ -1237,9 +1278,20 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 {
                     EnsureExtensionData(members);
                 }
+                else if (child.Name.LocalName == "assert")
+                {
+                    // XML Schema 1.1 allows an assertion in a complex type and its derivations (Part 1, 3.4.2). It
+                    // only validates, so the documents the generated type reads and writes stay the same.
+                    bind.Report(XsdMessages.NotActedOn, child, child.Name.LocalName, owner);
+                }
+                else if (child.Name.LocalName == "openContent")
+                {
+                    // XML Schema 1.1 allows open content there too. The elements it lets in have no member to hold them.
+                    bind.Report(XsdMessages.OpenContentNotRead, child, owner);
+                }
                 else
                 {
-                    bind.Note(child, "xs:" + child.Name.LocalName + " in '" + owner + "' is ignored.");
+                    bind.Report(Misplaced(child.Name.LocalName), child, child.Name.LocalName, owner);
                 }
             }
         }
@@ -1273,7 +1325,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
 
             if (isChoice)
             {
-                bind.Note(compositor, "xs:choice in '" + owner + "' is mapped as optional members, because its alternatives are not single elements.");
+                bind.Report(XsdMessages.ChoiceAsOptionalMembers, compositor, owner);
                 optional = true;
             }
 
@@ -1283,7 +1335,8 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 var particles = compositor.Elements().Where(static particle => particle.Name.LocalName != "annotation").ToList();
                 if (!repeating && !(particles.Count == 1 && particles[0].Name.LocalName == "element"))
                 {
-                    bind.Warn(compositor.AttributeNode("maxOccurs"), "A repeating xs:" + compositor.Name.LocalName + " in '" + owner + "' is mapped as members that each repeat, because it holds a wildcard or one element name with two types. The order between them is not kept.");
+                    // It holds a wildcard, or one element name with two types, so it cannot be one list of choices.
+                    bind.Report(XsdMessages.RepeatingOrderLost, compositor.AttributeNode("maxOccurs"), compositor.Name.LocalName, owner);
                 }
 
                 repeating = true;
@@ -1315,7 +1368,8 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 }
                 else
                 {
-                    bind.Note(particle, "xs:" + particle.Name.LocalName + " in '" + owner + "' is ignored.");
+                    // A compositor holds elements, wildcards, groups and other compositors (XML Schema Part 1, 3.8.2).
+                    bind.Report(Misplaced(particle.Name.LocalName), particle, particle.Name.LocalName, owner);
                 }
             }
         }
@@ -1610,7 +1664,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             var name = LocalName(reference.Attr("ref")!);
             if (!bind.Groups.TryGetValue(name, out var group))
             {
-                bind.Warn(reference.AttributeNode("ref"), "The group '" + name + "' that '" + owner + "' refers to is not in the schema, so its elements are not generated.");
+                bind.Report(XsdMessages.GroupNotInSchema, reference.AttributeNode("ref"), name, owner);
                 return;
             }
 
@@ -1624,7 +1678,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             {
                 if (!repeating)
                 {
-                    bind.Warn(reference.AttributeNode("maxOccurs"), "A repeating xs:group in '" + owner + "' is mapped as members that each repeat. The order between them is not kept.");
+                    bind.Report(XsdMessages.RepeatingOrderLost, reference.AttributeNode("maxOccurs"), reference.Name.LocalName, owner);
                 }
 
                 repeating = true;
@@ -1656,7 +1710,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             var name = LocalName(reference.Attr("ref")!);
             if (!bind.AttributeGroups.TryGetValue(name, out var group))
             {
-                bind.Warn(reference.AttributeNode("ref"), "The attribute group '" + name + "' that '" + owner + "' refers to is not in the schema, so its attributes are not generated.");
+                bind.Report(XsdMessages.AttributeGroupNotInSchema, reference.AttributeNode("ref"), name, owner);
                 return;
             }
 
@@ -1696,14 +1750,15 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <param name="repeating">Whether the element repeats because of what holds it.</param>
         internal static void BindParticle(XElement particle, string owner, XsdBindContext bind, List<MemberSpec> members, bool optional, bool repeating)
         {
-            if (particle.Attr("substitutionGroup") is { Length: > 0 })
-            {
-                bind.Note(particle.AttributeNode("substitutionGroup"), "substitutionGroup is ignored; use [XmlDerivedType] on the generated type.");
-            }
-
             if (!TryResolveElement(particle, owner, bind, out var name, out var declaration, out var isReference))
             {
                 return;
+            }
+
+            if (particle.Attr("substitutionGroup") is { Length: > 0 })
+            {
+                // Only a global element can be a member of a substitution group (XML Schema Part 1, 3.3.3).
+                bind.Report(XsdMessages.LocalSubstitutionGroup, particle.AttributeNode("substitutionGroup"), name, owner);
             }
 
             optional |= MayBeAbsent(particle);
@@ -1729,7 +1784,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                         var outside = substitutes.FindAll(substitute => !(substitute.NearestNamedType is { } named && DerivesFrom(named, headType, bind)));
                         foreach (var substitute in outside)
                         {
-                            bind.Warn(bind.GlobalElements[substitute.Name], "The element '" + substitute.Name + "' is in the substitution group of '" + name + "', and its type does not derive from the type '" + headType + "' of the head, which XML Schema requires. The member that holds them is of type object.");
+                            bind.Report(XsdMessages.SubstituteNotDerived, bind.GlobalElements[substitute.Name], substitute.Name, headType, name);
                         }
 
                         declared = outside.Count == 0 ? bind.TypeMap[headType] : "object";
@@ -1918,13 +1973,13 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 }
                 else
                 {
-                    bind.Warn(particle.AttributeNode("ref"), "The element '" + name + "' that '" + owner + "' refers to is not in the schema. It is mapped as a string.");
+                    bind.Report(XsdMessages.ElementNotInSchema, particle.AttributeNode("ref"), name, owner);
                 }
             }
 
             if (!Naming.IsXmlName(name))
             {
-                bind.Report(XmlDiagnosticDescriptors.GeneratedInvalidXmlName, particle.AttributeNode(isReference ? "ref" : "name"), name);
+                bind.Report(XmlDiagnosticDescriptors.InvalidSchemaName, particle.AttributeNode(isReference ? "ref" : "name"), name);
                 return false;
             }
 
@@ -2025,13 +2080,13 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 }
                 else
                 {
-                    bind.Warn(attribute.AttributeNode("ref"), "The attribute '" + name + "' that a ref names is not in the schema. It is mapped as a string.");
+                    bind.Report(XsdMessages.AttributeNotInSchema, attribute.AttributeNode("ref"), name!);
                 }
             }
 
             if (!Naming.IsXmlName(name!))
             {
-                bind.Report(XmlDiagnosticDescriptors.GeneratedInvalidXmlName, attribute.AttributeNode(isReference ? "ref" : "name"), name!);
+                bind.Report(XmlDiagnosticDescriptors.InvalidSchemaName, attribute.AttributeNode(isReference ? "ref" : "name"), name!);
                 return;
             }
 
@@ -2092,7 +2147,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                     return literal;
                 }
 
-                bind.Note(given, "The " + constraint + " value '" + value + "' of '" + name + "' is not applied to the generated member.");
+                bind.Report(XsdMessages.ValueConstraintNotApplied, given, constraint, value, name);
             }
 
             return "";
@@ -2197,7 +2252,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             {
                 if ((use.Attribute(constraint) ?? declaration.Attribute(constraint)) is { } given)
                 {
-                    bind.Note(given, "The " + constraint + " value '" + given.Value + "' of '" + name + "' is not applied to the generated member.");
+                    bind.Report(XsdMessages.ValueConstraintNotApplied, given, constraint, given.Value, name);
                 }
             }
         }

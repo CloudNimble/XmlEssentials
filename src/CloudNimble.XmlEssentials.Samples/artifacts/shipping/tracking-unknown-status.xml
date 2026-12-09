@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status update from Contoso Freight with a status the application doesn't know yet. -->
+<OrderTracking>
+  <OrderId>1045</OrderId>
+  <Status>held-at-customs</Status>
+  <Priority>normal</Priority>
+</OrderTracking>

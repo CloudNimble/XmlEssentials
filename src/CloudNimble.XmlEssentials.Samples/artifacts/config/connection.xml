@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ConnectionSettings>
+  <Host>db.contoso.example</Host>
+  <Port>6432</Port>
+</ConnectionSettings>

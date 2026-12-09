@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<catalogItem>
+  <displayName>Desk lamp</displayName>
+  <id>7</id>
+  <inStock>true</inStock>
+  <tags>office</tags>
+  <tags>lighting</tags>
+  <unitPrice>34.95</unitPrice>
+</catalogItem>

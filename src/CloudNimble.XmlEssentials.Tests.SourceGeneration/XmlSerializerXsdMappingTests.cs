@@ -285,13 +285,13 @@ namespace CloudNimble.XmlEssentials.Tests
             var (declared, diagnostics) = Generate(schema, "t.xsd");
 
             diagnostics.Should().Equal(
-                "Warning XMLESS018: The elements 'shape', 'figure' share the type 'Shape'. The generated class has one root name, 'shape'. @ t.xsd(4,3)-(4,17) xs:complexType",
-                "Info XMLESS011: 'Circle' restricts 'Shape'. It is mapped as a class derived from it, and what it restricts is not enforced. @ t.xsd(11,7)-(11,21) xs:restriction",
-                "Warning XMLESS018: The element 'missing' that 'Page' refers to is not in the schema. It is mapped as a string. @ t.xsd(21,18)-(21,21) ref",
-                "Warning XMLESS018: The group 'Gone' that 'Page' refers to is not in the schema, so its elements are not generated. @ t.xsd(30,16)-(30,19) ref",
-                "Warning XMLESS018: The attribute 'absent' that a ref names is not in the schema. It is mapped as a string. @ t.xsd(34,18)-(34,21) ref",
-                "Warning XMLESS018: The attribute group 'Lost' that 'Page' refers to is not in the schema, so its attributes are not generated. @ t.xsd(36,23)-(36,26) ref",
-                "Warning XMLESS018: The base type 'Elsewhere' of 'Foreign' is not a complex type of the schema, so its members are not generated. @ t.xsd(40,20)-(40,24) base");
+                "Warning XMLESS9100: The elements 'shape', 'figure' share the type 'Shape', and its class has one root name, 'shape'. @ t.xsd(4,3)-(4,17) xs:complexType",
+                "Info XMLESS9200: 'Circle' is generated as a class derived from 'Shape', and what it restricts is not enforced. @ t.xsd(11,7)-(11,21) xs:restriction",
+                "Warning XMLESS8101: The element 'missing' that 'Page' refers to is not in the schema. Declare a global element named 'missing'. @ t.xsd(21,18)-(21,21) ref",
+                "Warning XMLESS8101: The group 'Gone' that 'Page' refers to is not in the schema. Define a group named 'Gone'. @ t.xsd(30,16)-(30,19) ref",
+                "Warning XMLESS8101: The attribute 'absent' that a ref names is not in the schema. Declare a global attribute named 'absent'. @ t.xsd(34,18)-(34,21) ref",
+                "Warning XMLESS8101: The attribute group 'Lost' that 'Page' refers to is not in the schema. Define an attribute group named 'Lost'. @ t.xsd(36,23)-(36,26) ref",
+                "Warning XMLESS8101: The base type 'Elsewhere' of 'Foreign' is not a complex type of the schema. Name a complex type in base. @ t.xsd(40,20)-(40,24) base");
             declared.Should().Equal(
                 "class " + G + "Shape [" + S + ".XmlRootAttribute(\"shape\", Namespace = \"urn:t\"), " + S + ".XmlPolymorphicAttribute(DiscriminatorPlacement = CloudNimble.Text.Xml.XmlDiscriminatorPlacement.XsiType), " + S + ".XmlDerivedTypeAttribute<" + G + "Circle>(\"Circle\")]",
                 "  required string Name [" + S + ".XmlElementAttribute(\"Name\", Namespace = \"\", IsNullable = false)]",
@@ -344,10 +344,10 @@ namespace CloudNimble.XmlEssentials.Tests
             var (declared, diagnostics) = Generate(schema, "c.xsd");
 
             diagnostics.Should().Equal(
-                "Error XMLESS012: The generated C# name 'Kind.a_b' is used more than once @ c.xsd(1,3)-(1,16) xs:simpleType",
-                "Error XMLESS012: The generated C# name 'Item.Item' is used more than once @ c.xsd(8,5)-(8,19) xs:complexType",
-                "Error XMLESS012: The generated C# name 'Item.id' is used more than once @ c.xsd(8,5)-(8,19) xs:complexType",
-                "Error XMLESS012: The generated C# name 'Item' is used more than once @ c.xsd(16,18)-(16,22) name");
+                "Error XMLESS9000: The generated C# name 'Kind.a_b' is used more than once. Rename one of the schema components that produce it. @ c.xsd(1,3)-(1,16) xs:simpleType",
+                "Error XMLESS9000: The generated C# name 'Item.Item' is used more than once. Rename one of the schema components that produce it. @ c.xsd(8,5)-(8,19) xs:complexType",
+                "Error XMLESS9000: The generated C# name 'Item.id' is used more than once. Rename one of the schema components that produce it. @ c.xsd(8,5)-(8,19) xs:complexType",
+                "Error XMLESS9000: The generated C# name 'Item' is used more than once. Rename one of the schema components that produce it. @ c.xsd(16,18)-(16,22) name");
             declared.Should().Equal(
                 "enum " + G + "Kind",
                 "  a_b [" + S + ".XmlPropertyNameAttribute(\"a-b\")]",
@@ -510,7 +510,7 @@ namespace CloudNimble.XmlEssentials.Tests
 
             var (declared, diagnostics) = Generate(schema, "loop.xsd");
 
-            diagnostics.Should().Equal("Warning XMLESS018: The element 's' is in the substitution group of 'h', and its type does not derive from the type 'Shape' of the head, which XML Schema requires. The member that holds them is of type object. @ loop.xsd(19,3)-(19,13) xs:element");
+            diagnostics.Should().Equal("Warning XMLESS8101: The type of 's' does not derive from 'Shape', the type of its substitution group head 'h'. Derive it from 'Shape'. @ loop.xsd(19,3)-(19,13) xs:element");
             declared.SkipWhile(line => !line.StartsWith("class " + G + "Page ", System.StringComparison.Ordinal)).Take(3).Should().Equal(
                 "class " + G + "Page [" + S + ".XmlRootAttribute(\"Page\")]",
                 "  required " + S + ".XmlNamedValue x [" + S + ".XmlElementAttribute<System.String>(\"x\"), " + S + ".XmlElementAttribute<System.String>(\"y\")]",
@@ -680,10 +680,10 @@ namespace CloudNimble.XmlEssentials.Tests
             var (declared, diagnostics) = Generate(schema, "pack.xsd");
 
             diagnostics.Should().Equal(
-                "Warning XMLESS018: The xs:group in 'Pack' has ref ':', which has no local name, so it is not generated. @ pack.xsd(5,18)-(5,21) ref",
-                "Warning XMLESS018: The xs:element in 'Pack' has ref 'p:', which has no local name, so it is not generated. @ pack.xsd(6,20)-(6,23) ref",
-                "Warning XMLESS018: The xs:attributeGroup in 'Pack' has ref 'p:', which has no local name, so it is not generated. @ pack.xsd(8,25)-(8,28) ref",
-                "Warning XMLESS018: The xs:attribute in 'Pack' has ref ':', which has no local name, so it is not generated. @ pack.xsd(9,20)-(9,23) ref");
+                "Warning XMLESS8101: The xs:group in 'Pack' has ref ':', which has no local name. Add the local name after the prefix. @ pack.xsd(5,18)-(5,21) ref",
+                "Warning XMLESS8101: The xs:element in 'Pack' has ref 'p:', which has no local name. Add the local name after the prefix. @ pack.xsd(6,20)-(6,23) ref",
+                "Warning XMLESS8101: The xs:attributeGroup in 'Pack' has ref 'p:', which has no local name. Add the local name after the prefix. @ pack.xsd(8,25)-(8,28) ref",
+                "Warning XMLESS8101: The xs:attribute in 'Pack' has ref ':', which has no local name. Add the local name after the prefix. @ pack.xsd(9,20)-(9,23) ref");
             declared.Should().Equal(
                 "class " + G + "Pack [" + S + ".XmlRootAttribute(\"Pack\")]",
                 "  required string Id [" + S + ".XmlElementAttribute(\"Id\", IsNullable = false)]",
@@ -712,8 +712,8 @@ namespace CloudNimble.XmlEssentials.Tests
             var (declared, diagnostics) = Generate(schema, "pack.xsd");
 
             diagnostics.Should().Equal(
-                "Warning XMLESS018: The xs:group in 'Pack' has no ref, so it is not generated. @ pack.xsd(5,9)-(5,17) xs:group",
-                "Warning XMLESS018: The xs:attributeGroup in 'Pack' has no ref, so it is not generated. @ pack.xsd(7,7)-(7,24) xs:attributeGroup");
+                "Warning XMLESS8101: The xs:group in 'Pack' has no ref. Add a ref attribute. @ pack.xsd(5,9)-(5,17) xs:group",
+                "Warning XMLESS8101: The xs:attributeGroup in 'Pack' has no ref. Add a ref attribute. @ pack.xsd(7,7)-(7,24) xs:attributeGroup");
             declared.Should().Equal(
                 "class " + G + "Pack [" + S + ".XmlRootAttribute(\"Pack\")]",
                 "  required string Id [" + S + ".XmlElementAttribute(\"Id\", IsNullable = false)]",
@@ -743,7 +743,7 @@ namespace CloudNimble.XmlEssentials.Tests
 
             var (_, diagnostics) = Generate(schema, "note.xsd");
 
-            diagnostics.Should().Equal("Warning XMLESS018: The xs:extension in 'Note' has no base, so its members are not generated. @ note.xsd(4,9)-(4,21) xs:extension");
+            diagnostics.Should().Equal("Warning XMLESS8101: The xs:extension in 'Note' has no base. Add a base attribute. @ note.xsd(4,9)-(4,21) xs:extension");
         }
 
         [TestMethod]
@@ -765,7 +765,7 @@ namespace CloudNimble.XmlEssentials.Tests
 
             var (_, diagnostics) = Generate(schema, "price.xsd");
 
-            diagnostics.Should().Equal("Warning XMLESS018: The xs:extension in 'Price' has no base, so its members are not generated. @ price.xsd(4,9)-(4,21) xs:extension");
+            diagnostics.Should().Equal("Warning XMLESS8101: The xs:extension in 'Price' has no base. Add a base attribute. @ price.xsd(4,9)-(4,21) xs:extension");
         }
 
         [TestMethod]
@@ -791,7 +791,7 @@ namespace CloudNimble.XmlEssentials.Tests
 
             var (_, diagnostics) = Generate(schema, "pack.xsd");
 
-            diagnostics.Should().Equal("Warning XMLESS018: The simple type 'Code' has a restriction with neither a base nor a simple type, so it is mapped as a string. @ pack.xsd(2,5)-(2,19) xs:restriction");
+            diagnostics.Should().Equal("Warning XMLESS8101: The restriction of the simple type 'Code' has no base. Add a base attribute. @ pack.xsd(2,5)-(2,19) xs:restriction");
         }
 
         [TestMethod]
@@ -812,7 +812,7 @@ namespace CloudNimble.XmlEssentials.Tests
 
             var (_, diagnostics) = Generate(schema, "hand.xsd");
 
-            diagnostics.Should().Equal("Warning XMLESS018: The xs:element 'Card' in 'Hand' has maxOccurs 'many', which is not a number or 'unbounded', so it is not generated. @ hand.xsd(4,49)-(4,58) maxOccurs");
+            diagnostics.Should().Equal("Warning XMLESS8101: The xs:element 'Card' in 'Hand' has maxOccurs 'many', which is neither a number nor 'unbounded'. Set maxOccurs to a non-negative integer. @ hand.xsd(4,49)-(4,58) maxOccurs");
         }
 
         [TestMethod]
@@ -877,9 +877,9 @@ namespace CloudNimble.XmlEssentials.Tests
             var (declared, diagnostics) = Generate(schema, "tiny.xsd");
 
             diagnostics.Should().Equal(
-                "Info XMLESS011: The default value '999' of 'n' is not applied to the generated member. @ tiny.xsd(3,44)-(3,51) default",
-                "Info XMLESS011: The default value 'nope' of 'm' is not applied to the generated member. @ tiny.xsd(4,47)-(4,54) default",
-                "Info XMLESS011: The default value 'maybe' of 'f' is not applied to the generated member. @ tiny.xsd(5,47)-(5,54) default");
+                "Info XMLESS9200: The default value '999' of 'n' is not applied to the generated member. @ tiny.xsd(3,44)-(3,51) default",
+                "Info XMLESS9200: The default value 'nope' of 'm' is not applied to the generated member. @ tiny.xsd(4,47)-(4,54) default",
+                "Info XMLESS9200: The default value 'maybe' of 'f' is not applied to the generated member. @ tiny.xsd(5,47)-(5,54) default");
             declared.Should().Equal(
                 "class " + G + "Tiny [" + S + ".XmlRootAttribute(\"Tiny\")]",
                 "  sbyte? n [" + S + ".XmlAttributeAttribute(\"n\")]",
@@ -913,7 +913,7 @@ namespace CloudNimble.XmlEssentials.Tests
 
             var (declared, diagnostics) = Generate(schema, "pack.xsd");
 
-            diagnostics.Should().Equal("Error XMLESS012: The generated C# name 'Pack.Title' is used more than once @ pack.xsd(7,5)-(7,19) xs:complexType");
+            diagnostics.Should().Equal("Error XMLESS9000: The generated C# name 'Pack.Title' is used more than once. Rename one of the schema components that produce it. @ pack.xsd(7,5)-(7,19) xs:complexType");
             declared.Should().Equal(
                 "class " + G + "Pack [" + S + ".XmlRootAttribute(\"Pack\")]",
                 "  required string Title [" + S + ".XmlElementAttribute(\"Title\", IsNullable = false)]",
@@ -968,7 +968,7 @@ namespace CloudNimble.XmlEssentials.Tests
 
             var (declared, diagnostics) = Generate(schema, "order.xsd");
 
-            diagnostics.Should().Equal("Warning XMLESS018: A repeating xs:sequence in 'Order_Tags' is mapped as members that each repeat, because it holds a wildcard or one element name with two types. The order between them is not kept. @ order.xsd(29,25)-(29,34) maxOccurs");
+            diagnostics.Should().Equal("Warning XMLESS9100: The repeating xs:sequence in 'Order_Tags' is generated as one list per element, so their order is not kept. @ order.xsd(29,25)-(29,34) maxOccurs");
             declared.Should().Equal(
                 "class " + G + "Order_Lines [" + S + ".XmlRootAttribute(\"Lines\")]",
                 "  required System.Collections.Generic.List<string> Line",
@@ -1031,7 +1031,7 @@ namespace CloudNimble.XmlEssentials.Tests
 
             var (_, diagnostics) = Generate(schema, "names.xsd");
 
-            diagnostics.Should().Equal("Error XMLESS012: The generated C# name 'A_B_C' is used more than once @ names.xsd(17,20)-(17,24) name");
+            diagnostics.Should().Equal("Error XMLESS9000: The generated C# name 'A_B_C' is used more than once. Rename one of the schema components that produce it. @ names.xsd(17,20)-(17,24) name");
         }
 
         [TestMethod]
@@ -1058,10 +1058,10 @@ namespace CloudNimble.XmlEssentials.Tests
 
             // An element or attribute in a complex type has a name or a ref (XML Schema Part 1, 3.3.3 and 3.2.3).
             diagnostics.Should().Equal(
-                "Warning XMLESS018: The xs:element in 'Row' has no name and no ref, so it is not generated. @ row.xsd(5,9)-(5,19) xs:element",
-                "Warning XMLESS018: The xs:attribute in 'Row' has no name and no ref, so it is not generated. @ row.xsd(9,7)-(9,19) xs:attribute",
-                "Error XMLESS013: The XML name '1st' is not a valid XML Name @ row.xsd(4,20)-(4,24) name",
-                "Error XMLESS013: The XML name '2nd' is not a valid XML Name @ row.xsd(8,20)-(8,24) name");
+                "Warning XMLESS8101: The xs:element in 'Row' has no name. Add a name attribute. @ row.xsd(5,9)-(5,19) xs:element",
+                "Warning XMLESS8101: The xs:attribute in 'Row' has no name. Add a name attribute. @ row.xsd(9,7)-(9,19) xs:attribute",
+                "Error XMLESS8100: The schema name '1st' is not a valid XML name. Rename it. @ row.xsd(4,20)-(4,24) name",
+                "Error XMLESS8100: The schema name '2nd' is not a valid XML name. Rename it. @ row.xsd(8,20)-(8,24) name");
             declared.Should().Equal(
                 "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
                 "  string? kept [" + S + ".XmlAttributeAttribute(\"kept\")]",
@@ -1091,10 +1091,10 @@ namespace CloudNimble.XmlEssentials.Tests
             var (declared, diagnostics) = Generate(schema, "row.xsd");
 
             diagnostics.Should().Equal(
-                "Warning XMLESS018: The element '1st' that 'Row' refers to is not in the schema. It is mapped as a string. @ row.xsd(4,20)-(4,23) ref",
-                "Error XMLESS013: The XML name '1st' is not a valid XML Name @ row.xsd(4,20)-(4,23) ref",
-                "Warning XMLESS018: The attribute '2nd' that a ref names is not in the schema. It is mapped as a string. @ row.xsd(7,20)-(7,23) ref",
-                "Error XMLESS013: The XML name '2nd' is not a valid XML Name @ row.xsd(7,20)-(7,23) ref");
+                "Warning XMLESS8101: The element '1st' that 'Row' refers to is not in the schema. Declare a global element named '1st'. @ row.xsd(4,20)-(4,23) ref",
+                "Error XMLESS8100: The schema name '1st' is not a valid XML name. Rename it. @ row.xsd(4,20)-(4,23) ref",
+                "Warning XMLESS8101: The attribute '2nd' that a ref names is not in the schema. Declare a global attribute named '2nd'. @ row.xsd(7,20)-(7,23) ref",
+                "Error XMLESS8100: The schema name '2nd' is not a valid XML name. Rename it. @ row.xsd(7,20)-(7,23) ref");
             declared.Should().Equal(
                 "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
                 "  required string Kept [" + S + ".XmlElementAttribute(\"Kept\", IsNullable = false)]",
@@ -1121,7 +1121,7 @@ namespace CloudNimble.XmlEssentials.Tests
 
             var (declared, diagnostics) = Generate(schema, "person.xsd");
 
-            diagnostics.Should().Equal("Info XMLESS011: substitutionGroup is ignored; use [XmlDerivedType] on the generated type. @ person.xsd(5,50)-(5,67) substitutionGroup");
+            diagnostics.Should().Equal("Warning XMLESS8101: The local element 'email' in 'Person' has a substitutionGroup. Move substitutionGroup to a global element declaration. @ person.xsd(5,50)-(5,67) substitutionGroup");
             declared.Should().Equal(
                 "class " + G + "Person [" + S + ".XmlRootAttribute(\"Person\")]",
                 "  required string email [" + S + ".XmlElementAttribute(\"email\", IsNullable = false)]",
@@ -1163,8 +1163,8 @@ namespace CloudNimble.XmlEssentials.Tests
             var (declared, diagnostics) = Generate(schema, "page.xsd");
 
             diagnostics.Should().Equal(
-                "Warning XMLESS018: The element 'label' is in the substitution group of 'shape', and its type does not derive from the type 'Shape' of the head, which XML Schema requires. The member that holds them is of type object. @ page.xsd(12,3)-(12,13) xs:element",
-                "Warning XMLESS018: The element 'tag' is in the substitution group of 'shape', and its type does not derive from the type 'Shape' of the head, which XML Schema requires. The member that holds them is of type object. @ page.xsd(13,3)-(13,13) xs:element");
+                "Warning XMLESS8101: The type of 'label' does not derive from 'Shape', the type of its substitution group head 'shape'. Derive it from 'Shape'. @ page.xsd(12,3)-(12,13) xs:element",
+                "Warning XMLESS8101: The type of 'tag' does not derive from 'Shape', the type of its substitution group head 'shape'. Derive it from 'Shape'. @ page.xsd(13,3)-(13,13) xs:element");
             declared.Should().Equal(
                 "class " + G + "Shape [" + S + ".XmlRootAttribute(\"shape\")]",
                 "  required string Name [" + S + ".XmlElementAttribute(\"Name\", IsNullable = false)]",

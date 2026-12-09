@@ -112,12 +112,6 @@ var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
 output.WriteLine(XmlSerializer.Serialize(new Playlist { Name = "Empty", Tracks = [] }, options));
 output.WriteLine(XmlSerializer.Serialize(new Album { Title = "Empty", Tracks = [] }, options));
 output.WriteLine(XmlSerializer.Serialize(new Album { Title = "Null", Tracks = null }, options));
-
-Album? empty = XmlSerializer.Deserialize<Album>("<Album><Title>Empty</Title><Tracks /></Album>");
-output.WriteLine($"Wrapped and empty: {empty!.Tracks?.Count.ToString() ?? "null"}");
-
-Album? missing = XmlSerializer.Deserialize<Album>("<Album><Title>Missing</Title></Album>");
-output.WriteLine($"Wrapper missing: {missing!.Tracks?.Count.ToString() ?? "null"}");
 ```
 
 The code produces the following output:
@@ -126,9 +120,9 @@ The code produces the following output:
 <Playlist><Name>Empty</Name></Playlist>
 <Album><Title>Empty</Title><Tracks/></Album>
 <Album><Title>Null</Title><Tracks xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:nil="true"/></Album>
-Wrapped and empty: 0
-Wrapper missing: null
 ```
+
+When read back, the empty wrapper gives an empty list and the nil wrapper gives `null`. With no wrapper element at all, the member keeps whatever the type's initializer gave it.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/12_SerializeCollections.cs)
 

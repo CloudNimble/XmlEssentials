@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A bookstore's catalog. The element name says what kind of product each entry is. -->
+<Catalog>
+  <Book>
+    <Title>Clean Code</Title>
+    <Author>Robert C. Martin</Author>
+  </Book>
+  <Disc>
+    <Title>The Matrix</Title>
+    <Runtime>136</Runtime>
+  </Disc>
+  <Book>
+    <Title>Refactoring</Title>
+    <Author>Martin Fowler</Author>
+  </Book>
+  <Products>
+    <Title>Gift card</Title>
+  </Products>
+  <Disc>
+    <Title>Spirited Away</Title>
+    <Runtime>125</Runtime>
+  </Disc>
+  <Book>
+    <Title>The Pragmatic Programmer</Title>
+    <Author>David Thomas and Andrew Hunt</Author>
+  </Book>
+  <Products>
+    <Title>Reading lamp</Title>
+  </Products>
+</Catalog>

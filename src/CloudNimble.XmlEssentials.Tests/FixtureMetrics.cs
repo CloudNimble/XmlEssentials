@@ -12,6 +12,6 @@ namespace CloudNimble.XmlEssentials.Tests
     /// <param name="NameDigest">SHA-256 over <c>{namespace}local</c> lines, one per element.</param>
     /// <param name="AttributeDigest">SHA-256 over <c>{namespace}local=value</c> lines, one per attribute.</param>
     /// <param name="TextDigest">SHA-256 over all character data inside the root element.</param>
-    internal sealed record FixtureMetrics(int Elements, int Attributes, int Comments, int ProcessingInstructions, long TextBytes, string NameDigest, string AttributeDigest, string TextDigest);
+    public sealed record FixtureMetrics(int Elements, int Attributes, int Comments, int ProcessingInstructions, long TextBytes, string NameDigest, string AttributeDigest, string TextDigest);
 
 }

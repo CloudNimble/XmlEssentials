@@ -37,7 +37,7 @@ public sealed class MoneyConverter : XmlConverter<Money>
         {
             if (reader.TokenType is XmlTokenType.Text or XmlTokenType.CData)
             {
-                value = Parse(reader.GetString()!);
+                value = Parse(Encoding.UTF8.GetString(reader.ValueSpan));
             }
         }
 
@@ -65,15 +65,15 @@ public sealed class MoneyConverter : XmlConverter<Money>
 ```csharp Money.cs
 public readonly struct Money
 {
+    public decimal Amount { get; }
+
+    public string Currency { get; }
+
     public Money(decimal amount, string currency)
     {
         Amount = amount;
         Currency = currency;
     }
-
-    public decimal Amount { get; }
-
-    public string Currency { get; }
 }
 ```
 
@@ -116,7 +116,7 @@ Three members of [`Utf8XmlReader`](/guides/use-utf8xmlreader) do most of the wor
 | Member | Use |
 | --- | --- |
 | `Read()` | Moves to the next token. |
-| `GetString()`, `GetInt32()`, `GetDouble()`, and the other getters | Read the value of the current text token or attribute. `ValueSpan` gives you the same value as UTF-8 bytes. |
+| `GetString()`, `GetInt32()`, `GetDouble()`, and the other getters | Read the value of the current text token or attribute. `ValueSpan` gives you the same value as UTF-8 bytes, with references decoded, as `MoneyConverter` reads it. |
 | `Skip()` | On a start tag, moves to the matching end tag. Use it for a child element you don't recognize. |
 
 `Utf8XmlReader` is a `ref struct`, and `Read` receives it by reference. Pass it by `ref` to any helper method, as the next section does, or the helper advances a copy.
@@ -227,26 +227,27 @@ Because the options list comes before the type, a converter you add there replac
 
 ### Add it to the options
 
-Add an instance to `Converters` before you use the options. The converter then applies to every value of its type, wherever it appears.
+Add an instance to `Converters` before you use the options. The converter then applies to every value of its type, wherever it appears. A supplier sends invoices whose dates are written as `yyyyMMdd` and whose total carries its currency, as in `artifacts/billing/supplier-invoice.xml`:
+
+```xml
+<Invoice Issued="20260320">
+  <Number>NW-88213</Number>
+  <Supplier>Northwind Electronics</Supplier>
+  <Due>20260419</Due>
+  <Total>4812.50 USD</Total>
+</Invoice>
+```
+
+Two converters in the options read it:
 
 ```csharp Program.cs
-var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-options.Converters.Add(new MoneyConverter());
-options.Converters.Add(new CompactDateConverter());
+var options = new XmlSerializerOptions { Converters = { new MoneyConverter(), new CompactDateConverter() } };
 
-var invoice = new Invoice
-{
-    Number = "INV-204",
-    Issued = new DateOnly(2026, 11, 23),
-    Due = new DateOnly(2026, 12, 23),
-    Total = new Money(129.9m, "USD"),
-};
+using FileStream file = File.OpenRead(path);
+Invoice invoice = XmlSerializer.Deserialize<Invoice>(file, options)
+    ?? throw new InvalidDataException("The file holds a nil invoice.");
 
-string xml = XmlSerializer.Serialize(invoice, options);
-output.WriteLine(xml);
-
-Invoice? copy = XmlSerializer.Deserialize<Invoice>(xml, options);
-output.WriteLine($"{copy!.Number}: {copy.Total.Amount} {copy.Total.Currency}, issued {copy.Issued:yyyy-MM-dd}, due {copy.Due:yyyy-MM-dd}");
+output.WriteLine($"{invoice.Number} from {invoice.Supplier}: {invoice.Total.Amount} {invoice.Total.Currency}, due {invoice.Due:yyyy-MM-dd}");
 ```
 
 ```csharp Invoice.cs
@@ -257,7 +258,11 @@ public sealed class Invoice
     [XmlAttribute]
     public DateOnly Issued { get; set; }
 
+    [XmlPropertyOrder(-2)]
     public string? Number { get; set; }
+
+    [XmlPropertyOrder(-1)]
+    public string? Supplier { get; set; }
 
     public Money Total { get; set; }
 }
@@ -266,11 +271,14 @@ public sealed class Invoice
 The code produces the following output:
 
 ```text
-<Invoice Issued="20261123"><Due>20261223</Due><Number>INV-204</Number><Total>129.90 USD</Total></Invoice>
-INV-204: 129.90 USD, issued 2026-11-23, due 2026-12-23
+NW-88213 from Northwind Electronics: 4812.50 USD, due 2026-04-19
 ```
 
-`MoneyConverter` wrote the `Total` element. `CompactDateConverter`, shown in [Replace a built-in converter](#replace-a-built-in-converter), wrote both dates.
+`MoneyConverter` read the `Total` element. `CompactDateConverter`, shown in [Replace a built-in converter](#replace-a-built-in-converter), read both dates. The `[XmlPropertyOrder]` attributes don't matter for reading; they make the serializer write the elements in the supplier's order, as [Write in a partner's format](#write-in-a-partners-format) does. After the supplier upgraded its billing system, `artifacts/billing/supplier-invoice-iso-date.xml` arrived with `<Due>2026-04-26</Due>`, and the converter's own exception says what is wrong:
+
+```text
+'2026-04-26' is not a date in the form yyyyMMdd.
+```
 
 The options become read-only the first time the serializer uses them. Adding a converter after that throws `InvalidOperationException`.
 
@@ -284,41 +292,49 @@ Apply `[XmlConverter]` to a class, struct, or enumeration that you own. Every op
 [XmlConverter<GeoPointConverter>]
 public readonly struct GeoPoint
 {
+    public double Latitude { get; }
+
+    public double Longitude { get; }
+
     public GeoPoint(double latitude, double longitude)
     {
         Latitude = latitude;
         Longitude = longitude;
     }
-
-    public double Latitude { get; }
-
-    public double Longitude { get; }
 }
+```
 
+```csharp Warehouse.cs
 public sealed class Warehouse
 {
     public GeoPoint Location { get; set; }
 
+    [XmlPropertyOrder(-1)]
     public string? Name { get; set; }
 }
 ```
 
+The logistics system exports its sites to `artifacts/shipping/warehouses.xml`. Sites surveyed lately also have an `Alt` element, which `GeoPointConverter` skips, and one site lists `Lon` before `Lat`. Reading the list needs no options at all:
+
 ```csharp Program.cs
-var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-var warehouse = new Warehouse { Name = "North", Location = new GeoPoint(47.61, -122.33) };
+using FileStream file = File.OpenRead(path);
+WarehouseDirectory directory = XmlSerializer.Deserialize<WarehouseDirectory>(file)
+    ?? throw new InvalidDataException("The file holds a nil warehouse list.");
 
-string xml = XmlSerializer.Serialize(warehouse, options);
-output.WriteLine(xml);
-
-Warehouse? copy = XmlSerializer.Deserialize<Warehouse>(xml, options);
-output.WriteLine($"{copy!.Name}: {copy.Location.Latitude}, {copy.Location.Longitude}");
+foreach (Warehouse warehouse in directory.Warehouses)
+{
+    output.WriteLine($"{warehouse.Name}: {warehouse.Location.Latitude}, {warehouse.Location.Longitude}");
+}
 ```
 
 The code produces the following output:
 
 ```text
-<Warehouse><Location><Lat>47.61</Lat><Lon>-122.33</Lon></Location><Name>North</Name></Warehouse>
-North: 47.61, -122.33
+SEA-1: 47.5806, -122.3343
+SEA-2: 47.3809, -122.2348
+PDX-1: 45.5898, -122.5951
+SFO-1: 37.7272, -122.3913
+DEN-1: 39.7392, -104.9903
 ```
 
 The converter is the type argument of the attribute. It must derive from `XmlConverter` and have a public parameterless constructor, and the compiler checks both. The serializer creates one instance for each options instance when the attribute is on a type, and one for each member when it is on a property or field.
@@ -390,12 +406,12 @@ public sealed class CompactDateConverter : XmlConverter<DateOnly>
 }
 ```
 
-In the invoice output above, `Issued="20261123"` came from `WriteAsAttribute` and `<Due>20261223</Due>` from `Write`.
+In the supplier's invoice above, `ReadAsAttribute` read `Issued="20260320"` and `Read` read `<Due>20260419</Due>`. Writing an invoice with the same options calls `WriteAsAttribute` for `Issued` and `Write` for `Due`, as the [corrected invoice](#write-in-a-partners-format) shows.
 
 [View the converter on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/Models/Advanced/CompactDateConverter.cs)
 
 <Note>
-A type that has a converter can be an attribute or the text of an element, whether the converter is in `Converters` or named by `[XmlConverter]`. The serializer then calls the converter's `WriteAsAttribute`, `ReadAsAttribute`, and `ReadLexical` methods, so override them. A converter that overrides only `Read` and `Write` throws `InvalidOperationException` with the message "Converter '...' does not support attributes." when it is asked for an attribute. A type with no converter that isn't a simple value still can't be an attribute: the serializer throws `NotSupportedException` with the message "Member '...' is mapped as an XML attribute. Complex types cannot be attributes."
+A type that has a converter can be an attribute or the text of an element, whether the converter is in `Converters` or named by `[XmlConverter]`. The serializer then calls the converter's `WriteAsAttribute`, `ReadAsAttribute`, and `ReadLexical` methods, so override them. A converter that overrides only `Read` and `Write` throws `InvalidOperationException` with the message "Converter '...' does not support attributes." when it is asked for an attribute. A type with no converter that isn't a simple value still can't be an attribute: the serializer throws `NotSupportedException` with the message "Member '...' has a complex type and is mapped as an XML attribute. Map it with [XmlElementAttribute]."
 </Note>
 
 ## Write a converter factory
@@ -434,7 +450,7 @@ public sealed class KebabCaseEnumConverter<TEnum> : XmlConverter<TEnum>
         {
             if (reader.TokenType is XmlTokenType.Text)
             {
-                value = Parse(reader.GetString()!);
+                value = Parse(Encoding.UTF8.GetString(reader.ValueSpan));
             }
         }
 
@@ -461,34 +477,39 @@ public sealed class KebabCaseEnumConverter<TEnum> : XmlConverter<TEnum>
 }
 ```
 
+A carrier sends status updates in that style, as in `artifacts/shipping/tracking-1042.xml`:
+
+```xml
+<OrderTracking>
+  <OrderId>1042</OrderId>
+  <Status>ready-to-ship</Status>
+  <Priority>rush</Priority>
+</OrderTracking>
+```
+
 Register the factory as you would a converter:
 
 ```csharp Program.cs
-var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-options.Converters.Add(new KebabCaseEnumConverterFactory());
+var options = new XmlSerializerOptions { Converters = { new KebabCaseEnumConverterFactory() } };
 
-var tracking = new OrderTracking
-{
-    OrderId = 1042,
-    Status = OrderStatus.ReadyToShip,
-    Priority = Priority.Rush,
-};
+using FileStream file = File.OpenRead(path);
+OrderTracking tracking = XmlSerializer.Deserialize<OrderTracking>(file, options)
+    ?? throw new InvalidDataException("The file holds a nil status update.");
 
-string xml = XmlSerializer.Serialize(tracking, options);
-output.WriteLine(xml);
-
-OrderTracking? copy = XmlSerializer.Deserialize<OrderTracking>(xml, options);
-output.WriteLine($"Order {copy!.OrderId}: {copy.Status}, {copy.Priority}");
+output.WriteLine($"Order {tracking.OrderId}: {tracking.Status}, {tracking.Priority}");
 ```
 
 The code produces the following output:
 
 ```text
-<OrderTracking><OrderId>1042</OrderId><Priority>rush</Priority><Status>ready-to-ship</Status></OrderTracking>
 Order 1042: ReadyToShip, Rush
 ```
 
-One factory served two enumerations, `OrderStatus` and `Priority`.
+One factory served two enumerations, `OrderStatus` and `Priority`. When the carrier starts sending a status the application doesn't know, as `artifacts/shipping/tracking-unknown-status.xml` does with `held-at-customs`, the converter refuses it:
+
+```text
+'held-at-customs' is not a value of OrderStatus.
+```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/35_CustomConverters.cs)
 
@@ -502,39 +523,141 @@ Rules for a factory:
 This factory is a teaching example. To change how enumerations are written without a converter, see `XmlSerializerOptions.EnumHandling` in [How to configure XmlSerializerOptions](/guides/configure-options).
 </Tip>
 
+## Write in a partner's format
+
+The converters that read a partner's format write it too, so a document you send back is in the form the partner reads. A partner's format also has an element order: `[XmlPropertyOrder]` on the models above puts each element where the partner writes it. See [Set the order of elements](/guides/customize-names#set-the-order-of-elements).
+
+The supplier agreed to lower the total of invoice NW-88213 to 4,750.00 USD. The application returns the invoice with the agreed total, with the options that read it:
+
+```csharp Program.cs
+var options = new XmlSerializerOptions
+{
+    Converters = { new MoneyConverter(), new CompactDateConverter() },
+    NewLine = "\n",
+    WriteIndented = true,
+};
+
+Invoice invoice = XmlSerializer.Deserialize<Invoice>(File.ReadAllBytes(path), options)
+    ?? throw new InvalidDataException("The file holds a nil invoice.");
+
+invoice.Total = new Money(agreedAmount, invoice.Total.Currency);
+
+using FileStream file = File.Create(correctedPath);
+XmlSerializer.Serialize(file, invoice, options);
+```
+
+With `artifacts/billing/supplier-invoice.xml` and `4750.00m`, the corrected invoice is:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<Invoice Issued="20260320">
+  <Number>NW-88213</Number>
+  <Supplier>Northwind Electronics</Supplier>
+  <Due>20260419</Due>
+  <Total>4750.00 USD</Total>
+</Invoice>
+```
+
+`CompactDateConverter.WriteAsAttribute` wrote `Issued`, its `Write` method wrote `Due`, and `MoneyConverter.Write` wrote `Total`. Reading the corrected invoice with the first example prints `NW-88213 from Northwind Electronics: 4750.00 USD, due 2026-04-19`. For the invoice with an ISO date, `Deserialize` throws before the file is created, so no correction is written.
+
+A converter named by `[XmlConverter]` on a type writes with no options, as it reads. The application registers a new site with the logistics system in the format of its export:
+
+```csharp Program.cs
+var options = new XmlSerializerOptions { NewLine = "\n", WriteIndented = true };
+
+using FileStream file = File.Create(path);
+XmlSerializer.Serialize(file, new Warehouse { Name = name, Location = location }, options);
+```
+
+For `LAX-1` at `new GeoPoint(33.9416, -118.4085)`, `GeoPointConverter.Write` writes the `Lat` and `Lon` elements:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<Warehouse>
+  <Name>LAX-1</Name>
+  <Location>
+    <Lat>33.9416</Lat>
+    <Lon>-118.4085</Lon>
+  </Location>
+</Warehouse>
+```
+
+The site is written alone rather than added to the export and the whole list saved: `GeoPointConverter` skips `Alt`, so a list read and written back would lose the altitudes.
+
+The factory writes the carrier's status updates in the carrier's style:
+
+```csharp Program.cs
+var options = new XmlSerializerOptions
+{
+    Converters = { new KebabCaseEnumConverterFactory() },
+    NewLine = "\n",
+    WriteIndented = true,
+};
+
+using FileStream file = File.Create(path);
+XmlSerializer.Serialize(file, new OrderTracking { OrderId = orderId, Status = status, Priority = priority }, options);
+```
+
+```csharp OrderTracking.cs
+public sealed class OrderTracking
+{
+    public int OrderId { get; set; }
+
+    [XmlPropertyOrder(1)]
+    public Priority Priority { get; set; }
+
+    public OrderStatus Status { get; set; }
+}
+```
+
+For order 1043, `OrderStatus.ReadyToShip`, and `Priority.Rush`, the update is:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<OrderTracking>
+  <OrderId>1043</OrderId>
+  <Status>ready-to-ship</Status>
+  <Priority>rush</Priority>
+</OrderTracking>
+```
+
+[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/35_CustomConverters.cs)
+
 ## Use a converter with source generation
 
 A source-generated context applies custom converters as the reflection resolver does, with the same result. That covers a converter in `Converters`, `[XmlConverter]` on a type, and `[XmlConverter]` on a member. A converter you supply for a type, in the options or with the attribute on the type, is used in place of the generated metadata for that type.
 
-The context needs no special setup. Create it from the options that hold the converter, and pass its type info to the serializer:
+The context needs no special setup. Create it once from the options that hold the converters, and pass its type info to the serializer:
 
-```csharp QuoteXmlContext.cs
-[XmlSerializable<Quote>]
-public partial class QuoteXmlContext : XmlSerializerContext
+```csharp SupplierXmlContext.cs
+[XmlSerializable<Invoice>]
+public partial class SupplierXmlContext : XmlSerializerContext
 {
 }
 ```
 
 ```csharp Program.cs
-var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-options.Converters.Add(new MoneyConverter());
-var context = new QuoteXmlContext(options);
-
-var quote = new Quote { Number = "Q-17", Price = new Money(89.9m, "EUR") };
-
-string xml = XmlSerializer.Serialize(quote, context.Quote);
-output.WriteLine(xml);
-
-Quote? copy = XmlSerializer.Deserialize(xml, context.Quote);
-output.WriteLine($"{copy!.Number}: {copy.Price.Amount} {copy.Price.Currency}");
+private static readonly SupplierXmlContext s_supplier = new(new XmlSerializerOptions
+{
+    Converters = { new MoneyConverter(), new CompactDateConverter() },
+});
 ```
 
-The code produces the following output:
+```csharp Program.cs
+using FileStream file = File.OpenRead(path);
+Invoice invoice = XmlSerializer.Deserialize(file, s_supplier.Invoice)
+    ?? throw new InvalidDataException("The file holds a nil invoice.");
+
+output.WriteLine($"{invoice.Number} from {invoice.Supplier}: {invoice.Total.Amount} {invoice.Total.Currency}, due {invoice.Due:yyyy-MM-dd}");
+```
+
+For `artifacts/billing/supplier-invoice.xml`, the code produces the same output as the reflection example:
 
 ```text
-<Quote><Number>Q-17</Number><Price>89.90 EUR</Price></Quote>
-Q-17: 89.90 EUR
+NW-88213 from Northwind Electronics: 4812.50 USD, due 2026-04-19
 ```
+
+The ISO date in `artifacts/billing/supplier-invoice-iso-date.xml` is refused with the same message too.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/35_CustomConverters.cs)
 

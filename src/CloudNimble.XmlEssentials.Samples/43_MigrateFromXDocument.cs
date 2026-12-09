@@ -1,8 +1,6 @@
-using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text;
 using CloudNimble.Text.Xml;
 using CloudNimble.Text.Xml.Nodes;
 
@@ -10,208 +8,90 @@ namespace CloudNimble.XmlEssentials.Samples
 {
 
     /// <summary>
-    /// Sample 43: the <see cref="XmlDocument"/> and <see cref="XmlNode"/> code that replaces LINQ to XML and <c>System.Xml.XmlDocument</c> code.
+    /// Sample 43: the <see cref="XmlDocument"/> and <see cref="XmlNode"/> code that replaces LINQ to XML and
+    /// <c>System.Xml.XmlDocument</c> code, on a <c>web.config</c> file.
     /// </summary>
     public static class MigrateFromXDocument
     {
 
-        #region Fields
-
-        /// <summary>
-        /// Specifies the document every method in this sample reads.
-        /// </summary>
-        private const string LibraryXml = """
-            <Library>
-              <Shelf name="Fiction">
-                <Book id="1" year="1965"><Title>Dune</Title></Book>
-                <Book id="2" year="1984"><Title>Neuromancer</Title></Book>
-              </Shelf>
-              <Shelf name="Science">
-                <Book id="3" year="1988"><Title>A Brief History of Time</Title></Book>
-              </Shelf>
-            </Library>
-            """;
-
-        #endregion
-
         #region Public Methods
 
         /// <summary>
-        /// Parses a document that contains a comment and indentation, writes it back, and then parses it without either.
+        /// Reads the settings and the connection strings of a configuration file with the read-only <see cref="XmlDocument"/>.
         /// </summary>
+        /// <param name="path">The path of the configuration file, such as <c>artifacts/config/web.config</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void CommentsAndWhitespace(TextWriter output)
+        public static void Run(string path, TextWriter output)
         {
-            const string xml = """
-                <Order>
-                  <!-- rush -->
-                  <Item>Keyboard</Item>
-                </Order>
-                """;
-
-            using (XmlDocument document = XmlDocument.Parse(xml))
-            {
-                var buffer = new ArrayBufferWriter<byte>();
-                using (var writer = new Utf8XmlWriter(buffer, new XmlWriterOptions { NewLine = "\n", OmitXmlDeclaration = true }))
-                {
-                    document.WriteTo(writer);
-                }
-
-                output.WriteLine($"Default: {CountChildren(document.RootElement)} children");
-                output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
-            }
-
             var elementsOnly = new XmlDocumentOptions
             {
                 CommentHandling = XmlCommentHandling.Skip,
                 WhitespaceHandling = XmlWhitespaceHandling.Insignificant,
             };
 
-            using (XmlDocument document = XmlDocument.Parse(xml, elementsOnly))
+            using FileStream file = File.OpenRead(path);
+            using XmlDocument document = XmlDocument.Parse(file, elementsOnly);
+            XmlElement configuration = document.RootElement;
+
+            foreach (XmlElement setting in configuration.GetChild("appSettings").EnumerateChildren())
             {
-                output.WriteLine($"Skip and Insignificant: {CountChildren(document.RootElement)} child");
-            }
-        }
-
-        /// <summary>
-        /// Finds every <c>Title</c> element at any depth, which LINQ to XML does with <c>Descendants</c>.
-        /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void Descendants(TextWriter output)
-        {
-            using XmlDocument document = XmlDocument.Parse(LibraryXml);
-
-            var titles = new List<string>();
-            CollectTitles(document.RootElement, titles);
-
-            output.WriteLine(string.Join(", ", titles));
-        }
-
-        /// <summary>
-        /// Changes the document with the mutable <see cref="XmlNode"/> tree: sets an attribute, adds an element, and removes one.
-        /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void Edit(TextWriter output)
-        {
-            var library = (XmlElementNode)XmlNode.Parse(
-                """<Library><Shelf name="Fiction"><Book id="1" year="1965"><Title>Dune</Title></Book><Book id="2" year="1984"><Title>Neuromancer</Title></Book></Shelf></Library>""")!;
-
-            XmlElementNode fiction = library["Shelf"]!;
-            fiction.SetAttribute("name", "Classics");
-
-            XmlElementNode book = fiction.AddElement("Book");
-            book.SetAttribute("id", "4");
-            book.SetAttribute("year", "1951");
-            book.AddElement("Title").Add(new XmlTextNode("Foundation"));
-
-            XmlElementNode neuromancer = fiction.Children
-                .OfType<XmlElementNode>()
-                .First(b => b.Attributes["id"]?.Value == "2");
-            fiction.Children.Remove(neuromancer);
-
-            output.WriteLine(fiction.ToString());
-        }
-
-        /// <summary>
-        /// Reads the document with the read-only <see cref="XmlDocument"/>: the root, child elements, attributes, and typed values.
-        /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void Run(TextWriter output)
-        {
-            using XmlDocument document = XmlDocument.Parse(LibraryXml);
-            XmlElement library = document.RootElement;
-
-            foreach (XmlElement shelf in library.EnumerateChildren())
-            {
-                if (shelf.ValueKind is not (XmlValueKind.Element or XmlValueKind.EmptyElement or XmlValueKind.Nil) || shelf.LocalName != "Shelf")
+                if (setting.LocalName is "add")
                 {
-                    continue;
-                }
-
-                output.WriteLine($"Shelf: {shelf.GetAttribute("name").GetString()}");
-
-                foreach (XmlElement book in shelf.EnumerateChildren())
-                {
-                    if (book.ValueKind is not (XmlValueKind.Element or XmlValueKind.EmptyElement or XmlValueKind.Nil) || book.LocalName != "Book")
-                    {
-                        continue;
-                    }
-
-                    string? title = book.GetChild("Title").GetString();
-                    int year = book.GetAttribute("year").GetInt32();
-                    output.WriteLine($"  {title} ({year})");
+                    output.WriteLine($"{setting.GetAttribute("key").GetString()} = {setting.GetAttribute("value").GetString()}");
                 }
             }
 
-            if (!library.TryGetChild("Annex", out _))
+            foreach (XmlElement connection in configuration.GetChild("connectionStrings").EnumerateChildren())
             {
-                output.WriteLine("No annex");
+                output.WriteLine($"Connection string: {connection.GetAttribute("name").GetString()}");
             }
         }
 
         /// <summary>
-        /// Writes a tree to a stream, which LINQ to XML does with <c>Save</c>.
+        /// Finds every element, at any depth, that names a target framework, which LINQ to XML does with <c>Descendants</c>.
         /// </summary>
+        /// <param name="path">The path of the configuration file, such as <c>artifacts/config/web.config</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void Save(TextWriter output)
+        public static void FindTargetFrameworks(string path, TextWriter output)
         {
-            var order = new XmlElementNode("Order");
-            order.SetAttribute("id", "1042");
-            order.AddElement("Item").Add(new XmlTextNode("Keyboard"));
-            order.AddElement("Item").Add(new XmlTextNode("Mouse"));
+            using FileStream file = File.OpenRead(path);
+            using XmlDocument document = XmlDocument.Parse(file);
 
-            using var stream = new MemoryStream();
-            var options = new XmlWriterOptions { Indented = true, NewLine = "\n" };
-
-            using (var writer = new Utf8XmlWriter(stream, options))
+            var pending = new Queue<XmlElement>([document.RootElement]);
+            while (pending.TryDequeue(out XmlElement element))
             {
-                order.WriteTo(writer);
-            }
-
-            output.WriteLine(Encoding.UTF8.GetString(stream.ToArray()));
-        }
-
-        #endregion
-
-        #region Private Methods
-
-        /// <summary>
-        /// Adds the text of every <c>Title</c> element under <paramref name="element"/> to <paramref name="titles"/>.
-        /// </summary>
-        /// <param name="element">The element to search.</param>
-        /// <param name="titles">The list that receives the titles.</param>
-        private static void CollectTitles(XmlElement element, List<string> titles)
-        {
-            foreach (XmlElement child in element.EnumerateChildren())
-            {
-                if (child.ValueKind is not (XmlValueKind.Element or XmlValueKind.EmptyElement or XmlValueKind.Nil))
+                if (element.TryGetAttribute("targetFramework", out XmlElement framework))
                 {
-                    continue;
+                    output.WriteLine($"<{element.LocalName}> targets {framework.GetString()}");
                 }
 
-                if (child.LocalName == "Title")
+                foreach (XmlElement child in element.EnumerateChildren())
                 {
-                    titles.Add(child.GetString()!);
+                    pending.Enqueue(child);
                 }
-
-                CollectTitles(child, titles);
             }
         }
 
         /// <summary>
-        /// Counts the child nodes of <paramref name="element"/>.
+        /// Prepares a configuration file for production with the mutable <see cref="XmlNode"/> tree: turns off debug
+        /// compilation, raises the page size, and saves the file in the layout it had.
         /// </summary>
-        /// <param name="element">The element whose children are counted.</param>
-        /// <returns>The number of child nodes.</returns>
-        private static int CountChildren(XmlElement element)
+        /// <param name="path">The path of the configuration file, such as a copy of <c>artifacts/config/web.config</c>.</param>
+        public static void PrepareForProduction(string path)
         {
-            int count = 0;
-            foreach (XmlElement _ in element.EnumerateChildren())
-            {
-                count++;
-            }
+            var configuration = (XmlElementNode)XmlNode.Parse(File.ReadAllText(path));
 
-            return count;
+            configuration["system.web"]!["compilation"]!.SetAttribute("debug", "false");
+            configuration["appSettings"]!.OfType<XmlElementNode>().First(add => add.Attributes["key"]?.Value == "PageSize").SetAttribute("value", "50");
+
+            using FileStream file = File.Create(path);
+            using var writer = new Utf8XmlWriter(file, new XmlWriterOptions
+            {
+                EmptyElementStyle = XmlEmptyElementStyle.SelfClosingWithSpace,
+                NewLine = "\n",
+                OmitXmlDeclaration = true,
+            });
+            configuration.WriteTo(writer);
         }
 
         #endregion

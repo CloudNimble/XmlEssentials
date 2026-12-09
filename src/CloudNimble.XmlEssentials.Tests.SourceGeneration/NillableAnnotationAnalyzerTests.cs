@@ -35,20 +35,19 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             // IsNullable is on XmlElementAttribute and XmlArrayAttribute, so an attribute or text member that sets it has
             // two placements, and the binder refuses it before it reads IsNullable. What is reported is that, and only that.
-            const string Refused = ", which cannot be used together, and the serializer refuses the type when it is first used; keep [";
             (await Analyze("[XmlAttribute, XmlElement(IsNullable = true)] public string? Code { get; set; }", withPlacements: true))
-                .Should().Equal("Error XMLESS023 4:Code 'C.Code' has both [XmlAttribute] and [XmlElement]" + Refused + "XmlAttribute] or [XmlElement]");
+                .Should().Equal("Error XMLESS2003 4:Code 'C.Code' has both [XmlAttribute] and [XmlElement]. Remove [XmlElement].");
             (await Analyze("[XmlText, XmlElement(IsNullable = false)] public string? Body { get; set; }", withPlacements: true))
-                .Should().Equal("Error XMLESS023 4:Body 'C.Body' has both [XmlText] and [XmlElement]" + Refused + "XmlText] or [XmlElement]");
+                .Should().Equal("Error XMLESS2003 4:Body 'C.Body' has both [XmlText] and [XmlElement]. Remove [XmlElement].");
             (await Analyze("[XmlCData, XmlElement(IsNullable = false)] public string? Body { get; set; }", withPlacements: true))
-                .Should().Equal("Error XMLESS023 4:Body 'C.Body' has both [XmlCData] and [XmlElement]" + Refused + "XmlCData] or [XmlElement]");
+                .Should().Equal("Error XMLESS2003 4:Body 'C.Body' has both [XmlCData] and [XmlElement]. Remove [XmlElement].");
         }
 
         [TestMethod]
         public async Task AttributesThatDisagree_AreReported()
         {
             (await Analyze("[XmlElement<int>(\"N\", IsNullable = true), XmlElement<string>(\"T\", IsNullable = false)] public object? Value { get; set; }"))
-                .Should().Equal("Error XMLESS022 4:Value 'C.Value' sets XmlElementAttribute.IsNullable to both true and false");
+                .Should().Equal("Error XMLESS2203 4:Value 'C.Value' sets XmlElementAttribute.IsNullable to both true and false. Set the same value on each.");
         }
 
         [TestMethod]
@@ -68,9 +67,9 @@ namespace CloudNimble.XmlEssentials.Tests
         public async Task IgnoreConditions_ThatContradictIsNullable_AreReported()
         {
             (await Analyze("[XmlElement(IsNullable = false), XmlIgnore(Condition = XmlIgnoreCondition.Never)] public string? Note { get; set; }"))
-                .Should().Equal("Warning XMLESS021 4:Note XmlElementAttribute.IsNullable on 'C.Note' conflicts with how the member is written: its ignore condition is Never, and a null is left out, because the element is never nil");
+                .Should().Equal("Warning XMLESS2202 4:Note XmlElementAttribute.IsNullable is false on 'C.Note', and its ignore condition is XmlIgnoreCondition.Never. Remove IsNullable.");
             (await Analyze("[XmlArray(IsNullable = false), XmlIgnore(Condition = XmlIgnoreCondition.Never)] public List<string>? Tags { get; set; }"))
-                .Should().Equal("Warning XMLESS021 4:Tags XmlArrayAttribute.IsNullable on 'C.Tags' conflicts with how the member is written: its ignore condition is Never, and a null is left out, because the element is never nil");
+                .Should().Equal("Warning XMLESS2202 4:Tags XmlArrayAttribute.IsNullable is false on 'C.Tags', and its ignore condition is XmlIgnoreCondition.Never. Remove IsNullable.");
         }
 
         [TestMethod]
@@ -103,14 +102,14 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             // XmlArrayAttribute names the element of a collection only, and nothing else of it is used on any other member.
             (await Analyze("[XmlArray(IsNullable = false)] public string? Name { get; set; }"))
-                .Should().Equal("Warning XMLESS020 4:Name XmlArrayAttribute.IsNullable on 'C.Name' has no effect, because the member is not a collection that the attribute wraps");
+                .Should().Equal("Warning XMLESS2201 4:Name XmlArrayAttribute.IsNullable on 'C.Name' has no effect because the attribute wraps no collection. Remove IsNullable.");
             (await Analyze("[XmlArray(IsNullable = true), XmlConverter<Joined>] public List<string>? Tags { get; set; }\n"
                     + "public sealed class Joined : XmlConverter<List<string>> { public override List<string> Read(ref CloudNimble.Text.Xml.Utf8XmlReader reader, System.Type typeToConvert, CloudNimble.Text.Xml.XmlSerializerOptions options) => new(); public override void Write(CloudNimble.Text.Xml.Utf8XmlWriter writer, List<string> value, CloudNimble.Text.Xml.XmlSerializerOptions options) { } }"))
-                .Should().Equal("Warning XMLESS020 4:Tags XmlArrayAttribute.IsNullable on 'C.Tags' has no effect, because the member is not a collection that the attribute wraps");
+                .Should().Equal("Warning XMLESS2201 4:Tags XmlArrayAttribute.IsNullable on 'C.Tags' has no effect because the attribute wraps no collection. Remove IsNullable.");
             (await Analyze("[XmlIgnore, XmlArray(IsNullable = false)] public List<string>? Tags { get; set; }"))
-                .Should().Equal("Warning XMLESS020 4:Tags XmlArrayAttribute.IsNullable on 'C.Tags' has no effect, because the member is never read or written");
+                .Should().Equal("Warning XMLESS2201 4:Tags XmlArrayAttribute.IsNullable on 'C.Tags' has no effect because the member is not mapped. Remove IsNullable.");
             (await Analyze("[XmlIgnore, XmlArray(IsNullable = false)] public string? Name { get; set; }"))
-                .Should().Equal("Warning XMLESS020 4:Name XmlArrayAttribute.IsNullable on 'C.Name' has no effect, because the member is never read or written");
+                .Should().Equal("Warning XMLESS2201 4:Name XmlArrayAttribute.IsNullable on 'C.Name' has no effect because the member is not mapped. Remove IsNullable.");
             (await Analyze("[XmlArray(\"w\")] public string? Name { get; set; }")).Should().BeEmpty();
         }
 
@@ -119,15 +118,15 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             // The binder turns these members away before it reads IsNullable or their placements, so whatever else
             // would be said of them, all that is true is that IsNullable has no effect.
-            const string Expected = " has no effect, because the member is never read or written";
+            const string Expected = " has no effect because the member is not mapped. Remove IsNullable.";
             (await Analyze("[XmlIgnore, XmlAttribute, XmlElement(IsNullable = true)] public string? Code { get; set; }"))
-                .Should().Equal("Warning XMLESS020 4:Code XmlElementAttribute.IsNullable on 'C.Code'" + Expected);
+                .Should().Equal("Warning XMLESS2201 4:Code XmlElementAttribute.IsNullable on 'C.Code'" + Expected);
             (await Analyze("[XmlIgnore, XmlElement<int>(\"N\", IsNullable = true), XmlElement<string>(\"T\", IsNullable = false)] public object? Value { get; set; }"))
-                .Should().Equal("Warning XMLESS020 4:Value XmlElementAttribute.IsNullable on 'C.Value'" + Expected);
+                .Should().Equal("Warning XMLESS2201 4:Value XmlElementAttribute.IsNullable on 'C.Value'" + Expected);
             (await Analyze("[XmlElement(IsNullable = true)] private int Count { get; set; }\npublic int Use() => Count;"))
-                .Should().Equal("Warning XMLESS020 4:Count XmlElementAttribute.IsNullable on 'C.Count'" + Expected);
+                .Should().Equal("Warning XMLESS2201 4:Count XmlElementAttribute.IsNullable on 'C.Count'" + Expected);
             (await Analyze("[XmlElement(IsNullable = false), XmlRequired] internal string Name = \"\";"))
-                .Should().Equal("Warning XMLESS020 4:Name XmlElementAttribute.IsNullable on 'C.Name'" + Expected);
+                .Should().Equal("Warning XMLESS2201 4:Name XmlElementAttribute.IsNullable on 'C.Name'" + Expected);
         }
 
         [TestMethod]
@@ -150,9 +149,9 @@ namespace CloudNimble.XmlEssentials.Tests
         public async Task IsNullable_ThatChangesNothing_IsReported()
         {
             (await Analyze("[XmlElement(IsNullable = false)] public int Count { get; set; }"))
-                .Should().Equal("Warning XMLESS020 4:Count XmlElementAttribute.IsNullable on 'C.Count' has no effect, because its type 'int' cannot be null");
+                .Should().Equal("Warning XMLESS2201 4:Count XmlElementAttribute.IsNullable on 'C.Count' has no effect because its type 'int' cannot be null. Remove IsNullable.");
             (await Analyze("[XmlIgnore, XmlElement(IsNullable = true)] public string? Note { get; set; }"))
-                .Should().Equal("Warning XMLESS020 4:Note XmlElementAttribute.IsNullable on 'C.Note' has no effect, because the member is never read or written");
+                .Should().Equal("Warning XMLESS2201 4:Note XmlElementAttribute.IsNullable on 'C.Note' has no effect because the member is not mapped. Remove IsNullable.");
         }
 
         [TestMethod]
@@ -177,7 +176,7 @@ namespace CloudNimble.XmlEssentials.Tests
         public async Task NillableValueType_IsReported()
         {
             (await Analyze("[XmlElement(IsNullable = true)] public int Count { get; set; }"))
-                .Should().Equal("Error XMLESS019 4:Count 'C.Count' sets XmlElementAttribute.IsNullable to true, and its type 'int' cannot be null");
+                .Should().Equal("Error XMLESS2200 4:Count 'C.Count' sets XmlElementAttribute.IsNullable to true, and its type 'int' cannot be null. Declare it as 'int?'.");
         }
 
         [TestMethod]

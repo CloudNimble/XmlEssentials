@@ -26,39 +26,11 @@ Represents a mutable XML comment. This class cannot be inherited.
 
 ## Usage
 
-`XmlCommentNode` is a comment. `Value` is the text between `<!--` and `-->`, without those markers and exactly as written, including any spaces at the start and end.
+`XmlCommentNode` is a comment. `Value` is the text between `<!--` and `-->`, without those markers and exactly as written, including any spaces at the start and end: `new XmlCommentNode(" reviewed ")` is written as `<!-- reviewed -->`.
 
-```csharp
-var note = new XmlElementNode("Note");
-note.Add(new XmlCommentNode(" reviewed "));
-note.Add(new XmlTextNode("Use ** & ** for bold. "));
-note.Add(new XmlCDataNode("**Raw** & unescaped"));
-note.Add(new XmlProcessingInstructionNode("print", "copies=\"2\""));
-note.AddElement("Signature");
+A tree parsed with `XmlNode.Parse` keeps the comments inside the root element, so a file you change and save keeps them, as the comment in the [project file sample](/guides/use-xmlnode#change-a-file-and-save-it) does. A comment doesn't count toward `XmlElementNode.InnerText`. A value that contains `--` or ends with `-` throws an `XmlException` when the tree is written.
 
-output.WriteLine(note.ToString());
-
-foreach (XmlNode child in note.Children)
-{
-    output.WriteLine($"{child.GetType().Name}: {child.ValueKind}");
-}
-
-output.WriteLine($"InnerText: {note.InnerText}");
-```
-
-The code produces the following output:
-
-```text
-<Note><!-- reviewed -->Use &lt;b> &amp; &lt;/b> for bold. <![CDATA[**Raw** & unescaped]]><?print copies="2"?><Signature/></Note>
-XmlCommentNode: Comment
-XmlTextNode: Text
-XmlCDataNode: CData
-XmlProcessingInstructionNode: ProcessingInstruction
-XmlElementNode: Element
-InnerText: Use ** & ** for bold. **Raw** & unescaped
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/29_BuildWithXmlNode.cs)
+For the other node types, see [Add text, CDATA, comments, and processing instructions](/guides/use-xmlnode#add-text-cdata-comments-and-processing-instructions).
 
 ## Considerations
 

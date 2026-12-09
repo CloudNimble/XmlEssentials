@@ -11,7 +11,7 @@ namespace CloudNimble.XmlEssentials.Tests
     /// with the members a declaration says a document must have.
     /// </summary>
     /// <remarks>
-    /// Each construct XML Schema rejects is reported as XMLESS018 and left out, so the rest of the schema is still
+    /// Each construct XML Schema rejects is reported as XMLESS8101 and left out, so the rest of the schema is still
     /// generated. The rules are those of XML Schema Part 1 (structures) and Part 2 (datatypes).
     /// </remarks>
     [TestClass]
@@ -572,8 +572,8 @@ namespace CloudNimble.XmlEssentials.Tests
             var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "row.xsd");
 
             diagnostics.Should().Equal(
-                "Warning XMLESS018: The xs:element 'Both' in 'Row' has both a name and a ref, so it is not generated. @ row.xsd(6,9)-(6,19) xs:element",
-                "Warning XMLESS018: The xs:attribute 'also' in 'Row' has both a name and a ref, so it is not generated. @ row.xsd(9,7)-(9,19) xs:attribute");
+                "Warning XMLESS8101: The xs:element 'Both' in 'Row' has both a name and a ref. Remove the ref. @ row.xsd(6,9)-(6,19) xs:element",
+                "Warning XMLESS8101: The xs:attribute 'also' in 'Row' has both a name and a ref. Remove the ref. @ row.xsd(9,7)-(9,19) xs:attribute");
             declared.Should().Equal(
                 "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
                 "  required string Kept [" + S + ".XmlElementAttribute(\"Kept\", IsNullable = false)]",
@@ -606,8 +606,8 @@ namespace CloudNimble.XmlEssentials.Tests
             var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "row.xsd");
 
             diagnostics.Should().Equal(
-                "Warning XMLESS018: The element 'extra' in the namespace 'urn:vendor' in 'row.xsd' is not an element of XML Schema, so it is not generated. @ row.xsd(4,3)-(4,10) v:extra",
-                "Warning XMLESS018: The element 'element' in no namespace in 'Row' is not an element of XML Schema, so it is not generated. @ row.xsd(8,9)-(8,16) element");
+                "Warning XMLESS8101: The element 'extra' in 'row.xsd' is in the namespace 'urn:vendor', outside an annotation. Move it into an xs:appinfo. @ row.xsd(4,3)-(4,10) v:extra",
+                "Warning XMLESS8101: The element 'element' in 'Row' is in no namespace. Give it the XML Schema prefix. @ row.xsd(8,9)-(8,16) element");
             declared.Should().Equal(
                 "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
                 "  required string Kept [" + S + ".XmlElementAttribute(\"Kept\", IsNullable = false)]",
@@ -650,8 +650,8 @@ namespace CloudNimble.XmlEssentials.Tests
 
             // What is in the included file is reported once, in that file.
             GeneratorTestHost.DescribeSchemaDiagnostics(diagnostics, files).Should().Equal(
-                "Warning XMLESS018: A global xs:element in 'b.xsd' has no name, so it is not generated. @ b.xsd(7,3)-(7,13) xs:element",
-                "Warning XMLESS018: The type 'xs:integre' that 'Note' refers to is not a type of XML Schema. It is mapped as a string. @ b.xsd(11,32)-(11,36) type");
+                "Warning XMLESS8101: A global xs:element in 'b.xsd' has no name. Add a name attribute. @ b.xsd(7,3)-(7,13) xs:element",
+                "Warning XMLESS8101: The type 'xs:integre' that 'Note' refers to is not a type of XML Schema. Name a built-in type. @ b.xsd(11,32)-(11,36) type");
             compilation.GetDiagnostics().Where(d => d.Severity is Microsoft.CodeAnalysis.DiagnosticSeverity.Error).Select(d => d.ToString()).Should().BeEmpty();
             generated.Select(tree => System.IO.Path.GetFileName(tree.FilePath)).Where(name => !name.EndsWith("XmlContext.g.cs", System.StringComparison.Ordinal)).Should().Equal(
                 "XmlEssentials.Generated.Kind.g.cs",
@@ -684,8 +684,8 @@ namespace CloudNimble.XmlEssentials.Tests
             var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "row.xsd");
 
             diagnostics.Should().Equal(
-                "Warning XMLESS018: A global xs:complexType in 'row.xsd' has no name, so it is not generated. @ row.xsd(2,5)-(2,19) xs:complexType",
-                "Info XMLESS011: Schema 'row.xsd' contains xs:redefine, which is ignored. @ row.xsd(1,3)-(1,14) xs:redefine");
+                "Warning XMLESS8101: A global xs:complexType in 'row.xsd' has no name. Add a name attribute. @ row.xsd(2,5)-(2,19) xs:complexType",
+                "Warning XMLESS9100: The xs:redefine in 'row.xsd' is not read, so the components it redefines are not generated. @ row.xsd(1,3)-(1,14) xs:redefine");
             declared.Should().BeEmpty();
         }
 
@@ -711,7 +711,7 @@ namespace CloudNimble.XmlEssentials.Tests
 
             var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "row.xsd");
 
-            diagnostics.Should().Equal("Warning XMLESS018: The element 'maxLength' in no namespace in 'Code' is not an element of XML Schema, so it is not generated. @ row.xsd(3,7)-(3,16) maxLength");
+            diagnostics.Should().Equal("Warning XMLESS8101: The element 'maxLength' in 'Code' is in no namespace. Give it the XML Schema prefix. @ row.xsd(3,7)-(3,16) maxLength");
             declared.Should().Equal(
                 "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
                 "  required string C [" + S + ".XmlElementAttribute(\"C\", IsNullable = false)]",
@@ -742,9 +742,9 @@ namespace CloudNimble.XmlEssentials.Tests
             var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "row.xsd");
 
             diagnostics.Should().Equal(
-                "Warning XMLESS018: The xs:element 'Never' in 'Row' has minOccurs '1' greater than maxOccurs '0', so it is not generated. @ row.xsd(4,9)-(4,19) xs:element",
-                "Warning XMLESS018: The xs:element 'Sign' in 'Row' has minOccurs '+', which is not a number, so it is not generated. @ row.xsd(5,49)-(5,58) minOccurs",
-                "Warning XMLESS018: The xs:element 'Empty' in 'Row' has minOccurs '', which is not a number, so it is not generated. @ row.xsd(6,50)-(6,59) minOccurs");
+                "Warning XMLESS8101: The xs:element 'Never' in 'Row' has minOccurs '1' greater than maxOccurs '0'. Lower minOccurs to 0. @ row.xsd(4,9)-(4,19) xs:element",
+                "Warning XMLESS8101: The xs:element 'Sign' in 'Row' has minOccurs '+', which is not a number. Set minOccurs to a non-negative integer. @ row.xsd(5,49)-(5,58) minOccurs",
+                "Warning XMLESS8101: The xs:element 'Empty' in 'Row' has minOccurs '', which is not a number. Set minOccurs to a non-negative integer. @ row.xsd(6,50)-(6,59) minOccurs");
             declared.Should().Equal(
                 "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
                 "  required string Kept [" + S + ".XmlElementAttribute(\"Kept\", IsNullable = false)]",
@@ -779,7 +779,7 @@ namespace CloudNimble.XmlEssentials.Tests
             var (_, diagnostics, generated) = GeneratorTestHost.Run("public static class Marker { }", files, null);
 
             GeneratorTestHost.DescribeSchemaDiagnostics(diagnostics, files).Should().Equal(
-                "Error XMLESS012: The generated C# name 'Kind' is used more than once @ b.xsd(1,17)-(1,21) name");
+                "Error XMLESS9000: The generated C# name 'Kind' is used more than once. Rename one of the schema components that produce it. @ b.xsd(1,17)-(1,21) name");
             generated.Select(tree => System.IO.Path.GetFileName(tree.FilePath)).Should().Equal("XmlEssentials.Generated.Kind.g.cs", "XmlEssentials.Generated.AXmlContext.g.cs");
         }
 
@@ -819,7 +819,7 @@ namespace CloudNimble.XmlEssentials.Tests
             var (_, diagnostics, generated) = GeneratorTestHost.Run("public static class Marker { }", files, null);
 
             GeneratorTestHost.DescribeSchemaDiagnostics(diagnostics, files).Should().Equal(
-                "Error XMLESS012: The generated C# name 'Row_Kind' is used more than once @ b.xsd(1,17)-(1,21) name");
+                "Error XMLESS9000: The generated C# name 'Row_Kind' is used more than once. Rename one of the schema components that produce it. @ b.xsd(1,17)-(1,21) name");
             generated.Select(tree => System.IO.Path.GetFileName(tree.FilePath)).Order(System.StringComparer.Ordinal).Should().Equal(
                 "XmlEssentials.Generated.AXmlContext.g.cs",
                 "XmlEssentials.Generated.Row.g.cs",
@@ -858,12 +858,12 @@ namespace CloudNimble.XmlEssentials.Tests
             var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "row.xsd");
 
             diagnostics.Should().Equal(
-                "Warning XMLESS018: A global xs:element in 'row.xsd' has no name, so it is not generated. @ row.xsd(1,3)-(1,13) xs:element",
-                "Warning XMLESS018: A global xs:attribute in 'row.xsd' has no name, so it is not generated. @ row.xsd(2,3)-(2,15) xs:attribute",
-                "Warning XMLESS018: A global xs:complexType in 'row.xsd' has no name, so it is not generated. @ row.xsd(3,3)-(3,17) xs:complexType",
-                "Warning XMLESS018: A global xs:simpleType in 'row.xsd' has no name, so it is not generated. @ row.xsd(8,3)-(8,16) xs:simpleType",
-                "Warning XMLESS018: A global xs:group in 'row.xsd' has no name, so it is not generated. @ row.xsd(11,3)-(11,11) xs:group",
-                "Warning XMLESS018: A global xs:attributeGroup in 'row.xsd' has no name, so it is not generated. @ row.xsd(16,3)-(16,20) xs:attributeGroup");
+                "Warning XMLESS8101: A global xs:element in 'row.xsd' has no name. Add a name attribute. @ row.xsd(1,3)-(1,13) xs:element",
+                "Warning XMLESS8101: A global xs:attribute in 'row.xsd' has no name. Add a name attribute. @ row.xsd(2,3)-(2,15) xs:attribute",
+                "Warning XMLESS8101: A global xs:complexType in 'row.xsd' has no name. Add a name attribute. @ row.xsd(3,3)-(3,17) xs:complexType",
+                "Warning XMLESS8101: A global xs:simpleType in 'row.xsd' has no name. Add a name attribute. @ row.xsd(8,3)-(8,16) xs:simpleType",
+                "Warning XMLESS8101: A global xs:group in 'row.xsd' has no name. Add a name attribute. @ row.xsd(11,3)-(11,11) xs:group",
+                "Warning XMLESS8101: A global xs:attributeGroup in 'row.xsd' has no name. Add a name attribute. @ row.xsd(16,3)-(16,20) xs:attributeGroup");
             declared.Should().BeEmpty();
         }
 
@@ -927,7 +927,7 @@ namespace CloudNimble.XmlEssentials.Tests
 
             var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "row.xsd");
 
-            diagnostics.Should().Equal("Warning XMLESS018: The simple type 'Small' has a restriction with both a base and a simple type, so it is mapped as a string. @ row.xsd(2,5)-(2,19) xs:restriction");
+            diagnostics.Should().Equal("Warning XMLESS8101: The restriction of the simple type 'Small' has both a base and a nested simple type. Remove the base. @ row.xsd(2,5)-(2,19) xs:restriction");
             declared.Should().Equal(
                 "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
                 "  required string Count [" + S + ".XmlElementAttribute(\"Count\", IsNullable = false)]",
@@ -963,12 +963,12 @@ namespace CloudNimble.XmlEssentials.Tests
             var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "row.xsd");
 
             diagnostics.Should().Equal(
-                "Warning XMLESS018: The xs:element 'A' in 'Row' has minOccurs 'one', which is not a number, so it is not generated. @ row.xsd(4,46)-(4,55) minOccurs",
-                "Warning XMLESS018: The xs:element 'B' in 'Row' has minOccurs '-1', which is not a number, so it is not generated. @ row.xsd(5,46)-(5,55) minOccurs",
-                "Warning XMLESS018: The xs:element 'C' in 'Row' has minOccurs '3' greater than maxOccurs '2', so it is not generated. @ row.xsd(6,9)-(6,19) xs:element",
-                "Warning XMLESS018: The xs:element 'D' in 'Row' has minOccurs '2' greater than maxOccurs '1', so it is not generated. @ row.xsd(7,9)-(7,19) xs:element",
-                "Warning XMLESS018: The xs:element 'E' in 'Row' has minOccurs '1' greater than maxOccurs '0', so it is not generated. @ row.xsd(8,9)-(8,19) xs:element",
-                "Warning XMLESS018: The xs:sequence in 'Row' has minOccurs '1.5', which is not a number, so it is not generated. @ row.xsd(10,21)-(10,30) minOccurs");
+                "Warning XMLESS8101: The xs:element 'A' in 'Row' has minOccurs 'one', which is not a number. Set minOccurs to a non-negative integer. @ row.xsd(4,46)-(4,55) minOccurs",
+                "Warning XMLESS8101: The xs:element 'B' in 'Row' has minOccurs '-1', which is not a number. Set minOccurs to a non-negative integer. @ row.xsd(5,46)-(5,55) minOccurs",
+                "Warning XMLESS8101: The xs:element 'C' in 'Row' has minOccurs '3' greater than maxOccurs '2'. Lower minOccurs to 2. @ row.xsd(6,9)-(6,19) xs:element",
+                "Warning XMLESS8101: The xs:element 'D' in 'Row' has minOccurs '2' greater than maxOccurs '1'. Lower minOccurs to 1. @ row.xsd(7,9)-(7,19) xs:element",
+                "Warning XMLESS8101: The xs:element 'E' in 'Row' has minOccurs '1' greater than maxOccurs '0'. Lower minOccurs to 0. @ row.xsd(8,9)-(8,19) xs:element",
+                "Warning XMLESS8101: The xs:sequence in 'Row' has minOccurs '1.5', which is not a number. Set minOccurs to a non-negative integer. @ row.xsd(10,21)-(10,30) minOccurs");
             declared.Should().Equal(
                 "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
                 "  required System.Collections.Generic.List<string> F",
@@ -1064,9 +1064,9 @@ namespace CloudNimble.XmlEssentials.Tests
             var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "row.xsd");
 
             diagnostics.Should().Equal(
-                "Warning XMLESS018: The type 'xs:integre' that 'Row' refers to is not a type of XML Schema. It is mapped as a string. @ row.xsd(4,33)-(4,37) type",
-                "Warning XMLESS018: The type 't:Missing' that 'Row' refers to is not in the schema. It is mapped as a string. @ row.xsd(5,33)-(5,37) type",
-                "Warning XMLESS018: The type 'xs:Int' that 'Row' refers to is not a type of XML Schema. It is mapped as a string. @ row.xsd(7,32)-(7,36) type");
+                "Warning XMLESS8101: The type 'xs:integre' that 'Row' refers to is not a type of XML Schema. Name a built-in type. @ row.xsd(4,33)-(4,37) type",
+                "Warning XMLESS8101: The type 't:Missing' that 'Row' refers to is not in the schema. Define a type named 'Missing'. @ row.xsd(5,33)-(5,37) type",
+                "Warning XMLESS8101: The type 'xs:Int' that 'Row' refers to is not a type of XML Schema. Name a built-in type. @ row.xsd(7,32)-(7,36) type");
             declared.Should().Equal(
                 "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\", Namespace = \"urn:t\")]",
                 "  string? size [" + S + ".XmlAttributeAttribute(\"size\")]",
@@ -1099,7 +1099,7 @@ namespace CloudNimble.XmlEssentials.Tests
 
             var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "row.xsd");
 
-            diagnostics.Should().Equal("Warning XMLESS018: The type 'xsd:int' that 'Row' refers to has a prefix that no namespace declaration binds. It is mapped as a string. @ row.xsd(7,33)-(7,37) type");
+            diagnostics.Should().Equal("Warning XMLESS8101: The type 'xsd:int' that 'Row' refers to has an undeclared prefix. Declare xmlns:xsd. @ row.xsd(7,33)-(7,37) type");
             declared.Should().Equal(
                 "class " + G + "Row [" + S + ".XmlRootAttribute(\"Row\")]",
                 "  required string Count [" + S + ".XmlElementAttribute(\"Count\", IsNullable = false)]",

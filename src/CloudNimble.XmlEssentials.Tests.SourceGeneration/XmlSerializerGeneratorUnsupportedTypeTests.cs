@@ -7,7 +7,7 @@ namespace CloudNimble.XmlEssentials.Tests
 {
 
     /// <summary>
-    /// A type that no generated code can name, a pointer, a function pointer or a ref struct, is reported as XMLESS002
+    /// A type that no generated code can name, a pointer, a function pointer or a ref struct, is reported as XMLESS1000
     /// wherever it is met, alone or inside an array or a type argument, and nothing that is generated mentions it: the
     /// rest of the context is generated and compiles.
     /// </summary>
@@ -27,11 +27,11 @@ namespace CloudNimble.XmlEssentials.Tests
         #region Public Methods
 
         [TestMethod]
-        [DataRow("int*[]", "Error XMLESS002: The type 'int*' cannot be serialized by XmlEssentials @ (4,1)-(4,24) XmlSerializable<int*[]>", DisplayName = "an array of pointers")]
-        [DataRow("int*[][]", "Error XMLESS002: The type 'int*' cannot be serialized by XmlEssentials @ (4,1)-(4,26) XmlSerializable<int*[][]>", DisplayName = "an array of arrays of pointers")]
-        [DataRow("delegate*<int, void>[]", "Error XMLESS002: The type 'delegate*<int, void>' cannot be serialized by XmlEssentials @ (4,1)-(4,40) XmlSerializable<delegate*<int, void>[]>", DisplayName = "an array of function pointers")]
-        [DataRow("List<int*[]>", "Error XMLESS002: The type 'int*' cannot be serialized by XmlEssentials @ (4,1)-(4,30) XmlSerializable<List<int*[]>>", DisplayName = "a list of arrays of pointers")]
-        [DataRow("Outer<int*[]>.Inner", "Error XMLESS002: The type 'int*' cannot be serialized by XmlEssentials @ (4,1)-(4,37) XmlSerializable<Outer<int*[]>.Inner>", DisplayName = "a type nested in a generic type over an array of pointers")]
+        [DataRow("int*[]", "Error XMLESS1000: 'int*' cannot be serialized. Replace it with a supported type. @ (4,1)-(4,24) XmlSerializable<int*[]>", DisplayName = "an array of pointers")]
+        [DataRow("int*[][]", "Error XMLESS1000: 'int*' cannot be serialized. Replace it with a supported type. @ (4,1)-(4,26) XmlSerializable<int*[][]>", DisplayName = "an array of arrays of pointers")]
+        [DataRow("delegate*<int, void>[]", "Error XMLESS1000: 'delegate*<int, void>' cannot be serialized. Replace it with a supported type. @ (4,1)-(4,40) XmlSerializable<delegate*<int, void>[]>", DisplayName = "an array of function pointers")]
+        [DataRow("List<int*[]>", "Error XMLESS1000: 'int*' cannot be serialized. Replace it with a supported type. @ (4,1)-(4,30) XmlSerializable<List<int*[]>>", DisplayName = "a list of arrays of pointers")]
+        [DataRow("Outer<int*[]>.Inner", "Error XMLESS1000: 'int*' cannot be serialized. Replace it with a supported type. @ (4,1)-(4,37) XmlSerializable<Outer<int*[]>.Inner>", DisplayName = "a type nested in a generic type over an array of pointers")]
         public void ListedTypeThatHoldsATypeNoCodeCanName_IsReported_AndTheRestIsGenerated(string listed, string expected)
         {
             var source = Usings + "public sealed class Outer<T> { public sealed class Inner { public int Id { get; set; } } }\n"
@@ -44,16 +44,16 @@ namespace CloudNimble.XmlEssentials.Tests
         }
 
         [TestMethod]
-        [DataRow("public int* Pointer { get; set; }", "Error XMLESS002: The type 'int*' cannot be serialized by XmlEssentials @ (4,82)-(4,89) Pointer", DisplayName = "a pointer")]
-        [DataRow("public delegate*<int, void> Call { get; set; }", "Error XMLESS002: The type 'delegate*<int, void>' cannot be serialized by XmlEssentials @ (4,98)-(4,102) Call", DisplayName = "a function pointer")]
-        [DataRow("public int*[] Values { get; set; }", "Error XMLESS002: The type 'int*' cannot be serialized by XmlEssentials @ (4,84)-(4,90) Values", DisplayName = "an array of pointers")]
-        [DataRow("public int*[][] Nested { get; set; }", "Error XMLESS002: The type 'int*' cannot be serialized by XmlEssentials @ (4,86)-(4,92) Nested", DisplayName = "an array of arrays of pointers")]
-        [DataRow("public delegate*<int, void>[] Calls { get; set; }", "Error XMLESS002: The type 'delegate*<int, void>' cannot be serialized by XmlEssentials @ (4,100)-(4,105) Calls", DisplayName = "an array of function pointers")]
-        [DataRow("public List<int*[]> Listed { get; set; }", "Error XMLESS002: The type 'int*' cannot be serialized by XmlEssentials @ (4,90)-(4,96) Listed", DisplayName = "a list of arrays of pointers")]
-        [DataRow("public Dictionary<string, int*[]> Named { get; set; }", "Error XMLESS002: The type 'int*' cannot be serialized by XmlEssentials @ (4,104)-(4,109) Named", DisplayName = "a dictionary of arrays of pointers")]
-        [DataRow("public Span<int> Window => default;", "Error XMLESS002: The type 'System.Span<int>' cannot be serialized by XmlEssentials @ (4,87)-(4,93) Window", DisplayName = "a span")]
-        [DataRow("public ReadOnlySpan<char> Chars => default;", "Error XMLESS002: The type 'System.ReadOnlySpan<char>' cannot be serialized by XmlEssentials @ (4,96)-(4,101) Chars", DisplayName = "a read-only span")]
-        [DataRow("public Cursor Position => default;", "Error XMLESS002: The type 'Cursor' cannot be serialized by XmlEssentials @ (4,84)-(4,92) Position", DisplayName = "a ref struct of the program")]
+        [DataRow("public int* Pointer { get; set; }", "Error XMLESS1000: 'int*' cannot be serialized. Replace it with a supported type. @ (4,82)-(4,89) Pointer", DisplayName = "a pointer")]
+        [DataRow("public delegate*<int, void> Call { get; set; }", "Error XMLESS1000: 'delegate*<int, void>' cannot be serialized. Replace it with a supported type. @ (4,98)-(4,102) Call", DisplayName = "a function pointer")]
+        [DataRow("public int*[] Values { get; set; }", "Error XMLESS1000: 'int*' cannot be serialized. Replace it with a supported type. @ (4,84)-(4,90) Values", DisplayName = "an array of pointers")]
+        [DataRow("public int*[][] Nested { get; set; }", "Error XMLESS1000: 'int*' cannot be serialized. Replace it with a supported type. @ (4,86)-(4,92) Nested", DisplayName = "an array of arrays of pointers")]
+        [DataRow("public delegate*<int, void>[] Calls { get; set; }", "Error XMLESS1000: 'delegate*<int, void>' cannot be serialized. Replace it with a supported type. @ (4,100)-(4,105) Calls", DisplayName = "an array of function pointers")]
+        [DataRow("public List<int*[]> Listed { get; set; }", "Error XMLESS1000: 'int*' cannot be serialized. Replace it with a supported type. @ (4,90)-(4,96) Listed", DisplayName = "a list of arrays of pointers")]
+        [DataRow("public Dictionary<string, int*[]> Named { get; set; }", "Error XMLESS1000: 'int*' cannot be serialized. Replace it with a supported type. @ (4,104)-(4,109) Named", DisplayName = "a dictionary of arrays of pointers")]
+        [DataRow("public Span<int> Window => default;", "Error XMLESS1000: 'System.Span<int>' cannot be serialized. Replace it with a supported type. @ (4,87)-(4,93) Window", DisplayName = "a span")]
+        [DataRow("public ReadOnlySpan<char> Chars => default;", "Error XMLESS1000: 'System.ReadOnlySpan<char>' cannot be serialized. Replace it with a supported type. @ (4,96)-(4,101) Chars", DisplayName = "a read-only span")]
+        [DataRow("public Cursor Position => default;", "Error XMLESS1000: 'Cursor' cannot be serialized. Replace it with a supported type. @ (4,84)-(4,92) Position", DisplayName = "a ref struct of the program")]
         public void MemberOfATypeNoCodeCanName_IsReported_AndTheRestOfTheTypeIsGenerated(string member, string expected)
         {
             var source = Usings
@@ -125,7 +125,7 @@ namespace CloudNimble.XmlEssentials.Tests
             var (compilation, diagnostics, _) = GeneratorTestHost.Run(source);
 
             GeneratorTestHost.DescribeSourceDiagnostics(diagnostics).Should().Equal(
-                "Error XMLESS002: The type 'int*' cannot be serialized by XmlEssentials @ (3,50)-(3,55) First");
+                "Error XMLESS1000: 'int*' cannot be serialized. Replace it with a supported type. @ (3,50)-(3,55) First");
             Errors(compilation).Should().BeEmpty();
             ContextProperties(compilation).Should().Equal("Default", "Holder", "Other");
         }
@@ -139,7 +139,7 @@ namespace CloudNimble.XmlEssentials.Tests
             var (compilation, diagnostics, _) = GeneratorTestHost.Run(source);
 
             GeneratorTestHost.DescribeSourceDiagnostics(diagnostics).Should().Equal(
-                "Error XMLESS002: The type 'int*' cannot be serialized by XmlEssentials @ (3,65)-(3,71) Values");
+                "Error XMLESS1000: 'int*' cannot be serialized. Replace it with a supported type. @ (3,65)-(3,71) Values");
             Errors(compilation).Should().BeEmpty();
             ContextProperties(compilation).Should().Equal("Default", "Holder", "Other");
         }

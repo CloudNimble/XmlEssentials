@@ -76,6 +76,7 @@
         "icon": "book",
         "pages": [
           "guides/supported-types",
+          "guides/analyzer-rules",
           "guides/xml-conformance",
           "guides/security",
           "guides/thread-safety"

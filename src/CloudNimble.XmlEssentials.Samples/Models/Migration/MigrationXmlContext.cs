@@ -4,9 +4,10 @@ namespace CloudNimble.XmlEssentials.Samples.Models.Migration
 {
 
     /// <summary>
-    /// The source-generated serialization metadata for the migration samples. It takes the place of a serializer assembly made by <c>sgen</c>.
+    /// A source-generated context for the purchase order that the migration sample moved from
+    /// <c>System.Xml.Serialization</c>, in place of an <c>sgen</c> serializer assembly.
     /// </summary>
-    [XmlSerializable<OrderLine>]
+    [XmlSerializable<PurchaseOrder>]
     internal sealed partial class MigrationXmlContext : XmlSerializerContext
     {
     }

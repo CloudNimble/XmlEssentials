@@ -32,7 +32,7 @@ namespace CloudNimble.XmlEssentials.Tests
         }
 
         [TestMethod]
-        public void ContextCollector_GetContextType_ReportsXMLESS001AtAClassThatIsNotPartial_AndAtARecord()
+        public void ContextCollector_GetContextType_ReportsXMLESS0100AtAClassThatIsNotPartial_AndAtARecord()
         {
             var (known, symbol, node) = ContextDeclarations();
             var diagnostics = new List<Diagnostic>();
@@ -40,8 +40,8 @@ namespace CloudNimble.XmlEssentials.Tests
             ContextCollector.GetContextType(symbol(node("Whole")), node("Whole"), known, diagnostics, default).Should().BeNull();
             ContextCollector.GetContextType(symbol(node("Note")), node("Note"), known, diagnostics, default).Should().BeNull();
             diagnostics.Select(diagnostic => GeneratorTestHost.Describe(diagnostic)).Should().Equal(
-                "Error XMLESS001: 'Whole' must be a partial class that inherits XmlSerializerContext @ (10,15)-(10,20) Whole",
-                "Error XMLESS001: 'Note' must be a partial class that inherits XmlSerializerContext @ (16,24)-(16,28) Note");
+                "Error XMLESS0100: 'Whole' is not a partial class that inherits XmlSerializerContext. Declare it as one. @ (10,15)-(10,20) Whole",
+                "Error XMLESS0100: 'Note' is not a partial class that inherits XmlSerializerContext. Declare it as one. @ (16,24)-(16,28) Note");
         }
 
         [TestMethod]
@@ -661,21 +661,160 @@ namespace CloudNimble.XmlEssentials.Tests
         }
 
         [TestMethod]
-        public void TypeGraphWalker_ConstructClosedDerived_GivesAGenericDerivedTypeTheArgumentsOfTheClosedType_AndLeavesOutOneThatIsNoDerivedTypeOfIt()
+        public void ClosedTypeHierarchy_ConstructClosedDerived_GivesEachDerivedTypeTheTypeArgumentsItPassesToTheClosedType()
         {
-            // Each derived type is one the compiler lists for the closed type. Half takes one argument where a duo has
-            // two, and Rest derives from a duo of other arguments, so neither is a derived type of a duo of strings.
+            // A derived type passes its type parameters to the duo in any order or shape, or passes fixed types, which
+            // must be the same types at run time: tuple element names and dynamic for object do not tell types apart.
             var (compilation, _, _) = GeneratorTestHost.RunOnNet11("""
                 public closed class Duo<X, Y> { }
                 public sealed class Same<A, B> : Duo<A, B> { }
+                public sealed class Flip<A, B> : Duo<B, A> { }
                 public sealed class Half<A> : Duo<A, int> { }
+                public sealed class Twin<A> : Duo<A, A> { }
+                public sealed class Grid<A> : Duo<A[], A> { }
+                public sealed class Held<A> : Duo<Outer<A>.Inner, A> { }
+                public sealed class Tupled<A> : Duo<A, (int, int)> { }
+                public sealed class Loose<A> : Duo<A, object> { }
                 public sealed class Rest : Duo<int, string> { }
+                public class Outer<T> { public sealed class Inner : Duo<T, long> { } }
                 """);
+            var known = KnownSymbols.Get(compilation);
+            var intType = compilation.GetSpecialType(SpecialType.System_Int32);
             var stringType = compilation.GetSpecialType(SpecialType.System_String);
-            var duo = compilation.GetTypeByMetadataName("Duo`2")!.Construct(stringType, stringType);
+            var duo = compilation.GetTypeByMetadataName("Duo`2")!;
+            var inner = compilation.GetTypeByMetadataName("Outer`1")!.Construct(intType).GetTypeMembers("Inner")[0];
+            var pair = compilation.CreateTupleTypeSymbol([intType, intType], ["Left", "Right"]);
 
-            TypeGraphWalker.ClosedDerivedTypes(duo)!.Select(listed => (listed.ToDisplayString(), TypeGraphWalker.ConstructClosedDerived(duo, listed, out var isGeneric)?.ToDisplayString(), isGeneric))
-                .Should().Equal(("Same<A, B>", "Same<string, string>", true), ("Half<A>", (string?)null, true), ("Rest", (string?)null, false));
+            string Constructed(INamedTypeSymbol closed)
+            {
+                var derived = new List<string>();
+                foreach (var listed in ClosedTypeHierarchy.DerivedTypes(closed)!)
+                {
+                    if (ClosedTypeHierarchy.ConstructClosedDerived(closed, listed, known, out var isGeneric) is { } constructed)
+                    {
+                        derived.Add(constructed.ToDisplayString() + (isGeneric ? "" : " (not generic)"));
+                    }
+                }
+
+                return closed.ToDisplayString() + ": " + string.Join(", ", derived);
+            }
+
+            new[]
+            {
+                duo.Construct(stringType, stringType),
+                duo.Construct(intType, stringType),
+                duo.Construct(compilation.CreateArrayTypeSymbol(intType, 2), intType),
+                duo.Construct(inner, intType),
+                duo.Construct(stringType, pair),
+                duo.Construct(stringType, compilation.DynamicType),
+                duo.Construct(stringType, compilation.GetSpecialType(SpecialType.System_Int64)),
+            }.Select(Constructed).Should().Equal(
+                "Duo<string, string>: Same<string, string>, Flip<string, string>, Twin<string>",
+                "Duo<int, string>: Same<int, string>, Flip<string, int>, Rest (not generic)",
+                "Duo<int[*,*], int>: Same<int[*,*], int>, Flip<int, int[*,*]>, Half<int[*,*]>",
+                "Duo<Outer<int>.Inner, int>: Same<Outer<int>.Inner, int>, Flip<int, Outer<int>.Inner>, Half<Outer<int>.Inner>, Held<int>",
+                "Duo<string, (int Left, int Right)>: Same<string, (int Left, int Right)>, Flip<(int Left, int Right), string>, Tupled<string>",
+                "Duo<string, dynamic>: Same<string, dynamic>, Flip<dynamic, string>, Loose<string>",
+                "Duo<string, long>: Same<string, long>, Flip<long, string>, Outer<string>.Inner");
+        }
+
+        [TestMethod]
+        public void ClosedTypeHierarchy_DerivedTypes_AreTheTypesIsClosedTypeAttributeLists_InTheSourceAndInAReferencedAssembly()
+        {
+            // The attribute lists each type whose base type is a construction of the closed type, nested or internal,
+            // and one that passes its type parameter only inside another type, as Nest does. Deep derives through
+            // Open, so it is listed for Open, which is not closed, and for nothing. The compilation is against the
+            // .NET 11 base library on every host; only a .NET 11 host can load it and read the attribute.
+            var (compilation, _, _) = GeneratorTestHost.RunOnNet11("""
+                using System.Collections.Generic;
+                public closed class Duo<X, Y> { }
+                public sealed class Same<A, B> : Duo<A, B> { }
+                public sealed class Nest<T> : Duo<List<T>, int> { }
+                public sealed class Rest : Duo<int, string> { }
+                public abstract class Open<T> : Duo<T, string> { }
+                public sealed class Deep<T> : Open<T> { }
+                public interface IMark { }
+                public struct Spot { }
+                public class Outer<T> { public sealed class Inner : Duo<T, long> { } }
+                namespace Lib { internal sealed class Hid<T> : Duo<T, byte> { } }
+                """);
+            using var image = new System.IO.MemoryStream();
+            compilation.Emit(image).Diagnostics.Where(d => d.Severity is DiagnosticSeverity.Error).Select(d => d.ToString()).Should().BeEmpty();
+            var referencing = CSharpCompilation.Create("Referencing", [], compilation.References.Append(MetadataReference.CreateFromImage(image.ToArray())));
+
+            static string Name(INamedTypeSymbol type) => type.ContainingType is { } container
+                ? Name(container) + "+" + type.MetadataName
+                : (type.ContainingNamespace.IsGlobalNamespace ? "" : type.ContainingNamespace.ToDisplayString() + ".") + type.MetadataName;
+
+            static string[] Listed(Compilation from) => [.. ClosedTypeHierarchy.DerivedTypes(from.GetTypeByMetadataName("Duo`2")!)!.Select(Name).Order(System.StringComparer.Ordinal)];
+
+            string[] expected = ["Lib.Hid`1", "Nest`1", "Open`1", "Outer`1+Inner", "Rest", "Same`2"];
+            Listed(compilation).Should().Equal(expected);
+            Listed(referencing).Should().Equal(expected);
+#if NET11_0_OR_GREATER
+            var loadContext = new System.Runtime.Loader.AssemblyLoadContext("ClosedDuo", isCollectible: true);
+            try
+            {
+                image.Position = 0;
+                var duo = loadContext.LoadFromStream(image).GetType("Duo`2")!;
+                System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Runtime.CompilerServices.IsClosedTypeAttribute>(duo)!.DerivedTypes
+                    .Select(type => type.FullName!).Order(System.StringComparer.Ordinal).Should().Equal(expected);
+            }
+            finally
+            {
+                loadContext.Unload();
+            }
+#endif
+        }
+
+        [TestMethod]
+        public void ClosedTypeHierarchy_DerivedTypeThatLeavesATypeParameterOutOfItsBase_IsLeftOut_WhileTheCodeHasThatError()
+        {
+            // C# refuses Extra (CS9383), but a generator runs on code as it is typed, errors and all. C is matched with
+            // nothing, so Extra has no type arguments for the duo and the context names only Same.
+            var (compilation, diagnostics, generated) = GeneratorTestHost.RunOnNet11(GeneratedProgram.Usings + """
+                public closed class Duo<X, Y> { }
+                public sealed class Same<A, B> : Duo<A, B> { }
+                public sealed class Extra<A, B, C> : Duo<A, B> { }
+
+                public sealed class Drawing
+                {
+                    public Duo<int, string>? Pair { get; set; }
+                }
+
+                [XmlSerializable<Drawing>]
+                internal partial class AppXmlContext : XmlSerializerContext
+                {
+                }
+                """);
+
+            // CS8785 would say the generator failed.
+            diagnostics.Where(diagnostic => diagnostic.Severity is DiagnosticSeverity.Error || diagnostic.Id is "CS8785").Select(diagnostic => diagnostic.Id).Should().Equal("CS9383");
+            compilation.GetDiagnostics().Where(diagnostic => diagnostic.Severity is DiagnosticSeverity.Error).Select(diagnostic => diagnostic.Id).Should().Equal("CS9383");
+            generated.SelectMany(tree => tree.ToString().Split('\n'))
+                .Select(line => line.Trim())
+                .Where(line => line.StartsWith("XmlMetadataServices.RegisterClosedDerivedType<", System.StringComparison.Ordinal))
+                .Should().Equal("XmlMetadataServices.RegisterClosedDerivedType<global::Duo<int, string>, global::Same<int, string>>();");
+        }
+
+        [TestMethod]
+        public void ClosedTypeHierarchy_SolveClosedDerivedArguments_FollowsTheBaseTypesToTheClosedType()
+        {
+            // Deep reaches Base through Open, and passes its type parameter on through it. Other does not derive from Base.
+            var compilation = Compile("""
+                public class Base<A, B> { }
+                public class Other<T> { }
+                public abstract class Open<T> : Base<T, string> { }
+                public sealed class Deep<T> : Open<T> { }
+                """);
+            var intType = compilation.GetSpecialType(SpecialType.System_Int32);
+            var closed = compilation.GetTypeByMetadataName("Base`2")!.Construct(intType, compilation.GetSpecialType(SpecialType.System_String));
+
+            new[] { "Other`1", "Deep`1" }
+                .Select(name => ClosedTypeHierarchy.SolveClosedDerivedArguments(closed, compilation.GetTypeByMetadataName(name)!, compilation) is { } arguments
+                    ? string.Join(", ", arguments.Select(argument => argument.ToDisplayString()))
+                    : "none")
+                .Should().Equal("none", "int");
         }
 
         [TestMethod]
@@ -786,6 +925,168 @@ namespace CloudNimble.XmlEssentials.Tests
             var serializationOnly = left.WithMode(GenerationMode.Serialization);
             serializationOnly.EmitMetadata.Should().BeFalse();
             serializationOnly.Equals(left).Should().BeFalse();
+        }
+
+        [TestMethod]
+        public void XmlDiagnosticDescriptors_EachId_IsFourDigitsInAListedSubBand_AndHasItsBandsCategory()
+        {
+            // spec/29-diagnostic-ids.md, rules 1 and 8: XMLESS and four digits, never 0000 to 0099, inside a sub-band the
+            // spec lists, and the category of the thousands band. A sub-band starts at a multiple of 100 and lies in one
+            // band; the hundreds a band does not list are unassigned, so an id there fails.
+            (int First, int Last, string Name)[] subBands =
+            [
+                (100, 199, "Context declaration"),
+                (200, 299, "Listed types"),
+                (300, 399, "Generation options"),
+                (900, 999, "Compilation setup"),
+                (1000, 1099, "Unsupported types"),
+                (1100, 1199, "Constructors"),
+                (1200, 1299, "Creation and population"),
+                (1300, 1399, "Collections and dictionaries"),
+                (2000, 2099, "Placement"),
+                (2100, 2199, "Required, ignored and included members"),
+                (2200, 2299, "Null and nil"),
+                (2300, 2399, "Mixed content and CDATA"),
+                (2400, 2499, "Extension data and unmapped members"),
+                (2500, 2599, "Collections and choices"),
+                (2600, 2699, "Value handling"),
+                (3000, 3099, "XML names"),
+                (3100, 3199, "The document element"),
+                (3200, 3299, "Namespaces and prefixes"),
+                (3300, 3399, "Enum member names"),
+                (4000, 4099, "Derived type declarations"),
+                (4100, 4199, "Discriminators"),
+                (4200, 4299, "Closed types"),
+                (4300, 4399, "Unions"),
+                (5000, 5099, "Converters"),
+                (5100, 5199, "Modifiers"),
+                (5200, 5299, "Callbacks"),
+                (6000, 6099, "Serializer calls"),
+                (6100, 6199, "Options and contexts"),
+                (6200, 6399, "The reader"),
+                (6400, 6599, "The writer"),
+                (6600, 6699, "The DOM"),
+                (6700, 6799, "Encodings, HTTP and everything else"),
+                (6800, 6999, "Security and limits"),
+                (7000, 7499, "Obsolete members"),
+                (7500, 7999, "Experimental members"),
+                (8000, 8099, "Schema files"),
+                (8100, 8199, "Invalid schemas"),
+                (9000, 9099, "Generated names"),
+                (9100, 9199, "Fidelity"),
+                (9200, 9299, "Not acted on"),
+                (9300, 9399, "Generation settings"),
+            ];
+
+            subBands.Where((subBand, index) =>
+                    subBand.First % 100 != 0
+                    || subBand.First / 1000 != subBand.Last / 1000
+                    || subBand.Last < subBand.First
+                    || (index > 0 && subBand.First <= subBands[index - 1].Last))
+                .Select(subBand => subBand.Name)
+                .Should().BeEmpty();
+
+            string SubBand(string id) =>
+                id.Length == 10 && int.TryParse(id[6..], out var number)
+                    ? subBands.Where(subBand => number >= subBand.First && number <= subBand.Last)
+                        .Select(subBand => subBand.Name)
+                        .SingleOrDefault() ?? "no sub-band"
+                    : "no sub-band";
+
+            static string? BandCategory(string id) =>
+                id.Length == 10
+                && id.StartsWith("XMLESS", System.StringComparison.Ordinal)
+                && id.Skip(6).All(char.IsAsciiDigit)
+                && string.CompareOrdinal(id, "XMLESS0100") >= 0
+                    ? id[6] switch
+                    {
+                        '0' => "XmlEssentials.Context",
+                        '1' => "XmlEssentials.TypeShape",
+                        '2' => "XmlEssentials.MemberMapping",
+                        '3' => "XmlEssentials.Naming",
+                        '4' => "XmlEssentials.Polymorphism",
+                        '5' => "XmlEssentials.Converters",
+                        '6' => "XmlEssentials.Usage",
+                        '7' => "XmlEssentials.Lifecycle",
+                        '8' => "XmlEssentials.XsdInput",
+                        _ => "XmlEssentials.XsdOutput",
+                    }
+                    : null;
+
+            var descriptors = typeof(XmlDiagnosticDescriptors)
+                .GetFields(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly)
+                .Where(field => field.FieldType == typeof(DiagnosticDescriptor))
+                .Select(field => (DiagnosticDescriptor)field.GetValue(null)!)
+                .OrderBy(descriptor => descriptor.Id, System.StringComparer.Ordinal)
+                .ToList();
+
+            descriptors.Where(descriptor => BandCategory(descriptor.Id) != descriptor.Category)
+                .Select(descriptor => $"{descriptor.Id} {descriptor.Category}")
+                .Should().BeEmpty();
+            descriptors.Select(descriptor => $"{descriptor.Id} {descriptor.Category}, {SubBand(descriptor.Id)}").Should().Equal(
+                "XMLESS0100 XmlEssentials.Context, Context declaration",
+                "XMLESS1000 XmlEssentials.TypeShape, Unsupported types",
+                "XMLESS1100 XmlEssentials.TypeShape, Constructors",
+                "XMLESS1101 XmlEssentials.TypeShape, Constructors",
+                "XMLESS1102 XmlEssentials.TypeShape, Constructors",
+                "XMLESS2000 XmlEssentials.MemberMapping, Placement",
+                "XMLESS2001 XmlEssentials.MemberMapping, Placement",
+                "XMLESS2002 XmlEssentials.MemberMapping, Placement",
+                "XMLESS2003 XmlEssentials.MemberMapping, Placement",
+                "XMLESS2100 XmlEssentials.MemberMapping, Required, ignored and included members",
+                "XMLESS2200 XmlEssentials.MemberMapping, Null and nil",
+                "XMLESS2201 XmlEssentials.MemberMapping, Null and nil",
+                "XMLESS2202 XmlEssentials.MemberMapping, Null and nil",
+                "XMLESS2203 XmlEssentials.MemberMapping, Null and nil",
+                "XMLESS3000 XmlEssentials.Naming, XML names",
+                "XMLESS3100 XmlEssentials.Naming, The document element",
+                "XMLESS3101 XmlEssentials.Naming, The document element",
+                "XMLESS4000 XmlEssentials.Polymorphism, Derived type declarations",
+                "XMLESS8000 XmlEssentials.XsdInput, Schema files",
+                "XMLESS8100 XmlEssentials.XsdInput, Invalid schemas",
+                "XMLESS8101 XmlEssentials.XsdInput, Invalid schemas",
+                "XMLESS8102 XmlEssentials.XsdInput, Invalid schemas",
+                "XMLESS9000 XmlEssentials.XsdOutput, Generated names",
+                "XMLESS9100 XmlEssentials.XsdOutput, Fidelity",
+                "XMLESS9200 XmlEssentials.XsdOutput, Not acted on");
+        }
+
+        [TestMethod]
+        public void XmlDiagnosticDescriptors_EachMessage_EndsWithAPeriod_OffersNoChoice_AndIsLongerThanItsTitle()
+        {
+            // spec/29-diagnostic-ids.md, Messages: one fix, so never " or " and never "consider", and every message ends
+            // with a period. The title names the mistake in a few words and does not repeat the message. A descriptor whose
+            // format is {0} has its messages in XsdMessages, and each of those is held to the same rule.
+            var descriptors = typeof(XmlDiagnosticDescriptors)
+                .GetFields(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly)
+                .Where(field => field.FieldType == typeof(DiagnosticDescriptor))
+                .Select(field => (DiagnosticDescriptor)field.GetValue(null)!)
+                .ToList();
+            var templates = typeof(XsdMessages)
+                .GetFields(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly)
+                .Where(field => field.FieldType == typeof(XsdMessage))
+                .Select(field => (Name: field.Name, Message: (XsdMessage)field.GetValue(null)!))
+                .ToList();
+
+            IEnumerable<string> FormatsOf(DiagnosticDescriptor descriptor)
+            {
+                var format = descriptor.MessageFormat.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                return format == "{0}"
+                    ? templates.Where(template => template.Message.Descriptor == descriptor).Select(template => template.Message.Template)
+                    : [format];
+            }
+
+            descriptors.Where(descriptor => !FormatsOf(descriptor).Any()).Select(descriptor => descriptor.Id).Should().BeEmpty();
+            templates.Where(template => template.Message.Descriptor.MessageFormat.ToString(System.Globalization.CultureInfo.InvariantCulture) != "{0}")
+                .Select(template => template.Name)
+                .Should().BeEmpty();
+            descriptors.SelectMany(descriptor => FormatsOf(descriptor)
+                    .Where(format => format.Contains(" or ", System.StringComparison.Ordinal)
+                        || format.Contains("consider", System.StringComparison.OrdinalIgnoreCase)
+                        || !format.EndsWith('.')
+                        || descriptor.Title.ToString(System.Globalization.CultureInfo.InvariantCulture).Length >= format.Length)
+                    .Select(format => descriptor.Id + ": " + format))
+                .Should().BeEmpty();
         }
 
         [TestMethod]
@@ -951,12 +1252,12 @@ namespace CloudNimble.XmlEssentials.Tests
         }
 
         [TestMethod]
-        public void XsdParser_InvalidConstruct_OfAGlobalElementWithNoName_SaysItIsNotGenerated()
+        public void XsdParser_InvalidConstruct_OfAGlobalElementWithNoName_SaysToNameIt()
         {
             var element = new XElement(XName.Get("element", XsdParser.Xs));
 
             XsdParser.InvalidConstruct(element, new XElement(XName.Get("schema", XsdParser.Xs)), "Row", "row.xsd")
-                .Should().Be(((XObject)element, "A global xs:element in 'row.xsd' has no name, so it is not generated."));
+                .Should().Be(((XObject)element, "A global xs:element in 'row.xsd' has no name. Add a name attribute."));
         }
 
         [TestMethod]

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PurchaseOrder>
+  <Id>1043</Id>
+  <Customer>Fabrikam Outfitters</Customer>
+  <Placed>2026-03-15</Placed>
+  <ShipTo>
+    <Street>77 Alder Street</Street>
+    <City>Portland</City>
+    <Region>OR</Region>
+    <PostalCode>97205</PostalCode>
+  </ShipTo>
+  <Line>
+    <Sku>KB-101</Sku>
+    <Description>Wireless keyboard</Description>
+    <Quantity>10</Quantity>
+    <UnitPrice>49.95</Price>
+  </Line>
+</PurchaseOrder>

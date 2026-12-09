@@ -1,35 +1,44 @@
 `XmlValueKind` says what kind of node an `XmlElement` or an `XmlNode` is. Read it from `XmlElement.ValueKind` or `XmlNode.ValueKind` before you treat a node as an element or read its value.
 
+| A child written as | `ValueKind` | The matching `XmlTokenType` |
+| --- | --- | --- |
+| `<!-- packed by hand -->` | `Comment` | `Comment` |
+| `<Item>Keyboard</Item>` | `Element` | `StartElement` |
+| `<Gift/>` | `EmptyElement` | `StartElement` |
+| `<Coupon xsi:nil="true"/>` | `Nil` | `StartElement` |
+| `Leave at the door` | `Text` | `Text` |
+| `<![CDATA[<b>fragile</b>]]>` | `CData` | `CData` |
+| `<?print label?>` | `ProcessingInstruction` | `ProcessingInstruction` |
+
+A document keeps the white space between elements as `Text` children, so a loop over `EnumerateChildren` checks `ValueKind`. The telemetry upload sample counts readings and the one the sensor missed:
+
 ```csharp
-const string xml = """
-    <Order xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><!-- packed by hand --><Item>Keyboard</Item><Gift/><Coupon xsi:nil="true"/>Leave at the door<![CDATA[<b>fragile</b>]]><?print label?></Order>
-    """;
+using XmlDocument upload = await XmlDocument.ParseAsync(body);
+XmlElement readings = upload.RootElement;
+int received = 0;
+int missing = 0;
 
-using XmlDocument document = XmlDocument.Parse(xml);
-
-foreach (XmlElement child in document.RootElement.EnumerateChildren())
+foreach (XmlElement reading in readings.EnumerateChildren())
 {
-    string description = child.ValueKind switch
+    if (reading.ValueKind is XmlValueKind.Nil)
     {
-        XmlValueKind.Element or XmlValueKind.EmptyElement or XmlValueKind.Nil => $"<{child.LocalName}>",
-        XmlValueKind.ProcessingInstruction => $"target '{child.LocalName}', data '{child.GetString()}'",
-        _ => $"'{child.GetString()}'",
-    };
-
-    output.WriteLine($"{child.ValueKind,-21} {child.TokenType,-21} {description}");
+        missing++;
+    }
+    else if (reading.ValueKind is XmlValueKind.Element)
+    {
+        received++;
+    }
 }
+
+output.WriteLine($"{readings.GetAttribute("site").GetString()}: {received} readings, {missing} missing");
 ```
 
-The code produces the following output. The first column is the `ValueKind`, and the second is the matching `XmlTokenType`.
+For a body that holds `artifacts/telemetry/boiler-readings.xml`, the code produces the following output:
 
 ```text
-Comment               Comment               ' packed by hand '
-Element               StartElement          <Item>
-EmptyElement          StartElement          <Gift>
-Nil                   StartElement          <Coupon>
-Text                  Text                  'Leave at the door'
-CData                 CData                 '<b>fragile</b>'
-ProcessingInstruction ProcessingInstruction target 'print', data 'label'
+plant-3: 47 readings, 1 missing
 ```
 
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/27_QueryWithXmlElement.cs)
+[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/26_ParseWithXmlDocument.cs)
+
+An element has one of three kinds: `Element`, `EmptyElement`, or `Nil`. A test for any element accepts all three. The `ValueKind` of an element in the mutable tree is always `Element`; `EmptyElement` and `Nil` are reported only by `XmlElement`.

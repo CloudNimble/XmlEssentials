@@ -43,17 +43,15 @@ var options = new XmlSerializerOptions
 
 string xml = XmlSerializer.Serialize(warehouse, options);
 output.WriteLine(xml);
-
-Warehouse? copy = XmlSerializer.Deserialize<Warehouse>(xml, options);
-output.WriteLine($"{copy!.WarehouseCode}: {copy.LoadingDocks} docks");
 ```
 
 The code produces the following output:
 
 ```text
 <warehouse warehouseCode="SEA-2"><streetAddress>400 Dock Rd</streetAddress><loadingDocks>12</loadingDocks></warehouse>
-SEA-2: 12 docks
 ```
+
+The same options read the document back, because the converted names are the ones the serializer looks for.
 
 A policy of `null`, the default, leaves names unchanged. The built-in policies are static properties: `CamelCase`, `PascalCase`, `SnakeCaseLower`, `SnakeCaseUpper`, `KebabCaseLower`, and `KebabCaseUpper`. To define your own, derive from `XmlNamingPolicy` and override `ConvertName`.
 
@@ -69,27 +67,14 @@ The following examples show the built-in policies, separate policies for element
 
 ### The built-in policies
 
-```csharp
-const string name = "StreetAddress";
-
-output.WriteLine($"CamelCase:      {XmlNamingPolicy.CamelCase.ConvertName(name)}");
-output.WriteLine($"PascalCase:     {XmlNamingPolicy.PascalCase.ConvertName("streetAddress")}");
-output.WriteLine($"SnakeCaseLower: {XmlNamingPolicy.SnakeCaseLower.ConvertName(name)}");
-output.WriteLine($"SnakeCaseUpper: {XmlNamingPolicy.SnakeCaseUpper.ConvertName(name)}");
-output.WriteLine($"KebabCaseLower: {XmlNamingPolicy.KebabCaseLower.ConvertName(name)}");
-output.WriteLine($"KebabCaseUpper: {XmlNamingPolicy.KebabCaseUpper.ConvertName(name)}");
-```
-
-The code produces the following output:
-
-```text
-CamelCase:      streetAddress
-PascalCase:     StreetAddress
-SnakeCaseLower: street_address
-SnakeCaseUpper: STREET_ADDRESS
-KebabCaseLower: street-address
-KebabCaseUpper: STREET-ADDRESS
-```
+| Policy | `StreetAddress` becomes |
+| --- | --- |
+| `CamelCase` | `streetAddress` |
+| `PascalCase` | `StreetAddress` (and `streetAddress` becomes `StreetAddress`) |
+| `SnakeCaseLower` | `street_address` |
+| `SnakeCaseUpper` | `STREET_ADDRESS` |
+| `KebabCaseLower` | `street-address` |
+| `KebabCaseUpper` | `STREET-ADDRESS` |
 
 ### Different policies for elements and attributes
 

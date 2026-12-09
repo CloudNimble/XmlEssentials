@@ -1,0 +1,191 @@
+---
+title: "Analyzer rules"
+sidebarTitle: "Analyzer rules"
+description: "Every XMLESS diagnostic the XmlEssentials generators and analyzers report, grouped by kind of mistake, with its message, cause, and fix."
+icon: "triangle-exclamation"
+---
+
+XmlEssentials reports mapping mistakes as compiler diagnostics, so you see them when you build instead of when the serializer first uses a type. Every diagnostic has an ID of the form `XMLESS` followed by four digits. This page lists every rule, with its severity, its message, and what to change.
+
+## How the IDs are numbered
+
+The thousands digit of an ID is its band, and says what kind of mistake the rule reports. Each band has a category:
+
+| IDs | Category | Kind of mistake |
+| --- | --- | --- |
+| `XMLESS0100`–`XMLESS0999` | `XmlEssentials.Context` | The context class and what it lists, and what the project needs for the generator to run. |
+| `XMLESS1000`–`XMLESS1999` | `XmlEssentials.TypeShape` | A type that can't be serialized, or its constructors. |
+| `XMLESS2000`–`XMLESS2999` | `XmlEssentials.MemberMapping` | How a member is mapped: where it goes, whether it's required, whether it may be nil. |
+| `XMLESS3000`–`XMLESS3999` | `XmlEssentials.Naming` | XML names, the document element, and namespaces. |
+| `XMLESS4000`–`XMLESS4999` | `XmlEssentials.Polymorphism` | Derived types. |
+| `XMLESS8000`–`XMLESS8999` | `XmlEssentials.XsdInput` | A schema that is wrong: a file that can't be read or resolved, or a schema that XML Schema doesn't allow. |
+| `XMLESS9000`–`XMLESS9999` | `XmlEssentials.XsdOutput` | A valid schema whose generated types have colliding names, can't read or write a document as the schema describes it, or don't act on something it says. |
+
+Inside a band, the hundreds digit groups related rules, and each group has its own table below. A new rule is added at the end of its group's table.
+
+A rule is filed by its cause. A schema that XML Schema doesn't allow is an XSD input rule, whatever it does to the generated types; a valid schema that the generated types can't follow exactly is an XSD output rule. Each message says what is wrong and the one change to make; the "Cause and fix" column says what happens if you leave it, and names the other fix when there is one.
+
+## Set the severity of a band
+
+One `.editorconfig` line sets the severity of every rule in a band, by its category:
+
+```ini .editorconfig
+dotnet_analyzer_diagnostic.category-XmlEssentials.MemberMapping.severity = warning
+```
+
+To set the severity of one rule, use its ID, as for any other analyzer: `dotnet_diagnostic.XMLESS2201.severity = none`.
+
+## Where each rule comes from
+
+The generator and the analyzers are all in the `XmlEssentials` package. They don't look at the same types:
+
+| Rules | Reported by | What is checked |
+| --- | --- | --- |
+| `XMLESS2003`, `XMLESS2100`, and `XMLESS2200` to `XMLESS2203` | Analyzers | The properties and fields the serializer maps, on every type in the compilation, whether or not a context lists it. A mapped member is an instance property with a getter, or an instance field, that is public or marked `[XmlInclude]`. |
+| `XMLESS3100` and `XMLESS3101` | An analyzer | The `[XmlRoot]` of every class, struct, or interface in the compilation, whether or not a context lists it. |
+| `XMLESS0100`, `XMLESS1000`, `XMLESS1100` to `XMLESS1102`, `XMLESS2000` to `XMLESS2002`, `XMLESS3000`, and `XMLESS4000` | The source generator | The context classes, and the types each context lists and reaches. |
+| `XMLESS8000` and up | The source generator | The `.xsd` files that are `AdditionalFiles` items of the project. |
+
+A member marked `[XmlIgnore]` with `Always` is never mapped, so only `XMLESS2100` and `XMLESS2201` say anything about it. A field is mapped only when the options include fields, so `XMLESS2100` for a field comes from the generator, for a type that a context with `IncludeFields = true` binds.
+
+## Context and compilation setup
+
+These rules are about the context class you declare.
+
+### Context declaration
+
+| ID | Severity | Message | Cause and fix |
+| --- | --- | --- | --- |
+| `XMLESS0100` | Error | '*type*' is not a partial class that inherits XmlSerializerContext. Declare it as one. | A class has `[XmlSerializable]` but isn't `partial` or doesn't derive from `XmlSerializerContext`, so nothing is generated for it. A record is reported too. Add the modifier or the base class. |
+
+## Type shape
+
+These rules are about a type the generator reaches and how an instance of it is created.
+
+### Unsupported types
+
+| ID | Severity | Message | Cause and fix |
+| --- | --- | --- | --- |
+| `XMLESS1000` | Error | '*type*' cannot be serialized. Replace it with a supported type. | The type is a pointer, a function pointer, `IntPtr`, `UIntPtr`, a ref struct such as `Span<T>`, or an open generic type, or is built from one. Nothing is generated for the type, or for the member that holds it. Use a type the serializer supports, or mark the member `[XmlIgnore]`. See [Supported types](/guides/supported-types). |
+
+### Constructors
+
+| ID | Severity | Message | Cause and fix |
+| --- | --- | --- | --- |
+| `XMLESS1100` | Error | '*type*' has more than one constructor that can bind its members. Mark only one with [XmlConstructor]. | Two constructors are marked `[XmlConstructor]`. Or none is marked, and the type has more than one public constructor with parameters and no public parameterless one. |
+| `XMLESS1101` | Error | '*type*' has no public constructor. Mark a constructor with [XmlConstructor]. | A class has no `[XmlConstructor]`, no public constructor, and no parameterless constructor that is public or internal, so nothing can create it. A constructor that isn't public is called through an accessor when it's marked. Adding a public parameterless constructor also fixes it. |
+| `XMLESS1102` | Error | Constructor parameter '*parameter*' of '*type*' is not a serialized member. Give it a default value. | A parameter of the constructor the object is created through matches no member by C# name or XML name, so the document can't fill it. The serializer throws a `NotSupportedException` when the type is first used. Renaming the parameter to match a member also fixes it. |
+
+## Member mapping
+
+These rules are about how a member is mapped to the document.
+
+### Placement
+
+| ID | Severity | Message | Cause and fix |
+| --- | --- | --- | --- |
+| `XMLESS2000` | Error | '*type*.*member*' has a complex type and is mapped as an XML attribute. Map it with [XmlElement]. | A member with `[XmlAttribute]` has a type that isn't a simple value and has no `[XmlConverter]`. The serializer throws a `NotSupportedException` when the type is first used. Giving the type a converter also fixes it. |
+| `XMLESS2001` | Error | '*type*.*member*' has a complex type and is mapped as XML text. Map it with [XmlElement]. | A member with `[XmlText]` or `[XmlCData]` has a type that isn't a simple value and has no `[XmlConverter]`. The serializer throws a `NotSupportedException` when the type is first used. Giving the type a converter also fixes it. |
+| `XMLESS2002` | Error | '*type*' maps more than one member to its text. Keep [XmlText] and [XmlCData] on one member. | An element has one text content. The serializer throws a `NotSupportedException` when the type is first used. |
+| `XMLESS2003` | Error | '*member*' has both [*first*] and [*second*]. Remove [*second*]. | A member has two attributes that each say where it goes: extension data, mixed content, text (`[XmlText]` or `[XmlCData]`), an attribute, an element, a wrapper, or the items of a collection, in that order; the message names the earlier place first and removes the later one. `[XmlArrayItem]` goes with `[XmlElement]` and with `[XmlArray]`. Any other pair throws a `NotSupportedException` the first time the type is used. That includes `[XmlArray]` with `[XmlElement]` or `[XmlElement<T>]`, whether or not the member is a collection, as `System.Xml.Serialization` does. Keep `[XmlArray]` to write the items in a wrapper element, with `[XmlArrayItem]` to name them, or `[XmlElement]` to write them with none. A member with more than two gets one diagnostic for each pair, and the exception names the pair in the first. A member the serializer never maps, such as one marked `[XmlIgnore]`, isn't reported, because the serializer doesn't look at its attributes. `IsNullable` on a member this rule reports isn't looked at either, so `XMLESS2200` to `XMLESS2203` say nothing about it. |
+
+### Required, ignored, and included members
+
+| ID | Severity | Message | Cause and fix |
+| --- | --- | --- | --- |
+| `XMLESS2100` | Error | '*member*' is required and has XmlIgnoreCondition.*condition*. Remove [XmlIgnore]. | A required member is marked `[XmlIgnore]` or `[XmlIgnore(Condition = XmlIgnoreCondition.WhenReading)]`. The document can never give it a value, and the serializer throws an `InvalidOperationException` when the type is first used. Removing `required` or `[XmlRequired]` instead also fixes it. A member ignored when reading isn't reported when a parameter of the constructor the object is created through fills it, because that parameter is still filled. Nor is it reported when the serializer refuses the type for something else first. A parameter fills the member it matches by C# name or XML name, so a member whose XML name comes from a naming policy isn't reported when a parameter matches no member. The diagnostic is on the type, and an inherited member is reported on each type that inherits it. See [Required properties](/guides/required-properties). |
+
+### Null and nil
+
+| ID | Severity | Message | Cause and fix |
+| --- | --- | --- | --- |
+| `XMLESS2200` | Error | '*member*' sets XmlElementAttribute.IsNullable to true, and its type '*type*' cannot be null. Declare it as '*type*?'. | A member that may be nil must be able to hold `null`. The serializer throws an `InvalidOperationException` when the type is first used. Removing `IsNullable` also fixes it. |
+| `XMLESS2201` | Warning | *attribute*.IsNullable on '*member*' has no effect because *reason*. Remove IsNullable. | The member is not mapped (it's ignored, or isn't public and isn't marked `[XmlInclude]`), its type can't be `null`, or `[XmlArray]` sets it on a member that isn't a collection the attribute wraps. |
+| `XMLESS2202` | Warning | *attribute*.IsNullable is false on '*member*', and its ignore condition is XmlIgnoreCondition.Never. Remove IsNullable. | `IsNullable = false` says the element is never nil, and `[XmlIgnore(Condition = Never)]` says a `null` is always written, so a `null` is left out after all. Removing `IsNullable` writes it as nil; setting the condition to `WhenWritingNull` keeps it left out and says so. See [Handle null values](/guides/null-and-nil#say-whether-an-element-may-be-nil). |
+| `XMLESS2203` | Error | '*member*' sets XmlElementAttribute.IsNullable to both true and false. Set the same value on each. | The `[XmlElement<T>]` attributes of one member disagree. The serializer throws an `InvalidOperationException` when the type is first used. Setting it on one attribute only also fixes it. See [Handle null values](/guides/null-and-nil#say-whether-an-element-may-be-nil). |
+
+## Names and namespaces
+
+These rules are about the XML names and namespaces a type maps to.
+
+### XML names
+
+| ID | Severity | Message | Cause and fix |
+| --- | --- | --- | --- |
+| `XMLESS3000` | Error | The XML name '*name*' of '*member*' is not valid. Set a valid name with [XmlPropertyName]. | The name of a member, after the naming policy, can't be an element or attribute name. When the name comes from `[XmlElement]` or `[XmlAttribute]`, correct it there. |
+
+### The document element
+
+| ID | Severity | Message | Cause and fix |
+| --- | --- | --- | --- |
+| `XMLESS3100` | Error | '*type*' sets both XmlRootAttribute.Namespace and InheritNamespace. Remove InheritNamespace. | `[XmlRoot]` names a namespace, an empty string included, and also asks for the base class's. The serializer throws an `InvalidOperationException` when it first uses the type. To take the base class's namespace instead, remove `Namespace`. See [Customize names](/guides/customize-names#how-a-name-is-chosen). |
+| `XMLESS3101` | Error | '*type*' sets XmlRootAttribute.InheritNamespace and has no base class. Remove InheritNamespace. | `InheritNamespace` is on a struct, an interface, or a class that derives directly from `object`, so there's no namespace to inherit. The serializer throws an `InvalidOperationException` when it first uses the type. To name a namespace, set `Namespace`. |
+
+## Polymorphism
+
+These rules are about how derived types are declared.
+
+### Derived type declarations
+
+| ID | Severity | Message | Cause and fix |
+| --- | --- | --- | --- |
+| `XMLESS4000` | Error | '*type*' uses XmlIncludeAttribute. Replace it with [XmlDerivedType]. | The type or one of its members carries `System.Xml.Serialization.XmlIncludeAttribute`, which this library doesn't read, or a type carries this library's `[XmlInclude]`, which includes a member, not a derived type. See [Polymorphism](/guides/polymorphism). |
+
+## XSD input
+
+<Warning>
+Generating types from a schema is a preview feature, and its rules can change between releases. See [Generate types from an XSD](/guides/xsd-source-generation).
+</Warning>
+
+These rules are about a schema that is wrong: a file the generator can't use, or a schema that XML Schema doesn't allow. Each one points at the place in the `.xsd` file it's about.
+
+### Schema files
+
+| ID | Severity | Message | Cause and fix |
+| --- | --- | --- | --- |
+| `XMLESS8000` | Error | Varies, for example: Schema '*file*' contains a DTD. Remove the DTD. | The `.xsd` file is empty, can't be read, isn't well formed, contains a DTD, or isn't a schema (its document element isn't `xs:schema`). Or an `xs:include` or `xs:import` has no `schemaLocation`, has one with a URI scheme, or names a file that isn't an `.xsd` item of the project. Schemas are never downloaded, and nothing is generated from the file. See [Generate types from an XSD](/guides/xsd-source-generation). |
+
+### Invalid schemas
+
+| ID | Severity | Message | Cause and fix |
+| --- | --- | --- | --- |
+| `XMLESS8100` | Error | The schema name '*name*' is not a valid XML name. Rename it. | A schema declares or refers to an element or attribute with a name that isn't a valid XML name. Nothing is generated for it. |
+| `XMLESS8101` | Warning | Varies, for example: The element '*name*' that '*owner*' refers to is not in the schema. Declare a global element named '*name*'. | The schema has something XML Schema doesn't allow: a declaration with no name, a reference with no `ref`, a derivation with no `base`, occurrences that aren't numbers, a type, element, attribute or group that isn't in the schema, an undeclared prefix, an element outside the XML Schema namespace or where its parent can't hold it, an identity constraint outside an element, a `substitutionGroup` on a local element, or an element of a substitution group whose type doesn't derive from the head's. The construct is left out: a reference to a missing type or element is generated as a `string`, a missing group or base adds no members, and a substitution group whose types don't agree is held by an `object` member. The rest of the schema is still generated. |
+| `XMLESS8102` | Error | The complex type '*name*' is defined more than once. Remove one definition. | A schema, with the files it includes, defines two complex types of one name. The first is generated. |
+
+## XSD output
+
+<Warning>
+Generating types from a schema is a preview feature, and its rules can change between releases. See [Generate types from an XSD](/guides/xsd-source-generation).
+</Warning>
+
+These rules are about a valid schema whose generated types can't follow it exactly. A Fidelity or Not acted on message says what the generated types do and asks for no change, because the schema is right.
+
+### Generated names
+
+| ID | Severity | Message | Cause and fix |
+| --- | --- | --- | --- |
+| `XMLESS9000` | Error | The generated C# name '*name*' is used more than once. Rename one of the schema components that produce it. | Two schema components produce the same C# name: two types in one C# namespace, two members of one class (an element and an attribute of the same name, or a member named like its class), or two values of one enumeration. The second isn't generated. Schema files that generate into different namespaces may each have a class of the same name, so giving one file its own namespace also fixes it. |
+
+### Fidelity
+
+| ID | Severity | Message | Cause and fix |
+| --- | --- | --- | --- |
+| `XMLESS9100` | Warning | Varies, for example: The repeating xs:group in '*owner*' is generated as one list per element, so their order is not kept. | A valid schema allows a document that the generated classes can't read or write as it describes: several global elements share one type and its class has one root name, a repeating group holds a wildcard or one element name with two types and loses the order of its elements, open content allows elements that no member keeps, or an `xs:redefine` brings in components that aren't generated. See [Limitations](/guides/xsd-source-generation#limitations). |
+
+### Not acted on
+
+| ID | Severity | Message | Cause and fix |
+| --- | --- | --- | --- |
+| `XMLESS9200` | Information | Varies, for example: The default value '*value*' of '*name*' is not applied to the generated member. | A valid schema says something the generated code doesn't act on, and the documents it reads and writes stay the same: `xs:notation`, `xs:assert`, a restriction of a complex type (generated as a derived class), a choice whose alternatives aren't single elements (generated as optional members), or a `default` or `fixed` value with no C# constant. See [Limitations](/guides/xsd-source-generation#limitations). |
+
+## See also
+
+<Columns cols={2}>
+  <Card title="Use source generation" icon="wand-magic-sparkles" href="/guides/source-generation">
+    Declare a context and list your types.
+  </Card>
+  <Card title="Generate types from an XSD" icon="file-code" href="/guides/xsd-source-generation">
+    Let the generator write the classes from a schema.
+  </Card>
+</Columns>

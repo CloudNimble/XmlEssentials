@@ -1,130 +1,169 @@
 ---
 title: "How to serialize with streams, pipes, and async sequences"
 sidebarTitle: "Streams and pipes"
-description: "Serialize to and from streams and pipes without blocking, and read or write a long sequence one value at a time with IAsyncEnumerable."
+description: "Read a large XML file or request body one value at a time with IAsyncEnumerable, write values as they arrive, and serialize to streams without blocking."
 icon: "water"
 ---
 
 This article shows how to use `XmlSerializer` with a `Stream`, a `PipeReader`, or a `PipeWriter`, and how to move a sequence of values through one of them without holding the whole sequence in memory. You need it for HTTP bodies, files, sockets, and feeds that are too large or too slow to treat as one string.
 
-The method names are the ones System.Text.Json uses: `SerializeAsync`, `DeserializeAsync`, `SerializeAsyncEnumerable`, and `DeserializeAsyncEnumerable`. The examples use this type:
+The method names are the ones System.Text.Json uses: `SerializeAsync`, `DeserializeAsync`, `SerializeAsyncEnumerable`, and `DeserializeAsyncEnumerable`. The examples read and write boiler telemetry from the samples project's [*artifacts/telemetry*](https://github.com/CloudNimble/XmlEssentials/tree/main/src/CloudNimble.XmlEssentials.Samples/artifacts/telemetry) folder, one `Reading` element per half hour:
+
+```xml boiler-readings.xml
+<?xml version="1.0" encoding="utf-8"?>
+<Readings xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" site="plant-3" exported="2026-03-15T00:05:00Z">
+  <Reading><Sensor>boiler-1</Sensor><Time>2026-03-14T00:00:00Z</Time><Celsius>70.5</Celsius></Reading>
+  <Reading><Sensor>boiler-1</Sensor><Time>2026-03-14T00:30:00Z</Time><Celsius>70.25</Celsius></Reading>
+```
 
 ```csharp SensorReading.cs
+[XmlRoot("Reading")]
 public sealed class SensorReading
 {
     public string? Sensor { get; set; }
 
-    public double Value { get; set; }
+    public DateTimeOffset Time { get; set; }
+
+    public double Celsius { get; set; }
 }
 ```
 
-## Serialize one document to a stream
+## Read a large file one value at a time
 
-`SerializeAsync` writes one document to a stream, and `DeserializeAsync` reads one document from a stream. Neither blocks a thread while the stream is busy.
+`DeserializeAsyncEnumerable` returns an `IAsyncEnumerable<T>` that produces each child of the document element as soon as the stream has delivered all of its bytes. Memory use stays the same however long the file is. This sample reads a day of readings and reports the ones above 85 °C:
 
 ```csharp Program.cs
-var reading = new SensorReading { Sensor = "boiler", Value = 71.5 };
+int count = 0;
 
-using var stream = new MemoryStream();
-await XmlSerializer.SerializeAsync(stream, reading);
-output.WriteLine(Encoding.UTF8.GetString(stream.ToArray()));
+await using FileStream file = File.OpenRead(path);
+try
+{
+    await foreach (SensorReading? reading in XmlSerializer.DeserializeAsyncEnumerable<SensorReading>(file, cancellationToken: cancellationToken))
+    {
+        if (reading is null)
+        {
+            output.WriteLine("A reading is missing");
+            continue;
+        }
 
-stream.Position = 0;
-SensorReading? copy = await XmlSerializer.DeserializeAsync<SensorReading>(stream);
-output.WriteLine($"{copy!.Sensor}: {copy.Value}");
+        count++;
+        if (reading.Celsius > 85)
+        {
+            output.WriteLine($"{reading.Time:HH:mm} {reading.Sensor} is at {reading.Celsius} C");
+        }
+    }
+}
+catch (XmlException ex)
+{
+    output.WriteLine($"The export breaks off after {count} readings: {ex.Message}");
+    return;
+}
+
+output.WriteLine($"{count} readings");
 ```
 
-The code produces the following output:
+For *boiler-readings.xml*, the code produces the following output:
 
 ```text
-<?xml version="1.0" encoding="utf-8"?><SensorReading><Sensor>boiler</Sensor><Value>71.5</Value></SensorReading>
-boiler: 71.5
+12:00 boiler-1 is at 85.5 C
+12:30 boiler-1 is at 87.25 C
+A reading is missing
+13:30 boiler-1 is at 86 C
+47 readings
 ```
 
-The stream carries UTF-8. Both methods leave the stream open, so you decide when to dispose it.
+The reading at 13:00 is `<Reading xsi:nil="true" />`, which arrives as `null`.
 
-<Note>
-These two methods are asynchronous, but they are not incremental. `SerializeAsync` builds the document in a pooled buffer and then writes it to the stream with one asynchronous write. `DeserializeAsync` reads the stream to its end into a pooled buffer and then deserializes. Memory use grows with the size of the document. `XmlSerializerOptions.MaxDocumentByteCount` stops a read as soon as the limit is exceeded. To process a large document piece by piece, use the sequence methods in the next section.
-</Note>
+An export that was cut off in transfer, *boiler-readings-truncated.xml*, ends in the middle of the fifteenth reading. The loop has already received the fourteen complete readings when the reader reaches the end of the file:
 
-The synchronous overloads, `Serialize(Stream, ...)` and `Deserialize<T>(Stream, ...)`, are the blocking equivalents.
+```text
+The export breaks off after 14 readings: Unexpected end of XML. Path: /Reading | LineNumber: 17 | BytePositionInLine: 74.
+```
+
+Know the following about reading a sequence:
+
+- `DeserializeAsyncEnumerable` reads every child of the document element as a `T`. It doesn't check the name of the document element or the names of its children, so it reads a sequence that another system wrapped in an element of its own, such as `<Readings>`.
+- A value that can't be read throws `XmlException` when the reader reaches it. The values before it have already been returned to your loop.
+
+### Cancel the read
+
+Every asynchronous method takes a `CancellationToken`. The token is passed to the stream's read and write calls, and the sequence methods also check it between values. A canceled operation throws `OperationCanceledException`, which the sample above lets propagate to its caller, such as an ASP.NET Core request that was aborted. Values that were already produced stay valid.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/19_Streaming.cs)
 
-## Write and read a sequence
+## Write values as they arrive
 
-`SerializeAsyncEnumerable` takes an `IAsyncEnumerable<T>` and writes each value as it arrives. `DeserializeAsyncEnumerable` returns an `IAsyncEnumerable<T>` that produces each value as soon as the stream has delivered all of its bytes. By default, the values are the children of one document element.
-
-The examples use this method as the source of values:
+`SerializeAsyncEnumerable` takes an `IAsyncEnumerable<T>` and writes each value as it arrives. This sample writes readings from a sensor straight to a file:
 
 ```csharp Program.cs
-private static async IAsyncEnumerable<SensorReading> ReadSensor([EnumeratorCancellation] CancellationToken cancellationToken = default)
+await using FileStream file = File.Create(path);
+await XmlSerializer.SerializeAsyncEnumerable(file, ReadSensorAsync());
+```
+
+`ReadSensorAsync` stands in for the device:
+
+```csharp Program.cs
+private static async IAsyncEnumerable<SensorReading> ReadSensorAsync()
 {
-    double[] values = [71.5, 72.25, 73];
+    double[] values = [69.25, 69, 68.75];
+    var time = new DateTimeOffset(2026, 3, 15, 2, 0, 0, TimeSpan.Zero);
+
     foreach (double value in values)
     {
         await Task.Yield();
-        cancellationToken.ThrowIfCancellationRequested();
-        yield return new SensorReading { Sensor = "boiler", Value = value };
+        yield return new SensorReading { Sensor = "boiler-1", Time = time, Celsius = value };
+        time = time.AddMinutes(30);
     }
 }
 ```
 
-```csharp Program.cs
-using var stream = new MemoryStream();
-await XmlSerializer.SerializeAsyncEnumerable(stream, ReadSensor());
-output.WriteLine(Encoding.UTF8.GetString(stream.ToArray()));
+The file contains:
 
-stream.Position = 0;
-await foreach (SensorReading? reading in XmlSerializer.DeserializeAsyncEnumerable<SensorReading>(stream))
-{
-    output.WriteLine($"{reading!.Sensor}: {reading.Value}");
-}
-```
-
-The code produces the following output:
-
-```text
-<?xml version="1.0" encoding="utf-8"?><ArrayOfSensorReading><SensorReading><Sensor>boiler</Sensor><Value>71.5</Value></SensorReading><SensorReading><Sensor>boiler</Sensor><Value>72.25</Value></SensorReading><SensorReading><Sensor>boiler</Sensor><Value>73</Value></SensorReading></ArrayOfSensorReading>
-boiler: 71.5
-boiler: 72.25
-boiler: 73
+```xml readings.xml
+<?xml version="1.0" encoding="utf-8"?><ArrayOfReading><Reading><Sensor>boiler-1</Sensor><Time>2026-03-15T02:00:00+00:00</Time><Celsius>69.25</Celsius></Reading><Reading><Sensor>boiler-1</Sensor><Time>2026-03-15T02:30:00+00:00</Time><Celsius>69</Celsius></Reading><Reading><Sensor>boiler-1</Sensor><Time>2026-03-15T03:00:00+00:00</Time><Celsius>68.75</Celsius></Reading></ArrayOfReading>
 ```
 
 Know the following about the wrapped form:
 
 - The document element is named `ArrayOf` followed by the root name of `T` with a capital first letter, which is the name a `List<T>` or a `T[]` has at the root. The whole name then goes through the element naming policy, so under `CamelCase` it starts with `arrayOf`. Each value is written under the root name of `T`. You can't change the wrapper's name. The wrapper is in the same namespace as the values, so `XmlSerializerOptions.DefaultNamespace` is declared once, on the wrapper.
 - With a `ReferenceHandler`, the values of the document share one set of references: an object that two values hold is written once, and it is read back as one object. With `topLevelValues` each value is a document of its own, with references of its own.
-- `DeserializeAsyncEnumerable` reads every child of the document element as a `T`. It doesn't check the name of the document element or the names of its children, so it can read a sequence that another system wrapped in an element of its own, such as `<Feed>`.
-- `Deserialize<List<T>>` and `Deserialize<T[]>` read this document, and `DeserializeAsyncEnumerable` reads what `Serialize` writes for a `List<T>` or a `T[]`: the three write the same thing.
+- `Deserialize<List<T>>` and `Deserialize<T[]>` read this document whole, and `Serialize` writes the same document for a `List<T>` or a `T[]`, so `DeserializeAsyncEnumerable` reads what they write.
 - An empty sequence writes an empty document element, and reading it produces no values.
+- When a write is canceled, or fails for any other reason, the bytes that were already passed to the stream stay there. For the wrapped form, that means the stream can hold a document with no end tag. Discard the output of a failed write.
 
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/19_Streaming.cs)
+## Append to a log of documents
 
-## Write each value as its own document
-
-Pass `topLevelValues: true` to write every value as a complete document, one after another in the same stream. This is the counterpart of the JSON Lines form that System.Text.Json reads and writes with the parameter of the same name. It suits a log or a feed that is appended to and never closed.
+Pass `topLevelValues: true` to write every value as a complete document, one after another in the same stream. This is the counterpart of the JSON Lines form that System.Text.Json reads and writes with the parameter of the same name. It suits a log that is appended to and never closed, such as *telemetry/boiler-log.xml*, which holds four readings, one document per line:
 
 ```csharp Program.cs
-using var stream = new MemoryStream();
-await XmlSerializer.SerializeAsyncEnumerable(stream, ReadSensor(), topLevelValues: true);
-output.WriteLine(Encoding.UTF8.GetString(stream.ToArray()));
-
-stream.Position = 0;
-await foreach (SensorReading? reading in XmlSerializer.DeserializeAsyncEnumerable<SensorReading>(stream, topLevelValues: true))
+await using (FileStream log = new(path, FileMode.Append))
 {
-    output.WriteLine($"{reading!.Sensor}: {reading.Value}");
+    await XmlSerializer.SerializeAsyncEnumerable(log, ReadSensorAsync(), topLevelValues: true);
 }
+
+int count = 0;
+await using FileStream file = File.OpenRead(path);
+await foreach (SensorReading? reading in XmlSerializer.DeserializeAsyncEnumerable<SensorReading>(file, topLevelValues: true))
+{
+    count++;
+}
+
+output.WriteLine($"The log holds {count} readings");
 ```
 
 The code produces the following output:
 
 ```text
-<?xml version="1.0" encoding="utf-8"?><SensorReading><Sensor>boiler</Sensor><Value>71.5</Value></SensorReading><?xml version="1.0" encoding="utf-8"?><SensorReading><Sensor>boiler</Sensor><Value>72.25</Value></SensorReading><?xml version="1.0" encoding="utf-8"?><SensorReading><Sensor>boiler</Sensor><Value>73</Value></SensorReading>
-boiler: 71.5
-boiler: 72.25
-boiler: 73
+The log holds 7 readings
 ```
+
+The three new documents are appended to the file, each with its own declaration:
+
+```xml boiler-log.xml
+<?xml version="1.0" encoding="utf-8"?><Reading><Sensor>boiler-1</Sensor><Time>2026-03-15T02:00:00+00:00</Time><Celsius>69.25</Celsius></Reading><?xml version="1.0" encoding="utf-8"?><Reading><Sensor>boiler-1</Sensor><Time>2026-03-15T02:30:00+00:00</Time><Celsius>69</Celsius></Reading><?xml version="1.0" encoding="utf-8"?><Reading><Sensor>boiler-1</Sensor><Time>2026-03-15T03:00:00+00:00</Time><Celsius>68.75</Celsius></Reading>
+```
+
+If a process stops in the middle of an entry, as it did in *telemetry/boiler-log-interrupted.xml*, the entries appended after it run on from the broken one, and reading the log throws an `XmlException` when the reader reaches it. The entries before it have already been returned to the loop.
 
 <Warning>
 A stream of several documents is not one well-formed XML document, and an ordinary XML parser rejects it. Use this form only when both ends agree on it.
@@ -143,9 +182,29 @@ Compare the two forms:
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/19_Streaming.cs)
 
-## Use pipes
+## Read a request body from a pipe
 
-`System.IO.Pipelines` is the I/O model that ASP.NET Core uses for request and response bodies. The serializer accepts both ends of a pipe:
+`System.IO.Pipelines` is the I/O model that ASP.NET Core uses for request and response bodies: `HttpRequest.BodyReader` is a `PipeReader`. Pass it as it is:
+
+```csharp Program.cs
+int count = 0;
+await foreach (SensorReading? reading in XmlSerializer.DeserializeAsyncEnumerable<SensorReading>(body, topLevelValues: false))
+{
+    count++;
+}
+
+output.WriteLine($"Received {count} readings");
+```
+
+For a body that holds *boiler-readings.xml*, the code produces the following output:
+
+```text
+Received 48 readings
+```
+
+The count includes the nil reading. If the client disconnects partway, as *boiler-readings-truncated.xml* simulates, the loop throws `XmlException` with the message `Unexpected end of XML. Path: /Reading | LineNumber: 17 | BytePositionInLine: 74.`
+
+The serializer accepts both ends of a pipe:
 
 | To do this | Call |
 | --- | --- |
@@ -155,75 +214,49 @@ Compare the two forms:
 | Write a sequence | `SerializeAsyncEnumerable(PipeWriter, values, topLevelValues, ...)` |
 | Read a sequence | `DeserializeAsyncEnumerable<T>(PipeReader, topLevelValues, ...)` |
 
-The pipe overloads of the sequence methods that take options require the `topLevelValues` argument. In the next example, one task writes a sequence to a pipe while the calling method reads it from the other end.
+The pipe overloads of the sequence methods that take options require the `topLevelValues` argument. The serializer doesn't complete either end of the pipe. When you write to a pipe yourself, complete the writer when you have written everything, or the reader never sees the end of the data.
+
+## Serialize one document to a stream
+
+`SerializeAsync` writes one document to a stream, and `DeserializeAsync` reads one document from a stream. Neither blocks a thread while the stream is busy. This sample keeps a checkpoint: it loads the reading the previous run saved and saves the newest one in its place.
 
 ```csharp Program.cs
-var pipe = new Pipe();
-
-Task writing = WriteAndComplete(pipe.Writer);
-await foreach (SensorReading? reading in XmlSerializer.DeserializeAsyncEnumerable<SensorReading>(pipe.Reader, topLevelValues: false))
+SensorReading? last;
+await using (FileStream file = File.OpenRead(path))
 {
-    output.WriteLine($"{reading!.Sensor}: {reading.Value}");
+    last = await XmlSerializer.DeserializeAsync<SensorReading>(file);
 }
 
-await writing;
-await pipe.Reader.CompleteAsync();
-```
+output.WriteLine(last is null ? "First run" : $"Resuming after {last.Time:yyyy-MM-dd HH:mm}");
 
-```csharp Program.cs
-private static async Task WriteAndComplete(PipeWriter writer)
+var newest = new SensorReading { Sensor = "boiler-1", Time = new DateTimeOffset(2026, 3, 15, 2, 0, 0, TimeSpan.Zero), Celsius = 69.25 };
+await using (FileStream file = File.Create(path))
 {
-    await XmlSerializer.SerializeAsyncEnumerable(writer, ReadSensor(), topLevelValues: false);
-    await writer.CompleteAsync();
+    await XmlSerializer.SerializeAsync(file, newest);
 }
 ```
 
-The code produces the following output:
+For *telemetry/checkpoint.xml*, the code produces the following output:
 
 ```text
-boiler: 71.5
-boiler: 72.25
-boiler: 73
+Resuming after 2026-03-14 23:30
 ```
 
-The serializer doesn't complete either end of the pipe. Complete the writer when you have written everything, or the reader never sees the end of the data.
+The file then contains:
 
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/19_Streaming.cs)
-
-## Cancel an operation
-
-Every asynchronous method takes a `CancellationToken`. The token is passed to the stream's read and write calls, and the sequence methods also check it between values. A canceled operation throws `OperationCanceledException`.
-
-```csharp Program.cs
-using var stream = new MemoryStream();
-await XmlSerializer.SerializeAsyncEnumerable(stream, ReadSensor());
-stream.Position = 0;
-
-using var cancellation = new CancellationTokenSource();
-try
-{
-    await foreach (SensorReading? reading in XmlSerializer.DeserializeAsyncEnumerable<SensorReading>(stream, cancellationToken: cancellation.Token))
-    {
-        output.WriteLine($"{reading!.Sensor}: {reading.Value}");
-        cancellation.Cancel();
-    }
-}
-catch (OperationCanceledException)
-{
-    output.WriteLine("Canceled");
-}
+```xml checkpoint.xml
+<?xml version="1.0" encoding="utf-8"?><Reading><Sensor>boiler-1</Sensor><Time>2026-03-15T02:00:00+00:00</Time><Celsius>69.25</Celsius></Reading>
 ```
 
-The code produces the following output:
+A first run starts from *checkpoint-none.xml*, whose document element is marked `xsi:nil="true"`; `DeserializeAsync` returns `null` and the sample prints `First run`.
 
-```text
-boiler: 71.5
-Canceled
-```
+The stream carries UTF-8. Both methods leave the stream open, so you decide when to dispose it.
 
-The loop receives the first reading, cancels, and never sees the second one. Values that were already produced stay valid.
+<Note>
+These two methods are asynchronous, but they are not incremental. `SerializeAsync` builds the document in a pooled buffer and then writes it to the stream with one asynchronous write. `DeserializeAsync` reads the stream to its end into a pooled buffer and then deserializes. Memory use grows with the size of the document. `XmlSerializerOptions.MaxDocumentByteCount` stops a read as soon as the limit is exceeded. To process a large document piece by piece, use the sequence methods above.
+</Note>
 
-When a write is canceled, or fails for any other reason, the bytes that were already passed to the stream stay there. For the wrapped form, that means the stream can hold a document with no end tag. Discard the output of a failed write.
+The synchronous overloads, `Serialize(Stream, ...)` and `Deserialize<T>(Stream, ...)`, are the blocking equivalents.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/19_Streaming.cs)
 
@@ -250,7 +283,7 @@ The stream overloads of every method on this page, and the `PipeReader` overload
     Write objects to strings, byte arrays, and writers.
   </Card>
   <Card title="Deserialize" icon="arrow-right-to-bracket" href="/guides/deserialize">
-    Read objects from strings, UTF-8 bytes, and readers.
+    Read objects from files, UTF-8 bytes, and readers.
   </Card>
   <Card title="Collections" icon="list" href="/guides/collections">
     Serialize lists and arrays that fit in memory.

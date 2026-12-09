@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The temperature a building controller holds the server room at. -->
+<Temperature>
+  <Unit>C</Unit>
+  <Degrees>21.5</Degrees>
+</Temperature>

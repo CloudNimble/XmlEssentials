@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by a carrier's older system: a braced GUID, 1 for yes, a padded number, an enum number, and wrapped base64. -->
+<Manifest>
+  <Id>{0F8FAD5B-D9CB-469F-A165-70867728950E}</Id>
+  <Shipped>2026-03-14T09:30:00Z</Shipped>
+  <TransitTime>PT90M</TransitTime>
+  <Insured>1</Insured>
+  <Parcels> +003 </Parcels>
+  <WeightKg>12.5</WeightKg>
+  <DeclaredValue>1465.28</DeclaredValue>
+  <Status>2</Status>
+  <Options>Express Insured</Options>
+  <Signature>
+    AQIDBAUG
+    BwgJCg==
+  </Signature>
+  <TrackingUrl>https://track.contoso.example/CF-88412-7Q?lang=en&amp;view=full</TrackingUrl>
+</Manifest>

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Exported from the logistics system. Sites surveyed since 2025 also record their altitude in meters. -->
+<Warehouses>
+  <Warehouse>
+    <Name>SEA-1</Name>
+    <Location>
+      <Lat>47.5806</Lat>
+      <Lon>-122.3343</Lon>
+    </Location>
+  </Warehouse>
+  <Warehouse>
+    <Name>SEA-2</Name>
+    <Location>
+      <Lat>47.3809</Lat>
+      <Lon>-122.2348</Lon>
+    </Location>
+  </Warehouse>
+  <Warehouse>
+    <Name>PDX-1</Name>
+    <Location>
+      <Lat>45.5898</Lat>
+      <Lon>-122.5951</Lon>
+    </Location>
+  </Warehouse>
+  <Warehouse>
+    <Name>SFO-1</Name>
+    <Location>
+      <Lat>37.7272</Lat>
+      <Lon>-122.3913</Lon>
+      <Alt>4</Alt>
+    </Location>
+  </Warehouse>
+  <Warehouse>
+    <Name>DEN-1</Name>
+    <Location>
+      <Lon>-104.9903</Lon>
+      <Lat>39.7392</Lat>
+      <Alt>1609</Alt>
+    </Location>
+  </Warehouse>
+</Warehouses>

@@ -28,11 +28,11 @@ namespace CloudNimble.XmlEssentials.Tests
 
         #region Fields
 
-        private const string Always = "' is required, and its ignore condition is XmlIgnoreCondition.Always, so it would never be read";
+        private const string Always = "' is required and has XmlIgnoreCondition.Always. Remove [XmlIgnore].";
 
         private const string Head = "using System.Collections.Generic;\nusing CloudNimble.Text.Xml.Serialization;\n";
 
-        private const string WhenReading = "' is required, and its ignore condition is XmlIgnoreCondition.WhenReading, so it would never be read";
+        private const string WhenReading = "' is required and has XmlIgnoreCondition.WhenReading. Remove [XmlIgnore].";
 
         #endregion
 
@@ -61,7 +61,7 @@ namespace CloudNimble.XmlEssentials.Tests
         [DataRow("public Bad(string other = \"\") { Name = other; }\n[XmlRequired, XmlIgnore(Condition = XmlIgnoreCondition.WhenReading), XmlElement(\"n\")] public string Name { get; }", DisplayName = "a parameter that matches nothing, and a member a naming policy does not name")]
         public async Task AConstructorParameter_ThatFillsNothing_LeavesTheMemberReported(string members)
         {
-            (await Analyze("public sealed class Bad\n{\n" + members + "\n}")).Should().Equal("Error XMLESS017 2:Bad 'Bad.Name" + WhenReading);
+            (await Analyze("public sealed class Bad\n{\n" + members + "\n}")).Should().Equal("Error XMLESS2100 2:Bad 'Bad.Name" + WhenReading);
         }
 
         [TestMethod]
@@ -90,7 +90,7 @@ namespace CloudNimble.XmlEssentials.Tests
                 + "    public Fine(string full_name = \"\") { FullName = full_name; }\n"
                 + "    [XmlRequired, XmlIgnore(Condition = XmlIgnoreCondition.WhenReading), XmlAttribute] public string FullName { get; }\n"
                 + "    [XmlRequired, XmlIgnore(Condition = XmlIgnoreCondition.WhenReading), " + text + "] public string Body { get; } = \"\";\n"
-                + "}")).Should().Equal("Error XMLESS017 2:Fine 'Fine.Body" + WhenReading);
+                + "}")).Should().Equal("Error XMLESS2100 2:Fine 'Fine.Body" + WhenReading);
         }
 
         [TestMethod]
@@ -114,7 +114,7 @@ namespace CloudNimble.XmlEssentials.Tests
                 + "public abstract class Round : Shape { }\n"
                 + "public sealed class Circle : Round { public Circle(string name) { Name = name; } }\n"
                 + "[XmlPolymorphic(InferClosedTypePolymorphism = true)] public abstract class Inferred { [XmlRequired, XmlIgnore] public string Code { get; set; } = \"\"; }"))
-                .Should().Equal("Error XMLESS017 2:Shape 'Shape.Name" + WhenReading, "Error XMLESS017 3:Round 'Round.Name" + WhenReading, "Error XMLESS017 5:Inferred 'Inferred.Code" + Always);
+                .Should().Equal("Error XMLESS2100 2:Shape 'Shape.Name" + WhenReading, "Error XMLESS2100 3:Round 'Round.Name" + WhenReading, "Error XMLESS2100 5:Inferred 'Inferred.Code" + Always);
         }
 
         [TestMethod]
@@ -131,7 +131,7 @@ namespace CloudNimble.XmlEssentials.Tests
             // A member that is always ignored is never read, and a constructor parameter of its name is given the
             // default of its type, so a requirement can never be met. The binder refuses it before it looks at anything
             // else about the type. No context lists the type.
-            (await Analyze(types)).Should().Equal("Error XMLESS017 2:Bad 'Bad.Name" + Always);
+            (await Analyze(types)).Should().Equal("Error XMLESS2100 2:Bad 'Bad.Name" + Always);
         }
 
         [TestMethod]
@@ -140,7 +140,7 @@ namespace CloudNimble.XmlEssentials.Tests
             // The parameter of a member that is always ignored is given the default of its type, not a value from the
             // document.
             (await Analyze("public sealed class Bad\n{\n    public Bad(string name) { Name = name; }\n    [XmlRequired, XmlIgnore] public string Name { get; }\n}"))
-                .Should().Equal("Error XMLESS017 2:Bad 'Bad.Name" + Always);
+                .Should().Equal("Error XMLESS2100 2:Bad 'Bad.Name" + Always);
         }
 
         [TestMethod]
@@ -151,7 +151,7 @@ namespace CloudNimble.XmlEssentials.Tests
                 + "    [XmlRequired, XmlIgnore(Condition = XmlIgnoreCondition.WhenReading)] public string Name { get; }\n"
                 + "    [XmlRequired, XmlIgnore(Condition = XmlIgnoreCondition.WhenReading)] public string Other { get; }\n"
                 + "    [XmlRequired, XmlIgnore(Condition = XmlIgnoreCondition.WhenReading)] public string Third { get; }\n"
-                + "}")).Should().Equal("Error XMLESS017 2:Bad 'Bad.Third" + WhenReading);
+                + "}")).Should().Equal("Error XMLESS2100 2:Bad 'Bad.Third" + WhenReading);
         }
 
         [TestMethod]
@@ -179,10 +179,10 @@ namespace CloudNimble.XmlEssentials.Tests
                 + "    [XmlRequired, XmlIgnore(Condition = XmlIgnoreCondition.WhenReading)] public List<string> Tags { get; } = new();\n"
                 + "    [XmlRequired, XmlIgnore(Condition = XmlIgnoreCondition.WhenReading), XmlArray(Order = -1)] public List<string> TAGS { get; } = new();\n"
                 + "}")).Should().Equal(
-                    "Error XMLESS017 2:ByCase 'ByCase.NAME" + WhenReading,
-                    "Error XMLESS017 8:ByRank 'ByRank.Name" + WhenReading,
-                    "Error XMLESS017 14:ByOrder 'ByOrder.Name" + WhenReading,
-                    "Error XMLESS017 20:ByArrayOrder 'ByArrayOrder.Tags" + WhenReading);
+                    "Error XMLESS2100 2:ByCase 'ByCase.NAME" + WhenReading,
+                    "Error XMLESS2100 8:ByRank 'ByRank.Name" + WhenReading,
+                    "Error XMLESS2100 14:ByOrder 'ByOrder.Name" + WhenReading,
+                    "Error XMLESS2100 20:ByArrayOrder 'ByArrayOrder.Tags" + WhenReading);
         }
 
         [TestMethod]
@@ -228,7 +228,7 @@ namespace CloudNimble.XmlEssentials.Tests
             // The base type is bound with no constructor that fills the member, and the derived type with one.
             (await Analyze("public class Base { [XmlRequired, XmlIgnore(Condition = XmlIgnoreCondition.WhenReading)] public string Name { get; set; } = \"n\"; }\n"
                 + "public sealed class Derived : Base { public Derived(string name) { Name = name; } }"))
-                .Should().Equal("Error XMLESS017 2:Base 'Base.Name" + WhenReading);
+                .Should().Equal("Error XMLESS2100 2:Base 'Base.Name" + WhenReading);
         }
 
         [TestMethod]
@@ -236,7 +236,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             // Each type is bound with the members of its base types.
             (await Analyze("public class Base { [XmlRequired, XmlIgnore] public string Name { get; set; } = \"n\"; }\npublic sealed class Derived : Base { }"))
-                .Should().Equal("Error XMLESS017 2:Base 'Base.Name" + Always, "Error XMLESS017 3:Derived 'Derived.Name" + Always);
+                .Should().Equal("Error XMLESS2100 2:Base 'Base.Name" + Always, "Error XMLESS2100 3:Derived 'Derived.Name" + Always);
         }
 
         [TestMethod]
@@ -245,7 +245,7 @@ namespace CloudNimble.XmlEssentials.Tests
             // The binder names the first in declaration order, base types first; each is reported.
             (await Analyze("public sealed class Two { [XmlRequired, XmlIgnore] public string First { get; set; } = \"\"; [XmlRequired, XmlIgnore] public string Second { get; set; } = \"\"; }\n"
                 + "public sealed class Mixed { [XmlMixed, XmlIgnore] public required List<XmlMixedContentItem> Content { get; set; } }"))
-                .Should().Equal("Error XMLESS017 2:Two 'Two.First" + Always, "Error XMLESS017 2:Two 'Two.Second" + Always, "Error XMLESS017 3:Mixed 'Mixed.Content" + Always);
+                .Should().Equal("Error XMLESS2100 2:Two 'Two.First" + Always, "Error XMLESS2100 2:Two 'Two.Second" + Always, "Error XMLESS2100 3:Mixed 'Mixed.Content" + Always);
         }
 
         [TestMethod]
@@ -273,15 +273,15 @@ namespace CloudNimble.XmlEssentials.Tests
                 + "public sealed class NewOfIgnored : IgnoredPlainBase { public new string Name { get; set; } = \"d\"; }\n"
                 + "public sealed class IgnoredNewOfIgnored : IgnoredPlainBase { [XmlIgnore] public new string Name { get; set; } = \"d\"; }"))
                 .Should().Equal(
-                    "Error XMLESS017 2:VirtualBase 'VirtualBase.Name" + WhenReading,
-                    "Error XMLESS017 4:RenamedOverride 'RenamedOverride.Name" + WhenReading,
-                    "Error XMLESS017 6:NewTypeOfVirtual 'NewTypeOfVirtual.Name" + WhenReading,
-                    "Error XMLESS017 7:PlainBase 'PlainBase.Name" + WhenReading,
-                    "Error XMLESS017 9:IgnoredNewMember 'IgnoredNewMember.Name" + WhenReading,
-                    "Error XMLESS017 10:NewVirtualOverPlain 'NewVirtualOverPlain.Name" + WhenReading,
-                    "Error XMLESS017 13:IgnoredVirtualBase 'IgnoredVirtualBase.Name" + Always,
-                    "Error XMLESS017 16:IgnoredPlainBase 'IgnoredPlainBase.Name" + Always,
-                    "Error XMLESS017 18:IgnoredNewOfIgnored 'IgnoredNewOfIgnored.Name" + Always);
+                    "Error XMLESS2100 2:VirtualBase 'VirtualBase.Name" + WhenReading,
+                    "Error XMLESS2100 4:RenamedOverride 'RenamedOverride.Name" + WhenReading,
+                    "Error XMLESS2100 6:NewTypeOfVirtual 'NewTypeOfVirtual.Name" + WhenReading,
+                    "Error XMLESS2100 7:PlainBase 'PlainBase.Name" + WhenReading,
+                    "Error XMLESS2100 9:IgnoredNewMember 'IgnoredNewMember.Name" + WhenReading,
+                    "Error XMLESS2100 10:NewVirtualOverPlain 'NewVirtualOverPlain.Name" + WhenReading,
+                    "Error XMLESS2100 13:IgnoredVirtualBase 'IgnoredVirtualBase.Name" + Always,
+                    "Error XMLESS2100 16:IgnoredPlainBase 'IgnoredPlainBase.Name" + Always,
+                    "Error XMLESS2100 18:IgnoredNewOfIgnored 'IgnoredNewOfIgnored.Name" + Always);
         }
 
         [TestMethod]
@@ -338,7 +338,7 @@ namespace CloudNimble.XmlEssentials.Tests
                 "public sealed class Joined : XmlConverter<List<string>> { public override List<string> Read(ref CloudNimble.Text.Xml.Utf8XmlReader reader, System.Type typeToConvert, CloudNimble.Text.Xml.XmlSerializerOptions options) => new(); public override void Write(CloudNimble.Text.Xml.Utf8XmlWriter writer, List<string> value, CloudNimble.Text.Xml.XmlSerializerOptions options) { } }\n"
                 + "public sealed class CodeConverter : XmlConverter<Code> { public override Code Read(ref CloudNimble.Text.Xml.Utf8XmlReader reader, System.Type typeToConvert, CloudNimble.Text.Xml.XmlSerializerOptions options) => default; public override void Write(CloudNimble.Text.Xml.Utf8XmlWriter writer, Code value, CloudNimble.Text.Xml.XmlSerializerOptions options) { } }\n"
                 + "[XmlConverter<CodeConverter>] public struct Code { public int Value { get; set; } }\n"
-                + "public sealed class C\n{\n" + members + "\n}")).Should().Equal("Error XMLESS017 5:C 'C.Name" + WhenReading);
+                + "public sealed class C\n{\n" + members + "\n}")).Should().Equal("Error XMLESS2100 5:C 'C.Name" + WhenReading);
         }
 
         [TestMethod]
@@ -346,7 +346,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             (await Analyze("public sealed class C\n{\n"
                 + "    [XmlRequired, XmlIgnore(Condition = XmlIgnoreCondition.WhenReading), XmlInclude] internal string Hidden { get; set; } = \"h\";\n"
-                + "}")).Should().Equal("Error XMLESS017 2:C 'C.Hidden" + WhenReading);
+                + "}")).Should().Equal("Error XMLESS2100 2:C 'C.Hidden" + WhenReading);
         }
 
         [TestMethod]
@@ -363,14 +363,14 @@ namespace CloudNimble.XmlEssentials.Tests
         public async Task Pragma_SuppressesTheDiagnostic()
         {
             // The diagnostic is on the type, so the directive encloses its name.
-            (await Analyze("#pragma warning disable XMLESS017\npublic sealed class Bad { [XmlIgnore] public required string Name { get; set; } }\n#pragma warning restore XMLESS017")).Should().BeEmpty();
+            (await Analyze("#pragma warning disable XMLESS2100\npublic sealed class Bad { [XmlIgnore] public required string Name { get; set; } }\n#pragma warning restore XMLESS2100")).Should().BeEmpty();
         }
 
         [TestMethod]
         public async Task SeverityTheProjectSets_IsUsed()
         {
             const string Bad = "public sealed class Bad { [XmlIgnore] public required string Name { get; set; } }";
-            (await Analyze(Bad, severity: ReportDiagnostic.Warn)).Should().Equal("Warning XMLESS017 2:Bad 'Bad.Name" + Always);
+            (await Analyze(Bad, severity: ReportDiagnostic.Warn)).Should().Equal("Warning XMLESS2100 2:Bad 'Bad.Name" + Always);
             (await Analyze(Bad, severity: ReportDiagnostic.Suppress)).Should().BeEmpty();
         }
 
@@ -395,7 +395,7 @@ namespace CloudNimble.XmlEssentials.Tests
         public async Task WhenReading_OnARequiredMember_IsReported(string types)
         {
             // No context lists the type.
-            (await Analyze(types)).Should().Equal("Error XMLESS017 2:Bad 'Bad.Name" + WhenReading);
+            (await Analyze(types)).Should().Equal("Error XMLESS2100 2:Bad 'Bad.Name" + WhenReading);
         }
 
         [TestMethod]
@@ -422,7 +422,7 @@ namespace CloudNimble.XmlEssentials.Tests
         /// </summary>
         /// <param name="types">The types, starting on line 2.</param>
         /// <param name="header">Text before the source, such as a generated-code comment.</param>
-        /// <param name="severity">The severity the project gives XMLESS017, or <see langword="null"/> for its default.</param>
+        /// <param name="severity">The severity the project gives XMLESS2100, or <see langword="null"/> for its default.</param>
         /// <returns>
         /// Each diagnostic as its severity, id, zero-based line, the source it points at, and its message, in the order
         /// of the source.
@@ -434,7 +434,7 @@ namespace CloudNimble.XmlEssentials.Tests
             var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable);
             if (severity is { } reported)
             {
-                options = options.WithSpecificDiagnosticOptions([new KeyValuePair<string, ReportDiagnostic>("XMLESS017", reported)]);
+                options = options.WithSpecificDiagnosticOptions([new KeyValuePair<string, ReportDiagnostic>("XMLESS2100", reported)]);
             }
 
             var compilation = CSharpCompilation.Create("AnalyzerTests", [tree], GeneratorTestHost.MetadataReferences(), options);

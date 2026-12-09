@@ -7,7 +7,8 @@ namespace CloudNimble.XmlEssentials.Samples
 {
 
     /// <summary>
-    /// Sample 36: types and a context that the generator creates from <c>Schemas\catalog.xsd</c>.
+    /// Sample 36: reads and writes documents of a partner schema with the classes and the context that the generator creates
+    /// from <c>Schemas\catalog.xsd</c>. Generating types from a schema is a preview feature.
     /// </summary>
     public static class GenerateTypesFromXsd
     {
@@ -15,65 +16,65 @@ namespace CloudNimble.XmlEssentials.Samples
         #region Public Methods
 
         /// <summary>
-        /// Builds a catalog from the generated classes and round-trips it through the generated context.
+        /// Reads a supplier's catalog with the generated context and lists what can be ordered.
         /// </summary>
+        /// <param name="path">The path of a catalog that follows the schema, such as <c>artifacts/catalog/supplier-catalog.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void Run(TextWriter output)
+        /// <exception cref="InvalidDataException">The file holds a nil catalog.</exception>
+        public static void Run(string path, TextWriter output)
         {
-            var catalog = new Catalog
-            {
-                published = new DateOnly(2026, 11, 23),
-                Product =
-                [
-                    new Catalog_Product
-                    {
-                        sku = "KB-01",
-                        Name = "Keyboard",
-                        Price = 89.90m,
-                        Availability = Availability.InStock,
-                        Weight = 0.8,
-                        Supplier = new Supplier { Name = "Contoso", Country = "NL" },
-                    },
-                    new Catalog_Product
-                    {
-                        sku = "MS-02",
-                        Name = "Mouse",
-                        Price = 20m,
-                        Availability = Availability.BackOrder,
-                        Weight = null,
-                        Supplier = new Supplier { Name = "Fabrikam", Country = "DE" },
-                    },
-                ],
-            };
+            using FileStream file = File.OpenRead(path);
+            Catalog catalog = XmlSerializer.Deserialize(file, CatalogXmlContext.Default.Catalog)
+                ?? throw new InvalidDataException("The file holds a nil catalog.");
 
-            var options = new XmlSerializerOptions
+            output.WriteLine($"Catalog of {catalog.published:yyyy-MM-dd}");
+            foreach (Catalog_Product product in catalog.Product)
             {
-                DefaultNamespace = "urn:example:catalog",
-                NewLine = "\n",
-                WriteIndented = true,
-            };
-            var context = new CatalogXmlContext(options);
+                if (product.Availability is Availability.Discontinued)
+                {
+                    continue;
+                }
 
-            string xml = XmlSerializer.Serialize(catalog, context.Catalog);
-            output.WriteLine(xml);
-
-            Catalog? copy = XmlSerializer.Deserialize(xml, context.Catalog);
-            foreach (Catalog_Product product in copy!.Product!)
-            {
-                output.WriteLine($"{product.sku}: {product.Name}, {product.Availability}, from {product.Supplier!.Name}");
+                string weight = product.Weight is double kilograms ? $"{kilograms} kg" : "weight unknown";
+                output.WriteLine($"  {product.sku} {product.Name}: {product.Price}, {product.Availability}, {weight}, from {product.Supplier.Name}");
             }
         }
 
         /// <summary>
-        /// Serializes with the generated <c>Default</c> context, whose options carry the schema's target namespace.
+        /// Writes a catalog in the partner schema with the generated <c>Default</c> context, whose options carry the
+        /// schema's target namespace.
         /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void UseDefaultContext(TextWriter output)
+        /// <param name="path">The path of the catalog file to write.</param>
+        public static void WriteCatalog(string path)
         {
-            var supplier = new Supplier { Name = "Contoso", Country = "NL" };
+            var catalog = new Catalog
+            {
+                published = new DateOnly(2026, 3, 15),
+                Product =
+                [
+                    new Catalog_Product
+                    {
+                        sku = "WC-080",
+                        Name = "1080p webcam",
+                        Price = 59.95m,
+                        Availability = Availability.InStock,
+                        Weight = 0.16,
+                        Supplier = new Supplier { Name = "Contoso Peripherals", Country = "US" },
+                    },
+                    new Catalog_Product
+                    {
+                        sku = "CB-012",
+                        Name = "USB-C cable, 1 m",
+                        Price = 12.50m,
+                        Availability = Availability.BackOrder,
+                        Weight = null,
+                        Supplier = new Supplier { Name = "Litware Hardware", Country = "TW" },
+                    },
+                ],
+            };
 
-            output.WriteLine(CatalogXmlContext.Default.Options.DefaultNamespace);
-            output.WriteLine(XmlSerializer.Serialize(supplier, CatalogXmlContext.Default.Supplier));
+            using FileStream file = File.Create(path);
+            XmlSerializer.Serialize(file, catalog, CatalogXmlContext.Default.Catalog);
         }
 
         #endregion

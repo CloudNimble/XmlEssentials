@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Header>
+    <RequestId xmlns="urn:contoso:orders:v1">7f3c9a52-41d6-4e0b-9a8e-2c1d5b6e8f10</RequestId>
+  </soap:Header>
+  <soap:Body>
+    <GetOrderStatusResponse xmlns="urn:contoso:orders:v1">
+      <OrderStatus>
+        <OrderId>1042</OrderId>
+        <State>Shipped</State>
+        <Carrier>Contoso Freight</Carrier>
+        <TrackingNumber>CF-88412-7Q</TrackingNumber>
+        <Shipped>2026-03-16T09:42:00Z</Shipped>
+      </OrderStatus>
+    </GetOrderStatusResponse>
+  </soap:Body>
+</soap:Envelope>

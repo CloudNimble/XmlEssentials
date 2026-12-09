@@ -1,3 +1,6 @@
+using System;
+using System.IO;
+using CloudNimble.Text.Xml;
 using CloudNimble.XmlEssentials.Samples;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -6,7 +9,8 @@ namespace CloudNimble.XmlEssentials.Tests.Samples
 {
 
     /// <summary>
-    /// Runs samples 37 to 39 and compares what each returns with the output the documentation shows.
+    /// Runs samples 37 to 39 on the artifacts and compares what each prints or writes with the output the supported types,
+    /// conformance, security, and thread safety guides show.
     /// </summary>
     [TestClass]
     public class ReferenceSampleTests
@@ -17,194 +21,139 @@ namespace CloudNimble.XmlEssentials.Tests.Samples
         [TestMethod]
         public void Sample37_SupportedTypes()
         {
-            SampleOutput.Capture(SupportedTypes.Run).Should().Be(
-                "bool           <boolean>true</boolean>\n" +
-                "byte           <unsignedByte>255</unsignedByte>\n" +
-                "sbyte          <byte>-128</byte>\n" +
-                "short          <short>-32768</short>\n" +
-                "ushort         <unsignedShort>65535</unsignedShort>\n" +
-                "int            <int>-42</int>\n" +
-                "uint           <unsignedInt>4294967295</unsignedInt>\n" +
-                "long           <long>-9223372036854775808</long>\n" +
-                "ulong          <unsignedLong>18446744073709551615</unsignedLong>\n" +
-                "float          <float>3.14</float>\n" +
-                "double         <double>1E-07</double>\n" +
-                "double         <double>NaN</double>\n" +
-                "double         <double>INF</double>\n" +
-                "double         <double>-INF</double>\n" +
-                "decimal        <decimal>19.990</decimal>\n" +
-                "string         <string>Fish &amp; chips</string>\n" +
-                "char           <char>A</char>\n" +
-                "Guid           <guid>0f8fad5b-d9cb-469f-a165-70867728950e</guid>\n" +
-                "DateTime       <dateTime>2026-11-23T14:30:00</dateTime>\n" +
-                "DateTime       <dateTime>2026-11-23T14:30:00Z</dateTime>\n" +
-                "DateTimeOffset <dateTimeOffset>2026-11-23T14:30:00+02:00</dateTimeOffset>\n" +
-                "DateOnly       <dateOnly>2026-11-23</dateOnly>\n" +
-                "TimeOnly       <timeOnly>14:30:00.25</timeOnly>\n" +
-                "TimeSpan       <TimeSpan>P1DT2H3M4S</TimeSpan>\n" +
-                "byte[]         <base64Binary>AQIDBAU=</base64Binary>\n" +
-                "Uri            <Uri>https://example.com/orders?id=1042&amp;view=full</Uri>\n" +
-                "Version        <Version>1.2.3</Version>\n" +
-                "enum           <OrderStatus>Shipped</OrderStatus>\n" +
-                "[Flags] enum   <DeliveryOptions>Gift Insured</DeliveryOptions>\n" +
-                "int?           <int>5</int>\n" +
-                "int?           <int xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:nil=\"true\"/>");
+            SampleOutput.Capture(output => SupportedTypes.Run(SampleArtifacts.GetPath("shipping/manifest-legacy.xml"), output)).Should().Be(
+                "Manifest 0f8fad5b-d9cb-469f-a165-70867728950e\n" +
+                "  Shipped 2026-03-14 09:30:00Z (Utc), 01:30:00 in transit\n" +
+                "  3 parcels, 12.5 kg, declared 1465.28, insured: True\n" +
+                "  Status Delivered, options Express, Insured\n" +
+                "  Signature 0102030405060708090A\n" +
+                "  Tracking https://track.contoso.example/CF-88412-7Q?lang=en&view=full");
         }
 
         [TestMethod]
-        public void Sample37_SupportedTypes_Collections()
+        public void Sample37_SupportedTypes_Exponent()
         {
-            SampleOutput.Capture(SupportedTypes.Collections).Should().Be(
-                "<ArrayOfInt><int>1</int><int>2</int></ArrayOfInt>\n" +
-                "<ArrayOfString><string>red</string><string>green</string></ArrayOfString>\n" +
-                "<DictionaryOfStringInt32><apples>3</apples><Key>ripe pears</Key><Value>5</Value></DictionaryOfStringInt32>\n" +
-                "<DictionaryOfInt32String><Key>1042</Key><Value>Keyboard</Value></DictionaryOfInt32String>");
+            var act = () => SupportedTypes.Run(SampleArtifacts.GetPath("shipping/manifest-exponent.xml"), TextWriter.Null);
+
+            act.Should().ThrowExactly<XmlException>().Which.Message.Should().Be(
+                "The value is not a valid decimal. Path: /Manifest/DeclaredValue | LineNumber: 10 | BytePositionInLine: 41.");
         }
 
         [TestMethod]
-        public void Sample37_SupportedTypes_Enums()
+        public void Sample37_SupportedTypes_WriteManifest()
         {
-            SampleOutput.Capture(SupportedTypes.Enums).Should().Be(
-                "<OrderStatus>Shipped</OrderStatus>\n" +
-                "<OrderStatus>1</OrderStatus>\n" +
-                "<DeliveryOptions>Gift Insured</DeliveryOptions>\n" +
-                "<DeliveryOptions>5</DeliveryOptions>\n" +
-                "True");
-        }
+            using var folder = new SampleFolder();
 
-        [TestMethod]
-        public void Sample37_SupportedTypes_ReadLexicalForms()
-        {
-            SampleOutput.Capture(SupportedTypes.ReadLexicalForms).Should().Be(
-                "True\n" +
-                "42\n" +
-                "True\n" +
-                "0f8fad5b-d9cb-469f-a165-70867728950e\n" +
-                "Utc\n" +
-                "01:30:00\n" +
-                "0102030405\n" +
-                "Delivered\n" +
-                "The value is not a valid decimal. Path: /decimal | LineNumber: 1 | BytePositionInLine: 24.");
-        }
+            SupportedTypes.WriteManifest(folder.GetPath("manifest.xml"));
 
-        [TestMethod]
-        public void Sample37_SupportedTypes_UnsupportedType()
-        {
-            SampleOutput.Capture(SupportedTypes.UnsupportedType).Should().Be(
-                "The type 'System.IntPtr' is not supported.\n" +
-                "The type 'System.Int32[,]' is not supported.");
+            folder.ReadAllText("manifest.xml").Should().Be(
+                "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" +
+                "<Manifest>\n" +
+                "  <Id>0f8fad5b-d9cb-469f-a165-70867728950e</Id>\n" +
+                "  <Shipped>2026-03-14T09:30:00Z</Shipped>\n" +
+                "  <TransitTime>PT1H30M</TransitTime>\n" +
+                "  <Insured>true</Insured>\n" +
+                "  <Parcels>3</Parcels>\n" +
+                "  <WeightKg>12.5</WeightKg>\n" +
+                "  <DeclaredValue>1465.28</DeclaredValue>\n" +
+                "  <Status>Delivered</Status>\n" +
+                "  <Options>Express Insured</Options>\n" +
+                "  <Signature>AQIDBAUGBwgJCg==</Signature>\n" +
+                "  <TrackingUrl>https://track.contoso.example/CF-88412-7Q?lang=en&amp;view=full</TrackingUrl>\n" +
+                "</Manifest>");
         }
 
         [TestMethod]
         public void Sample38_XmlConformance()
         {
-            SampleOutput.Capture(XmlConformance.Run).Should().Be(
-                "XML 1.0: one\\ntwo\\nthree\\u0085four\n" +
-                "XML 1.1: one\\ntwo\\nthree\\nfour");
+            SampleOutput.Capture(output => XmlConformance.Run(SampleArtifacts.GetPath("support/ticket-4471.xml"), output)).Should().Be(
+                "Ticket 4471 from Contoso Pharmacy\n" +
+                "Subject: [Label printer jams    on tray 2]\n" +
+                "The printer at the <Seattle> counter jams after 20 labels.\n" +
+                "We tried new rolls & a restart.\n" +
+                "The screen says “E-17 feed”.");
         }
 
         [TestMethod]
-        public void Sample38_XmlConformance_CompareVersions()
+        public void Sample38_XmlConformance_WriteTicket()
         {
-            SampleOutput.Capture(XmlConformance.CompareVersions).Should().Be(
-                "1.0 control: XmlException at line 1, position 9: Invalid XML 1.0 character.\n" +
-                "1.1 control: XmlDeclaration StartElement Text(\"\\u0001\") EndElement\n" +
-                "1.0 unbind:  XmlException at line 1, position 35: Prefix undeclaration is not allowed in XML 1.0.\n" +
-                "1.1 unbind:  XmlDeclaration StartElement StartElement EndElement");
+            const string subject = "Printer says \"E-17\"\tagain";
+            const string body = "Tray 2 < tray 1 && labels jam ]]> often.\r\nSecond line.";
+            using var folder = new SampleFolder();
+
+            XmlConformance.WriteTicket(folder.GetPath("ticket.xml"), subject, body);
+
+            folder.ReadAllText("ticket.xml").Should().Be(
+                "<?xml version=\"1.0\" encoding=\"utf-8\"?>" +
+                "<Ticket subject=\"Printer says &quot;E-17&quot;&#x9;again\">" +
+                "<Body>Tray 2 &lt; tray 1 &amp;&amp; labels jam ]]&gt; often.&#xD;\nSecond line.</Body></Ticket>");
+
+            using XmlDocument document = XmlDocument.Parse(File.ReadAllBytes(folder.GetPath("ticket.xml")));
+            document.RootElement.GetAttribute("subject").GetString().Should().Be(subject, "the writer escaped everything the reader would otherwise normalize");
+            document.RootElement.GetChild("Body").GetString().Should().Be(body, "the writer escaped everything the reader would otherwise normalize");
         }
 
         [TestMethod]
-        public void Sample38_XmlConformance_EscapeOnWrite()
+        [DataRow("orders/purchase-order.xml", "Accepted order 1042 from Contoso Pharmacy")]
+        [DataRow("orders/purchase-order-with-dtd.xml", "Rejected purchase-order-with-dtd.xml: DTD is not allowed. Path: /PurchaseOrder | LineNumber: 2 | BytePositionInLine: 1.")]
+        [DataRow("orders/purchase-order-entity-expansion.xml", "Rejected purchase-order-entity-expansion.xml: DTD is not allowed. Path: /PurchaseOrder | LineNumber: 2 | BytePositionInLine: 1.")]
+        [DataRow("orders/purchase-order-external-entity.xml", "Rejected purchase-order-external-entity.xml: DTD is not allowed. Path: /PurchaseOrder | LineNumber: 2 | BytePositionInLine: 1.")]
+        [DataRow("orders/purchase-order-deep-nesting.xml", "Rejected purchase-order-deep-nesting.xml: MaxDepth exceeded (8). Path: /PurchaseOrder | LineNumber: 6 | BytePositionInLine: 52.")]
+        [DataRow("orders/purchase-order-long-description.xml", "Rejected purchase-order-long-description.xml: MaxTextByteCount exceeded (1024). Path: /PurchaseOrder/Line[0]/Description | LineNumber: 8 | BytePositionInLine: 1421.")]
+        [DataRow("orders/purchase-order-large.xml", "Rejected purchase-order-large.xml: MaxDocumentByteCount exceeded (16384).")]
+        public void Sample39_SecurityAndThreadSafety(string file, string expected)
         {
-            SampleOutput.Capture(XmlConformance.EscapeOnWrite).Should().Be(
-                "<note title=\"say &quot;hi&quot;&#x9;then&#xD;&#xA;leave\">1 &lt; 2 &amp;&amp; ]]&gt; ends&#xD;</note>\n" +
-                "True\n" +
-                "True");
+            SampleOutput.Capture(output => SecurityAndThreadSafety.Run(SampleArtifacts.GetPath(file), output)).Should().Be(expected);
         }
 
         [TestMethod]
-        public void Sample38_XmlConformance_ExpandReferences()
+        public void Sample39_SecurityAndThreadSafety_NilOrder()
         {
-            SampleOutput.Capture(XmlConformance.ExpandReferences).Should().Be("<p> & \"q\" 'a' AB");
+            var act = () => SecurityAndThreadSafety.Run(SampleArtifacts.GetPath("orders/nil-order.xml"), TextWriter.Null);
+
+            act.Should().ThrowExactly<InvalidDataException>().Which.Message.Should().Be("The upload holds a nil order.");
         }
 
         [TestMethod]
-        public void Sample38_XmlConformance_HandleWhitespace()
+        [DataRow("delivery-courier.xml", "Order 1042 goes with Swift Couriers, a CourierCarrier")]
+        [DataRow("delivery-unknown-type.xml", "Rejected delivery-unknown-type.xml: Unknown type discriminator 'System.Diagnostics.Process, System'. Path: /Delivery/Carrier | LineNumber: 3 | BytePositionInLine: 112.")]
+        public void Sample39_SecurityAndThreadSafety_ReadDelivery(string file, string expected)
         {
-            SampleOutput.Capture(XmlConformance.HandleWhitespace).Should().Be(
-                "Insignificant: StartElement StartElement Text(\" a \") EndElement EndElement\n" +
-                "Significant: StartElement Text(\"\\n  \") StartElement Text(\" a \") EndElement Text(\"\\n\") EndElement\n" +
-                "None: XmlException at line 2, position 3: Whitespace-only text is not allowed.");
+            SampleOutput.Capture(output => SecurityAndThreadSafety.ReadDelivery(SampleArtifacts.GetPath($"shipping/{file}"), output)).Should().Be(expected);
         }
 
         [TestMethod]
-        public void Sample38_XmlConformance_NormalizeAttributeValues()
+        public void Sample39_SecurityAndThreadSafety_TotalInParallel()
         {
-            SampleOutput.Capture(XmlConformance.NormalizeAttributeValues).Should().Be("a b c\\nd");
+            string[] paths =
+            [
+                SampleArtifacts.GetPath("orders/purchase-order.xml"),
+                SampleArtifacts.GetPath("orders/purchase-order-partner-v2.xml"),
+                SampleArtifacts.GetPath("orders/purchase-order-duplicate-customer.xml"),
+                SampleArtifacts.GetPath("orders/purchase-order-large.xml"),
+            ];
+
+            SampleOutput.Capture(output => SecurityAndThreadSafety.TotalInParallel(paths, output)).Should().Be(
+                "purchase-order.xml: 1465.28\n" +
+                "purchase-order-partner-v2.xml: 1053.00\n" +
+                "purchase-order-duplicate-customer.xml: 479.60\n" +
+                "purchase-order-large.xml: 112635.69\n" +
+                "All orders: 115633.57");
         }
 
         [TestMethod]
-        public void Sample38_XmlConformance_RejectUnsupported()
+        public void Sample39_SecurityAndThreadSafety_TotalInParallel_NilOrder()
         {
-            SampleOutput.Capture(XmlConformance.RejectUnsupported).Should().Be(
-                "XmlException at line 1, position 1: DTD is not allowed.\n" +
-                "XmlException at line 1, position 13: Undefined entity.\n" +
-                "XmlException at line 1, position 44: XmlEssentials is UTF-8 only. Declared encoding 'iso-8859-1' is not supported.");
-        }
+            string[] paths =
+            [
+                SampleArtifacts.GetPath("orders/purchase-order.xml"),
+                SampleArtifacts.GetPath("orders/nil-order.xml"),
+            ];
 
-        [TestMethod]
-        public void Sample39_SecurityAndThreadSafety()
-        {
-            SampleOutput.Capture(SecurityAndThreadSafety.Run).Should().Be(
-                "Line 2: DTD is not allowed. Path: /Person | LineNumber: 2 | BytePositionInLine: 1.\n" +
-                "Line 1: DTD is not allowed.");
-        }
+            var act = () => SecurityAndThreadSafety.TotalInParallel(paths, TextWriter.Null);
 
-        [TestMethod]
-        public void Sample39_SecurityAndThreadSafety_EnforceLimits()
-        {
-            SampleOutput.Capture(SecurityAndThreadSafety.EnforceLimits).Should().Be(
-                "MaxDepth exceeded (64).\n" +
-                "MaxTextByteCount exceeded (256). Path: /Person/Name | LineNumber: 1 | BytePositionInLine: 315.\n" +
-                "MaxNameByteCount exceeded (64). Path: /Person | LineNumber: 1 | BytePositionInLine: 310.");
-        }
-
-        [TestMethod]
-        public void Sample39_SecurityAndThreadSafety_FreezeOptions()
-        {
-            SampleOutput.Capture(SecurityAndThreadSafety.FreezeOptions).Should().Be(
-                "Before first use: IsReadOnly = False\n" +
-                "After first use:  IsReadOnly = True\n" +
-                "This XmlSerializerOptions instance is read-only.\n" +
-                "The copy:         IsReadOnly = False\n" +
-                "<Person>\n" +
-                "  <Name>Ada</Name>\n" +
-                "  <Age>36</Age>\n" +
-                "</Person>");
-        }
-
-        [TestMethod]
-        public void Sample39_SecurityAndThreadSafety_LimitDocumentSize()
-        {
-            SampleOutput.Capture(SecurityAndThreadSafety.LimitDocumentSize).Should().Be("MaxDocumentByteCount exceeded (1024).");
-        }
-
-        [TestMethod]
-        public void Sample39_SecurityAndThreadSafety_RejectUndeclaredTypes()
-        {
-            SampleOutput.Capture(SecurityAndThreadSafety.RejectUndeclaredTypes).Should().Be(
-                "CourierCarrier\n" +
-                "Unknown type discriminator 'System.Diagnostics.Process, System'. Path: /Delivery/Carrier | LineNumber: 2 | BytePositionInLine: 112.");
-        }
-
-        [TestMethod]
-        public void Sample39_SecurityAndThreadSafety_ShareOptions()
-        {
-            SampleOutput.Capture(SecurityAndThreadSafety.ShareOptions).Should().Be(
-                "<Person><Name>Worker 0</Name><Age>30</Age></Person>\n" +
-                "<Person><Name>Worker 1</Name><Age>31</Age></Person>\n" +
-                "<Person><Name>Worker 2</Name><Age>32</Age></Person>\n" +
-                "<Person><Name>Worker 3</Name><Age>33</Age></Person>");
+            act.Should().ThrowExactly<AggregateException>().Which.InnerExceptions.Should().ContainSingle()
+                .Which.Should().BeOfType<InvalidDataException>().Which.Message.Should().Be("nil-order.xml holds a nil order.");
         }
 
         #endregion

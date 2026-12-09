@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A supplier's catalog, written to the partner schema in Schemas/catalog.xsd. -->
+<Catalog xmlns="urn:example:catalog" published="2026-03-01">
+  <Product sku="KB-101">
+    <Name>Wireless keyboard</Name>
+    <Price>49.95</Price>
+    <Availability>InStock</Availability>
+    <Weight>0.62</Weight>
+    <Supplier>
+      <Name>Contoso Peripherals</Name>
+      <Country>US</Country>
+    </Supplier>
+  </Product>
+  <Product sku="MS-220">
+    <Name>Ergonomic mouse</Name>
+    <Price>34.50</Price>
+    <Availability>InStock</Availability>
+    <Weight>0.14</Weight>
+    <Supplier>
+      <Name>Contoso Peripherals</Name>
+      <Country>US</Country>
+    </Supplier>
+  </Product>
+  <Product sku="MN-270">
+    <Name>27-inch monitor</Name>
+    <Price>289.00</Price>
+    <Availability>BackOrder</Availability>
+    <Weight>5.9</Weight>
+    <Supplier>
+      <Name>Fabrikam Displays</Name>
+      <Country>KR</Country>
+    </Supplier>
+  </Product>
+  <Product sku="DK-310">
+    <Name>USB-C dock</Name>
+    <Price>129.99</Price>
+    <Availability>InStock</Availability>
+    <Weight xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:nil="true"/>
+    <Supplier>
+      <Name>Litware Hardware</Name>
+      <Country>TW</Country>
+    </Supplier>
+  </Product>
+  <Product sku="HS-100">
+    <Name>Wired headset</Name>
+    <Price>39.00</Price>
+    <Availability>Discontinued</Availability>
+    <Weight>0.21</Weight>
+    <Supplier>
+      <Name>Litware Hardware</Name>
+      <Country>TW</Country>
+    </Supplier>
+  </Product>
+  <Product sku="HS-115">
+    <Name>Noise-cancelling headset</Name>
+    <Price>79.00</Price>
+    <Availability>InStock</Availability>
+    <Weight>0.25</Weight>
+    <Supplier>
+      <Name>Litware Hardware</Name>
+      <Country>TW</Country>
+    </Supplier>
+  </Product>
+</Catalog>

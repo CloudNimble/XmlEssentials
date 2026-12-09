@@ -208,8 +208,8 @@ namespace CloudNimble.XmlEssentials.Tests
             var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(PagesSchema, "pages.xsd");
 
             diagnostics.Should().Equal(
-                "Info XMLESS011: The default value '2020-01-01' of 'when' is not applied to the generated member. @ pages.xsd(65,47)-(65,54) default",
-                "Info XMLESS011: The default value 'x' of 'bad' is not applied to the generated member. @ pages.xsd(69,45)-(69,52) default");
+                "Info XMLESS9200: The default value '2020-01-01' of 'when' is not applied to the generated member. @ pages.xsd(65,47)-(65,54) default",
+                "Info XMLESS9200: The default value 'x' of 'bad' is not applied to the generated member. @ pages.xsd(69,45)-(69,52) default");
             declared.Should().Equal(
                 "enum " + G + "Tone",
                 "  warm",
@@ -339,8 +339,8 @@ namespace CloudNimble.XmlEssentials.Tests
             var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(BoxSchema, "box.xsd");
 
             diagnostics.Should().Equal(
-                "Info XMLESS011: xs:choice in 'Box' is mapped as optional members, because its alternatives are not single elements. @ box.xsd(29,9)-(29,18) xs:choice",
-                "Warning XMLESS018: A repeating xs:sequence in 'Box' is mapped as members that each repeat, because it holds a wildcard or one element name with two types. The order between them is not kept. @ box.xsd(37,35)-(37,44) maxOccurs");
+                "Info XMLESS9200: The xs:choice in 'Box' is generated as optional members. @ box.xsd(29,9)-(29,18) xs:choice",
+                "Warning XMLESS9100: The repeating xs:sequence in 'Box' is generated as one list per element, so their order is not kept. @ box.xsd(37,35)-(37,44) maxOccurs");
             declared.Should().Equal(
                 "class " + G + "Box [" + S + ".XmlRootAttribute(\"Box\")]",
                 "  required " + S + ".XmlNamedValue Item [" + S + ".XmlElementAttribute<System.String>(\"Home\"), " + S + ".XmlElementAttribute<System.String>(\"Work\")]",
@@ -874,8 +874,8 @@ namespace CloudNimble.XmlEssentials.Tests
             var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "log.xsd");
 
             diagnostics.Should().Equal(
-                "Warning XMLESS018: A repeating xs:sequence in 'Log' is mapped as members that each repeat, because it holds a wildcard or one element name with two types. The order between them is not kept. @ log.xsd(3,19)-(3,28) maxOccurs",
-                "Error XMLESS012: The generated C# name 'Log.at' is used more than once @ log.xsd(2,5)-(2,19) xs:complexType");
+                "Warning XMLESS9100: The repeating xs:sequence in 'Log' is generated as one list per element, so their order is not kept. @ log.xsd(3,19)-(3,28) maxOccurs",
+                "Error XMLESS9000: The generated C# name 'Log.at' is used more than once. Rename one of the schema components that produce it. @ log.xsd(2,5)-(2,19) xs:complexType");
             declared.Should().Equal(
                 "class " + G + "Log [" + S + ".XmlRootAttribute(\"Log\")]",
                 "  required System.Collections.Generic.List<System.DateTime> at",
@@ -905,7 +905,7 @@ namespace CloudNimble.XmlEssentials.Tests
 
             var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "name.xsd");
 
-            diagnostics.Should().Equal("Info XMLESS011: xs:choice in 'Name' is mapped as optional members, because its alternatives are not single elements. @ name.xsd(3,7)-(3,16) xs:choice");
+            diagnostics.Should().Equal("Info XMLESS9200: The xs:choice in 'Name' is generated as optional members. @ name.xsd(3,7)-(3,16) xs:choice");
             declared.Should().Equal(
                 "class " + G + "Name [" + S + ".XmlRootAttribute(\"Name\")]",
                 "  string? Full [" + S + ".XmlElementAttribute(\"Full\", IsNullable = false)]",
@@ -951,10 +951,10 @@ namespace CloudNimble.XmlEssentials.Tests
             var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "feed.xsd");
 
             diagnostics.Should().Equal(
-                "Info XMLESS011: xs:choice in 'Feed' is mapped as optional members, because its alternatives are not single elements. @ feed.xsd(9,7)-(9,16) xs:choice",
-                "Warning XMLESS018: A repeating xs:choice in 'Feed' is mapped as members that each repeat, because it holds a wildcard or one element name with two types. The order between them is not kept. @ feed.xsd(9,17)-(9,26) maxOccurs",
-                "Info XMLESS011: xs:choice in 'Entry' is mapped as optional members, because its alternatives are not single elements. @ feed.xsd(20,7)-(20,16) xs:choice",
-                "Warning XMLESS018: A repeating xs:choice in 'Entry' is mapped as members that each repeat, because it holds a wildcard or one element name with two types. The order between them is not kept. @ feed.xsd(20,17)-(20,26) maxOccurs");
+                "Info XMLESS9200: The xs:choice in 'Feed' is generated as optional members. @ feed.xsd(9,7)-(9,16) xs:choice",
+                "Warning XMLESS9100: The repeating xs:choice in 'Feed' is generated as one list per element, so their order is not kept. @ feed.xsd(9,17)-(9,26) maxOccurs",
+                "Info XMLESS9200: The xs:choice in 'Entry' is generated as optional members. @ feed.xsd(20,7)-(20,16) xs:choice",
+                "Warning XMLESS9100: The repeating xs:choice in 'Entry' is generated as one list per element, so their order is not kept. @ feed.xsd(20,17)-(20,26) maxOccurs");
             declared.Should().Equal(
                 "class " + G + "Feed [" + S + ".XmlRootAttribute(\"Feed\")]",
                 "  System.Collections.Generic.List<string> Title",
@@ -1101,13 +1101,98 @@ namespace CloudNimble.XmlEssentials.Tests
 
             var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "range.xsd");
 
-            diagnostics.Should().Equal("Info XMLESS011: xs:assert in 'Range' is ignored. @ range.xsd(7,7)-(7,16) xs:assert");
+            diagnostics.Should().Equal("Info XMLESS9200: The xs:assert in 'Range' is not acted on. @ range.xsd(7,7)-(7,16) xs:assert");
             declared.Should().Equal(
                 "class " + G + "Range [" + S + ".XmlRootAttribute(\"Range\")]",
                 "  required int Min",
                 "  required int Max",
                 "class " + G + "RangeXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Range>]",
                 "  " + S + ".XmlTypeInfo<" + G + "Range> Range");
+        }
+
+        [TestMethod]
+        public void SchemaVersionOneOneOpenContent_IsNotRead_AndIsReportedAsALoss()
+        {
+            // Open content lets elements the content model does not name appear in a valid document (XML Schema 1.1,
+            // Part 1, 3.4.2). The generated class has no member that holds them, so a document read and written again
+            // loses them.
+            const string schema = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                  <xs:element name="Note">
+                    <xs:complexType>
+                      <xs:openContent mode="interleave">
+                        <xs:any namespace="##other" processContents="lax"/>
+                      </xs:openContent>
+                      <xs:sequence>
+                        <xs:element name="Text" type="xs:string"/>
+                      </xs:sequence>
+                    </xs:complexType>
+                  </xs:element>
+                </xs:schema>
+                """;
+
+            var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "note.xsd");
+
+            diagnostics.Should().Equal("Warning XMLESS9100: The xs:openContent in 'Note' is not read, so the elements it allows are not kept. @ note.xsd(3,7)-(3,21) xs:openContent");
+            declared.Should().Equal(
+                "class " + G + "Note [" + S + ".XmlRootAttribute(\"Note\")]",
+                "  required string Text [" + S + ".XmlElementAttribute(\"Text\", IsNullable = false)]",
+                "class " + G + "NoteXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Note>]",
+                "  " + S + ".XmlTypeInfo<" + G + "Note> Note");
+        }
+
+        [TestMethod]
+        public void ElementDirectlyInAComplexType_IsLeftOut_AndIsReportedAsInvalid()
+        {
+            // A complex type holds its elements in a compositor or a group (XML Schema Part 1, 3.4.2). One written
+            // straight into the type breaks the schema, and the rest of the type is still generated.
+            const string schema = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                  <xs:element name="Card">
+                    <xs:complexType>
+                      <xs:element name="Stray" type="xs:string"/>
+                      <xs:attribute name="id" type="xs:int" use="required"/>
+                    </xs:complexType>
+                  </xs:element>
+                </xs:schema>
+                """;
+
+            var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "card.xsd");
+
+            diagnostics.Should().Equal("Warning XMLESS8101: The xs:element in 'Card' is outside a compositor. Wrap it in an xs:sequence. @ card.xsd(3,7)-(3,17) xs:element");
+            declared.Should().Equal(
+                "class " + G + "Card [" + S + ".XmlRootAttribute(\"Card\")]",
+                "  required int id [" + S + ".XmlAttributeAttribute(\"id\")]",
+                "class " + G + "CardXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Card>]",
+                "  " + S + ".XmlTypeInfo<" + G + "Card> Card");
+        }
+
+        [TestMethod]
+        public void AttributeInsideACompositor_IsLeftOut_AndIsReportedAsInvalid()
+        {
+            // A compositor holds elements, wildcards, groups and other compositors (XML Schema Part 1, 3.8.2). An
+            // attribute declared in one breaks the schema, and the elements around it are still generated.
+            const string schema = """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+                  <xs:element name="Card">
+                    <xs:complexType>
+                      <xs:sequence>
+                        <xs:element name="Title" type="xs:string"/>
+                        <xs:attribute name="id" type="xs:int"/>
+                      </xs:sequence>
+                    </xs:complexType>
+                  </xs:element>
+                </xs:schema>
+                """;
+
+            var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "card.xsd");
+
+            diagnostics.Should().Equal("Warning XMLESS8101: The xs:attribute in 'Card' is not allowed there. Remove it. @ card.xsd(5,9)-(5,21) xs:attribute");
+            declared.Should().Equal(
+                "class " + G + "Card [" + S + ".XmlRootAttribute(\"Card\")]",
+                "  required string Title [" + S + ".XmlElementAttribute(\"Title\", IsNullable = false)]",
+                "class " + G + "CardXmlContext : XmlSerializerContext [" + S + ".XmlSerializableAttribute<" + G + "Card>]",
+                "  " + S + ".XmlTypeInfo<" + G + "Card> Card");
         }
 
         [TestMethod]
@@ -1225,7 +1310,7 @@ namespace CloudNimble.XmlEssentials.Tests
 
             var (declared, diagnostics) = XmlSerializerXsdMappingTests.Generate(schema, "para.xsd");
 
-            diagnostics.Should().Equal("Info XMLESS011: 'Plain' restricts 'Para'. It is mapped as a class derived from it, and what it restricts is not enforced. @ para.xsd(9,7)-(9,21) xs:restriction");
+            diagnostics.Should().Equal("Info XMLESS9200: 'Plain' is generated as a class derived from 'Para', and what it restricts is not enforced. @ para.xsd(9,7)-(9,21) xs:restriction");
             declared.Should().Equal(
                 "class " + G + "Para [" + S + ".XmlRootAttribute(\"Para\"), " + S + ".XmlPolymorphicAttribute(DiscriminatorPlacement = CloudNimble.Text.Xml.XmlDiscriminatorPlacement.XsiType), " + S + ".XmlDerivedTypeAttribute<" + G + "Plain>(\"Plain\")]",
                 "  string? lang [" + S + ".XmlAttributeAttribute(\"lang\")]",

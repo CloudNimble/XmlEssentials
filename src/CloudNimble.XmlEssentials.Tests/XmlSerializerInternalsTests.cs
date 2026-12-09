@@ -95,7 +95,7 @@ namespace CloudNimble.XmlEssentials.Tests
             XmlObjectBinder.IsIgnored(required).Should().BeTrue();
             FluentActions.Invoking(() => XmlObjectBinder.TryCreateModel(required, new XmlSerializerOptions(), 0, out _))
                 .Should().ThrowExactly<InvalidOperationException>().Which.Message.Should().Be(
-                    "The member 'Name' on type 'CloudNimble.XmlEssentials.Tests.POCOs.IgnoredXmlRequired' is required, and its ignore condition is XmlIgnoreCondition.Always, so it would never be read.");
+                    "The member 'Name' on type 'CloudNimble.XmlEssentials.Tests.POCOs.IgnoredXmlRequired' is required and has XmlIgnoreCondition.Always. Remove [XmlIgnoreAttribute].");
         }
 
         [TestMethod]
@@ -217,14 +217,36 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             // A generic type cannot be given its type arguments at run time under Native AOT. A context names the
             // constructed type, and without that or the reflection resolver the derived type is left out.
-            var arguments = new[] { typeof(Guid) };
-            XmlObjectBinder.ConstructClosedDerived(typeof(POCOs.Closed.ClosedBox<Guid>), typeof(POCOs.Closed.ClosedFull<>), arguments, null).Should().BeNull();
-            XmlObjectBinder.ConstructClosedDerived(typeof(POCOs.Closed.ClosedBox<Guid>), typeof(POCOs.Closed.ClosedFull<>), arguments, XmlObjectBinder.CloseGeneric)
+            XmlObjectBinder.ConstructClosedDerived(typeof(POCOs.Closed.ClosedBox<Guid>), typeof(POCOs.Closed.ClosedFull<>), null).Should().BeNull();
+            XmlObjectBinder.ConstructClosedDerived(typeof(POCOs.Closed.ClosedBox<Guid>), typeof(POCOs.Closed.ClosedFull<>), XmlObjectBinder.CloseGeneric)
                 .Should().Be(typeof(POCOs.Closed.ClosedFull<Guid>));
 
             XmlMetadataServices.RegisterClosedDerivedType<POCOs.Closed.ClosedBox<Guid>, POCOs.Closed.ClosedFull<Guid>>();
-            XmlObjectBinder.ConstructClosedDerived(typeof(POCOs.Closed.ClosedBox<Guid>), typeof(POCOs.Closed.ClosedFull<>), arguments, null)
+            XmlObjectBinder.ConstructClosedDerived(typeof(POCOs.Closed.ClosedBox<Guid>), typeof(POCOs.Closed.ClosedFull<>), null)
                 .Should().Be(typeof(POCOs.Closed.ClosedFull<Guid>));
+        }
+
+        [TestMethod]
+        public void ClosedDerivedTypes_OfAProgramThatDoesNotReflect_AreTheOnesAContextNamed_WhateverArgumentsTheyPass()
+        {
+            // A context names Flip<Guid, decimal> for a duo of decimal and Guid. Without the reflection resolver that
+            // name is all there is, so Same, which no context named for this duo, is left out.
+            XmlMetadataServices.RegisterClosedDerivedType<POCOs.Closed.ClosedDuo<decimal, Guid>, POCOs.Closed.ClosedFlip<Guid, decimal>>();
+            var found = new System.Collections.Generic.List<Type>();
+            XmlObjectBinder.AddClosedDerivedTypes(typeof(POCOs.Closed.ClosedDuo<decimal, Guid>), found, null);
+            found.Should().Equal(typeof(POCOs.Closed.ClosedFlip<Guid, decimal>));
+        }
+
+        [TestMethod]
+        public void SolveClosedDerivedArguments_IsNull_ForATypeThatLeavesATypeParameterUnmatched_OrDoesNotDeriveFromTheClosedType()
+        {
+            // C# makes each type parameter of a derived type of a closed type appear in its base type, so these are
+            // definitions that are not listed as derived types: KeyedCollection passes its item type to Collection
+            // and not its key type; a box derives from no duo; and a type that is not generic has no definition.
+            XmlObjectBinder.SolveClosedDerivedArguments(typeof(System.Collections.ObjectModel.Collection<int>), typeof(System.Collections.ObjectModel.KeyedCollection<,>)).Should().BeNull();
+            XmlObjectBinder.SolveClosedDerivedArguments(typeof(POCOs.Closed.ClosedDuo<int, int>), typeof(POCOs.Closed.ClosedFull<>)).Should().BeNull();
+            XmlObjectBinder.SolveClosedDerivedArguments(typeof(POCOs.Closed.ClosedShape), typeof(POCOs.Closed.ClosedFull<>)).Should().BeNull();
+            XmlObjectBinder.SolveClosedDerivedArguments(typeof(POCOs.Closed.ClosedDuo<int, string>), typeof(POCOs.Closed.ClosedFlip<,>)).Should().Equal(typeof(string), typeof(int));
         }
 #endif
 

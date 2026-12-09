@@ -12,7 +12,7 @@ The two serializers share a class name and most attribute names, and that is on 
 The move also buys speed. In the project's [benchmarks](/benchmarks#serialize-and-deserialize), reading and writing objects is 1.8× to 5.9× faster than the old serializer, and writing into a buffer you own allocates nothing.
 
 <Note>
-XmlEssentials doesn't read `System.Xml.Serialization` attributes. A type that still carries the old attributes compiles, and is serialized as if it had none. Change the `using` directive on every file that declares a mapped type. A source-generated context that lists a type with the old `[XmlInclude(typeof(T))]` reports error `XMLESS007`.
+XmlEssentials doesn't read `System.Xml.Serialization` attributes. A type that still carries the old attributes compiles, and is serialized as if it had none. Change the `using` directive on every file that declares a mapped type. A source-generated context that lists a type with the old `[XmlInclude(typeof(T))]` reports error `XMLESS4000`.
 </Note>
 
 ## Table of differences
@@ -42,45 +42,64 @@ XmlEssentials doesn't read `System.Xml.Serialization` attributes. A type that st
 
 The old serializer is an object that you build for one type and keep. XmlEssentials has no object to build or cache: you call a static generic method, and the metadata for each type is cached by the options instance you pass.
 
+Your archive holds orders that the old serializer wrote, such as `artifacts/archive/purchase-order-2019.xml`:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<purchaseOrder xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" id="1042">
+  <customer>Contoso Pharmacy</customer>
+  <items>
+    <item sku="KB-101">Wireless keyboard</item>
+    <item sku="MS-220">Ergonomic mouse</item>
+    <item sku="MN-270">27-inch monitor</item>
+  </items>
+</purchaseOrder>
+```
+
+Both programs read it and print the same lines:
+
 <CodeGroup>
 
 ```csharp System.Xml.Serialization
-using System.Xml.Serialization;
-
 var serializer = new XmlSerializer(typeof(PurchaseOrder));
 
-string xml;
-using (var writer = new StringWriter())
-{
-    serializer.Serialize(writer, order);
-    xml = writer.ToString();
-}
+using FileStream file = File.OpenRead(path);
+var order = (PurchaseOrder?)serializer.Deserialize(file)
+    ?? throw new InvalidDataException("The file holds a nil order.");
 
-PurchaseOrder? copy;
-using (var reader = new StringReader(xml))
+output.WriteLine($"Order {order.Id} from {order.Customer}");
+foreach (OrderLine line in order.Lines)
 {
-    copy = (PurchaseOrder?)serializer.Deserialize(reader);
+    output.WriteLine($"  {line.Sku}: {line.Description}");
 }
 ```
 
 ```csharp XmlEssentials
-using CloudNimble.Text.Xml;
+using FileStream file = File.OpenRead(path);
+PurchaseOrder order = XmlSerializer.Deserialize<PurchaseOrder>(file)
+    ?? throw new InvalidDataException("The file holds a nil order.");
 
-var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" };
-string xml = XmlSerializer.Serialize(order, options);
-output.WriteLine(xml);
-
-PurchaseOrder? copy = XmlSerializer.Deserialize<PurchaseOrder>(xml, options);
+output.WriteLine($"Order {order.Id} from {order.Customer}");
+foreach (OrderLine line in order.Lines)
+{
+    output.WriteLine($"  {line.Sku}: {line.Description}");
+}
 ```
 
 </CodeGroup>
 
-`PurchaseOrder` and `OrderLine` use the attributes you already know. Only the `using` directive is different:
+The output:
+
+```text
+Order 1042 from Contoso Pharmacy
+  KB-101: Wireless keyboard
+  MS-220: Ergonomic mouse
+  MN-270: 27-inch monitor
+```
+
+`PurchaseOrder` and `OrderLine` use the attributes you already know. Only the `using` directive is different: `using CloudNimble.Text.Xml.Serialization;` in place of `using System.Xml.Serialization;`.
 
 ```csharp PurchaseOrder.cs
-using System.Collections.Generic;
-using CloudNimble.Text.Xml.Serialization;
-
 [XmlRoot("purchaseOrder")]
 public sealed class PurchaseOrder
 {
@@ -97,8 +116,10 @@ public sealed class PurchaseOrder
     [XmlArrayItem("item")]
     public List<OrderLine> Lines { get; set; } = [];
 }
+```
 
-public sealed class OrderLine
+```csharp OrderLine.cs
+public sealed record OrderLine
 {
     [XmlText]
     public string? Description { get; set; }
@@ -108,44 +129,7 @@ public sealed class OrderLine
 }
 ```
 
-The complete sample fills in an order, serializes it, and reads it back:
-
-```csharp Program.cs
-var order = new PurchaseOrder
-{
-    Id = 1042,
-    Customer = "Contoso",
-    InternalNote = "Call before delivery",
-    Lines =
-    [
-        new OrderLine { Sku = "KB-01", Description = "Keyboard" },
-        new OrderLine { Sku = "MS-02", Description = "Mouse" },
-    ],
-};
-
-var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" };
-string xml = XmlSerializer.Serialize(order, options);
-output.WriteLine(xml);
-
-PurchaseOrder? copy = XmlSerializer.Deserialize<PurchaseOrder>(xml, options);
-output.WriteLine($"{copy!.Customer}: {copy.Lines.Count} lines, note is {(copy.InternalNote is null ? "not set" : "set")}");
-```
-
-The code produces the following output:
-
-```text
-<?xml version="1.0" encoding="utf-8"?>
-<purchaseOrder id="1042">
-  <customer>Contoso</customer>
-  <items>
-    <item sku="KB-01">Keyboard</item>
-    <item sku="MS-02">Mouse</item>
-  </items>
-</purchaseOrder>
-Contoso: 2 lines, note is not set
-```
-
-The old serializer writes the same elements for the same type. Its output differs in two places: the declaration says `encoding="utf-16"` because the target is a `StringWriter`, and the root element carries `xmlns:xsi` and `xmlns:xsd` declarations.
+The `xmlns:xsi` and `xmlns:xsd` declarations that the old serializer put on the root are read and ignored. `InternalNote` is still `[XmlIgnore]`, so it's never read or written.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/40_MigrateFromXmlSerializer.cs)
 
@@ -198,7 +182,9 @@ public sealed class Shipment
     public string? TrackingNumber { get; set; }
     public decimal Weight { get; set; }
 }
+```
 
+```csharp ShipmentStatus.cs
 public enum ShipmentStatus
 {
     Pending = 0,
@@ -207,7 +193,7 @@ public enum ShipmentStatus
 }
 ```
 
-The following code serializes one with XmlEssentials. It turns on `WriteIndented` so that the output fits the page:
+The following method writes one to a file with the options its caller passes:
 
 ```csharp Program.cs
 var shipment = new Shipment
@@ -221,9 +207,11 @@ var shipment = new Shipment
     Weight = 12.50m,
 };
 
-var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" };
-output.WriteLine(XmlSerializer.Serialize(shipment, options));
+using FileStream file = File.Create(path);
+XmlSerializer.Serialize(file, shipment, options);
 ```
+
+Called with `new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" }`, which turns on indentation so that the output fits the page, it writes the second block below.
 
 <CodeGroup>
 
@@ -258,7 +246,7 @@ output.WriteLine(XmlSerializer.Serialize(shipment, options));
 
 </CodeGroup>
 
-The first block is what `System.Xml.Serialization.XmlSerializer` writes to a `StringWriter` for the same object. The second block is the output of the sample.
+The first block is what `System.Xml.Serialization.XmlSerializer` writes to a `StringWriter` for the same object. The second block is the file the sample writes.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/40_MigrateFromXmlSerializer.cs)
 
@@ -287,14 +275,7 @@ The first block is what `System.Xml.Serialization.XmlSerializer` writes to a `St
 
 ### Keep the old defaults
 
-`XmlSerializerOptions.Bcl` sets every option the table names for a difference: `Namespaces`, `WriteIndented`, `EmptyElementStyle`, `IncludeFields`, `MemberOrder`, `IgnoreReadOnlyProperties`, `PreferredObjectCreationHandling`, `DefaultIgnoreCondition`, `DefaultCollectionMapping`, `UtcOffsetHandling` and `CharHandling`. Pass it when the documents have to stay the ones the old serializer wrote, for a consumer that already reads them:
-
-```csharp Program.cs
-var options = new XmlSerializerOptions(XmlSerializerDefaults.Bcl) { NewLine = "\n" };
-output.WriteLine(XmlSerializer.Serialize(shipment, options));
-```
-
-The output is the first block above, with `encoding="utf-8"`:
+`XmlSerializerOptions.Bcl` sets every option the table names for a difference: `Namespaces`, `WriteIndented`, `EmptyElementStyle`, `IncludeFields`, `MemberOrder`, `IgnoreReadOnlyProperties`, `PreferredObjectCreationHandling`, `DefaultIgnoreCondition`, `DefaultCollectionMapping`, `UtcOffsetHandling` and `CharHandling`. Pass it when the documents have to stay the ones the old serializer wrote, for a consumer that already reads them. Called with `new XmlSerializerOptions(XmlSerializerDefaults.Bcl) { NewLine = "\n" }`, the method above writes the first block above, with `encoding="utf-8"`:
 
 ```xml Output
 <?xml version="1.0" encoding="utf-8"?>
@@ -313,7 +294,7 @@ The output is the first block above, with `encoding="utf-8"`:
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/40_MigrateFromXmlSerializer.cs)
 
-`XmlSerializerOptions.Bcl` is read-only. The constructor in the sample gives an instance you can change, here to pin the line ending. The same options read the documents the old serializer wrote.
+`XmlSerializerOptions.Bcl` is read-only. The constructor that takes `XmlSerializerDefaults.Bcl` gives an instance you can change, here to pin the line ending. The same options read the documents the old serializer wrote.
 
 Some things stay different under these options. Among them:
 
@@ -347,28 +328,9 @@ XmlEssentials reads and writes UTF-8 and nothing else. Three things follow from 
 - There's no `Encoding` setting. To produce another encoding, transcode the UTF-8 output yourself.
 - Bytes whose declaration names another encoding are rejected. A `string` or a span of characters has no encoding of its own, so the encoding its declaration names isn't checked.
 
-The last point matters for XML that the old serializer wrote to a `StringWriter` and that you stored as text: its declaration says `utf-16`. You can read that text as it is.
-
-```csharp Program.cs
-const string xml = """<?xml version="1.0" encoding="utf-16"?><Shipment><Carrier>Contoso Freight</Carrier></Shipment>""";
-
-Shipment? shipment = XmlSerializer.Deserialize<Shipment>(xml);
-output.WriteLine(shipment!.Carrier);
-
-try
-{
-    XmlSerializer.Deserialize<Shipment>(Encoding.UTF8.GetBytes(xml));
-}
-catch (XmlException ex)
-{
-    output.WriteLine(ex.Message);
-}
-```
-
-The code produces the following output:
+The last point matters for XML that the old serializer wrote to a `StringWriter` and that you stored as text: its declaration says `utf-16`. Read that text as a string, as the [next section](#read-documents-the-old-serializer-wrote) does with `artifacts/archive/shipment-from-database.xml`, and it's read as it is. Handed the same file as bytes, the serializer refuses it:
 
 ```text
-Contoso Freight
 XmlEssentials is UTF-8 only. Declared encoding 'utf-16' is not supported. Path: /Shipment | LineNumber: 1 | BytePositionInLine: 40.
 ```
 
@@ -379,6 +341,8 @@ If you save such text as UTF-8 bytes, remove the declaration or rewrite it to sa
 ## Read documents the old serializer wrote
 
 You don't have to change your stored documents to move. Either read them with [`XmlSerializerOptions.Bcl`](#keep-the-old-defaults), or map the type so that it describes the old shape: add `[XmlArray]` and `[XmlArrayItem]` where the old serializer wrapped a collection, and leave the rest alone. The `xmlns:xsi` and `xmlns:xsd` declarations on the root are read and ignored.
+
+A database column holds shipments that the old serializer wrote to a `StringWriter`, such as the first block under [Differences in default behavior](#differences-in-default-behavior). `artifacts/archive/shipment-from-database.xml` is one of them, saved as a file. This class describes its shape:
 
 ```csharp ArchivedShipment.cs
 [XmlRoot("Shipment")]
@@ -397,42 +361,27 @@ public sealed class ArchivedShipment
 }
 ```
 
+The text is read as a string, so its `utf-16` declaration isn't checked:
+
 ```csharp Program.cs
-const string xml = """
-    <?xml version="1.0" encoding="utf-8"?>
-    <Shipment xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
-      <Carrier>Contoso Freight</Carrier>
-      <Insured>true</Insured>
-      <Packages>
-        <string>PKG-1</string>
-        <string>PKG-2</string>
-      </Packages>
-      <ShippedOn>2026-03-14T09:30:00Z</ShippedOn>
-      <Status>InTransit</Status>
-      <Weight>12.50</Weight>
-    </Shipment>
-    """;
+string xml = File.ReadAllText(path);
+ArchivedShipment shipment = XmlSerializer.Deserialize<ArchivedShipment>(xml)
+    ?? throw new InvalidDataException("The text holds a nil shipment.");
 
-ArchivedShipment? shipment = XmlSerializer.Deserialize<ArchivedShipment>(xml);
-
-output.WriteLine($"Carrier: {shipment!.Carrier}");
-output.WriteLine($"Packages: {string.Join(", ", shipment.Packages)}");
-output.WriteLine($"Shipped: {shipment.ShippedOn.ToString("u", CultureInfo.InvariantCulture)} ({shipment.ShippedOn.Kind})");
-output.WriteLine($"Status: {shipment.Status}");
-output.WriteLine($"Tracking number is null: {shipment.TrackingNumber is null}");
+output.WriteLine($"{shipment.Carrier}: {string.Join(", ", shipment.Packages)}");
+output.WriteLine($"Shipped {shipment.ShippedOn:u} ({shipment.ShippedOn.Kind}), {shipment.Status}");
+output.WriteLine($"No tracking number: {shipment.TrackingNumber is null}");
 ```
 
 The code produces the following output:
 
 ```text
-Carrier: Contoso Freight
-Packages: PKG-1, PKG-2
-Shipped: 2026-03-14 09:30:00Z (Utc)
-Status: InTransit
-Tracking number is null: True
+Contoso Freight: PKG-1, PKG-2
+Shipped 2026-03-14 09:30:00Z (Utc), InTransit
+No tracking number: True
 ```
 
-`ArchivedShipment` has no `Insured` or `Weight` member, so those elements are skipped. The document has no `TrackingNumber` element, so the property stays `null`.
+`ArchivedShipment` has no `Insured` or `Weight` member, so those elements are skipped. The document has no `TrackingNumber` element, because the old serializer leaves a `null` out, so the property stays `null`.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/40_MigrateFromXmlSerializer.cs)
 
@@ -453,8 +402,8 @@ public class Payment
 
 ```csharp XmlEssentials
 [XmlPolymorphic(DiscriminatorPlacement = XmlDiscriminatorPlacement.XsiType)]
-[XmlDerivedType<CardPayment>("CardPayment")]
-[XmlDerivedType<BankTransfer>("BankTransfer")]
+[XmlDerivedType<CardPayment>]
+[XmlDerivedType<BankTransfer>]
 public class Payment
 {
     public decimal Amount { get; set; }
@@ -463,29 +412,32 @@ public class Payment
 
 </CodeGroup>
 
-```csharp Program.cs
-Payment payment = new CardPayment { Amount = 129.90m, LastFour = "4242" };
+The old serializer wrote the archived payments with the runtime type in `xsi:type`, as in `artifacts/archive/payment-card.xml`:
 
-var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" };
-string xml = XmlSerializer.Serialize(payment, options);
-output.WriteLine(xml);
-
-Payment? copy = XmlSerializer.Deserialize<Payment>(xml, options);
-output.WriteLine(copy!.GetType().Name);
-```
-
-The code produces the following output:
-
-```text
+```xml
 <?xml version="1.0" encoding="utf-8"?>
-<Payment xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="CardPayment">
-  <Amount>129.90</Amount>
+<Payment xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xsi:type="CardPayment">
+  <Amount>1465.28</Amount>
   <LastFour>4242</LastFour>
 </Payment>
-CardPayment
 ```
 
-Apart from the `xmlns:xsd` declaration and the encoding name, this is the document the old serializer writes for the same object. For the other placements and for unknown type names, see [Polymorphism](/guides/polymorphism).
+With the XmlEssentials attributes, the base type reads each one as the derived type it names:
+
+```csharp Program.cs
+using FileStream file = File.OpenRead(path);
+Payment payment = XmlSerializer.Deserialize<Payment>(file)
+    ?? throw new InvalidDataException("The file holds a nil payment.");
+
+output.WriteLine($"{payment.GetType().Name}: {payment.Amount}");
+```
+
+| File in `artifacts/archive/` | Output |
+| --- | --- |
+| `payment-card.xml` | `CardPayment: 1465.28` |
+| `payment-transfer.xml` | `BankTransfer: 1053.00` |
+
+Writing a payment with the same attributes gives the same `xsi:type` shape, without the `xmlns:xsd` declaration. For the other placements and for unknown type names, see [Polymorphism](/guides/polymorphism).
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/40_MigrateFromXmlSerializer.cs)
 
@@ -502,38 +454,46 @@ internal sealed record Reservation(string Guest, int Nights)
 }
 ```
 
-```csharp Program.cs
-var reservation = new Reservation("Ada Lovelace", 3)
-{
-    Room = "204",
-    Charges = new Dictionary<string, decimal> { ["Room"] = 420.00m, ["Breakfast"] = 45.50m },
-};
+A hotel's channel manager sends bookings such as `artifacts/bookings/reservation-204.xml`:
 
-var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" };
-string xml = XmlSerializer.Serialize(reservation, options);
-output.WriteLine(xml);
-
-Reservation? copy = XmlSerializer.Deserialize<Reservation>(xml, options);
-output.WriteLine($"{copy!.Guest}, room {copy.Room}, {copy.Nights} nights, {copy.Charges.Count} charges");
-```
-
-The code produces the following output:
-
-```text
-<?xml version="1.0" encoding="utf-8"?>
+```xml
 <Reservation>
   <Guest>Ada Lovelace</Guest>
   <Nights>3</Nights>
   <Charges>
     <Room>420.00</Room>
     <Breakfast>45.50</Breakfast>
+    <Parking>36.00</Parking>
   </Charges>
   <Room>204</Room>
 </Reservation>
-Ada Lovelace, room 204, 3 nights, 2 charges
 ```
 
-A dictionary with string keys is written as one child element per entry, named for the key. A `required` member that is missing from the document is an `XmlException` on read.
+```csharp Program.cs
+using FileStream file = File.OpenRead(path);
+Reservation reservation = XmlSerializer.Deserialize<Reservation>(file)
+    ?? throw new InvalidDataException("The file holds a nil booking.");
+
+output.WriteLine($"{reservation.Guest}, room {reservation.Room}, {reservation.Nights} nights");
+foreach ((string item, decimal amount) in reservation.Charges)
+{
+    output.WriteLine($"  {item}: {amount}");
+}
+
+output.WriteLine($"  Total: {reservation.Charges.Values.Sum()}");
+```
+
+The code produces the following output:
+
+```text
+Ada Lovelace, room 204, 3 nights
+  Room: 420.00
+  Breakfast: 45.50
+  Parking: 36.00
+  Total: 501.50
+```
+
+`Guest` and `Nights` reach the record through its constructor. A dictionary with string keys is read from, and written as, one child element per entry, named for the key. A `required` member that is missing from the document is an `XmlException` on read.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/40_MigrateFromXmlSerializer.cs)
 
@@ -548,32 +508,21 @@ A dictionary with string keys is written as one child element per entry, named f
 
 The old serializer has no asynchronous methods, and it produces UTF-8 only when you hand it a stream. XmlEssentials works in UTF-8 throughout, so the UTF-8 overloads skip the conversion to and from a string.
 
+The following method reads an archived order from a file and writes it to a stream again, both asynchronously:
+
 ```csharp Program.cs
-var order = new PurchaseOrder { Id = 1042, Customer = "Contoso" };
+await using FileStream source = File.OpenRead(sourcePath);
+PurchaseOrder order = await XmlSerializer.DeserializeAsync<PurchaseOrder>(source)
+    ?? throw new InvalidDataException("The file holds a nil order.");
 
-byte[] utf8 = XmlSerializer.SerializeToUtf8Bytes(order);
-output.WriteLine(Encoding.UTF8.GetString(utf8));
-
-PurchaseOrder? fromBytes = XmlSerializer.Deserialize<PurchaseOrder>(utf8);
-output.WriteLine($"From bytes: order {fromBytes!.Id.ToString(CultureInfo.InvariantCulture)}");
-
-using var stream = new MemoryStream();
-await XmlSerializer.SerializeAsync(stream, order);
-stream.Position = 0;
-
-PurchaseOrder? fromStream = await XmlSerializer.DeserializeAsync<PurchaseOrder>(stream);
-output.WriteLine($"From stream: {fromStream!.Customer}");
+await XmlSerializer.SerializeAsync(destination, order);
 ```
 
-The code produces the following output:
+For `artifacts/archive/purchase-order-2019.xml`, the stream receives one line, in the default formatting and without the old namespace declarations:
 
-```text
-<?xml version="1.0" encoding="utf-8"?><purchaseOrder id="1042"><customer>Contoso</customer><items/></purchaseOrder>
-From bytes: order 1042
-From stream: Contoso
+```xml
+<?xml version="1.0" encoding="utf-8"?><purchaseOrder id="1042"><customer>Contoso Pharmacy</customer><items><item sku="KB-101">Wireless keyboard</item><item sku="MS-220">Ergonomic mouse</item><item sku="MN-270">27-inch monitor</item></items></purchaseOrder>
 ```
-
-This output also shows the default formatting: one line, and an empty wrapped collection as `<items/>`.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/40_MigrateFromXmlSerializer.cs)
 
@@ -586,32 +535,13 @@ The serializer also reads from and writes to `ReadOnlySequence<byte>`, `IBufferW
 XmlEssentials has a Roslyn source generator, with the same model as System.Text.Json. You declare a context class, list your types on it, and pass the generated metadata to the serializer. No reflection runs for those types.
 
 ```csharp MigrationXmlContext.cs
-using CloudNimble.Text.Xml.Serialization;
-
-[XmlSerializable<OrderLine>]
+[XmlSerializable<PurchaseOrder>]
 internal sealed partial class MigrationXmlContext : XmlSerializerContext
 {
 }
 ```
 
-```csharp Program.cs
-var line = new OrderLine { Sku = "KB-01", Description = "Keyboard" };
-
-string xml = XmlSerializer.Serialize(line, MigrationXmlContext.Default.OrderLine);
-output.WriteLine(xml);
-
-OrderLine? copy = XmlSerializer.Deserialize(xml, MigrationXmlContext.Default.OrderLine);
-output.WriteLine($"{copy!.Sku}: {copy.Description}");
-```
-
-The code produces the following output:
-
-```text
-<?xml version="1.0" encoding="utf-8"?><OrderLine sku="KB-01">Keyboard</OrderLine>
-KB-01: Keyboard
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/40_MigrateFromXmlSerializer.cs)
+With this context in the project, the `XmlSerializer.Deserialize<PurchaseOrder>(file)` call in [Call the serializer](#call-the-serializer) no longer reflects over `PurchaseOrder`: an [interceptor](/guides/reflection-vs-source-generation#interceptors) redirects it to the context, and the output is the same. In a trimmed or Native AOT application, pass the type info yourself: `XmlSerializer.Deserialize(file, MigrationXmlContext.Default.PurchaseOrder)`.
 
 The overloads that take `XmlSerializerOptions` use reflection and are marked with `RequiresUnreferencedCode` and `RequiresDynamicCode`, so the compiler warns you when a trimmed or Native AOT application calls one. See [Reflection versus source generation](/guides/reflection-vs-source-generation), [Use source generation](/guides/source-generation), and [Native AOT](/guides/native-aot).
 

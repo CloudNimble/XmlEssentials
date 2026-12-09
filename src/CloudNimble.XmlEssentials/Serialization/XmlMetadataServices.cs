@@ -579,15 +579,17 @@ namespace CloudNimble.Text.Xml.Serialization
 
 #if NET11_0_OR_GREATER
         /// <summary>
-        /// Tells the serializer that a generic derived type of a closed type takes the type arguments of that closed
-        /// type. Source-generated code calls this method.
+        /// Tells the serializer which construction of a generic derived type of a closed type derives from that
+        /// closed type. Source-generated code calls this method.
         /// </summary>
         /// <typeparam name="TClosed">The closed type, with its type arguments.</typeparam>
-        /// <typeparam name="TDerived">The derived type, with the same type arguments.</typeparam>
+        /// <typeparam name="TDerived">The derived type, with the type arguments it passes to <typeparamref name="TClosed"/>.</typeparam>
         /// <remarks>
-        /// The compiler lists a generic derived type of a closed type without its type arguments. A generic type
-        /// cannot be given its arguments at run time under Native AOT, so the context names the constructed type.
-        /// A closed type needs .NET 11, so the method exists only there.
+        /// The compiler lists a generic derived type of a closed type without its type arguments. The arguments
+        /// are the ones it passes to the closed type, in whatever order and shape: for
+        /// <c>class Flip&lt;A, B&gt; : Duo&lt;B, A&gt;</c> and <c>Duo&lt;int, string&gt;</c> they are
+        /// <c>Flip&lt;string, int&gt;</c>. A generic type cannot be given its arguments at run time under Native
+        /// AOT, so the context names the constructed type. A closed type needs .NET 11, so the method exists only there.
         /// </remarks>
         [EditorBrowsable(EditorBrowsableState.Never)]
         public static void RegisterClosedDerivedType<TClosed, TDerived>()

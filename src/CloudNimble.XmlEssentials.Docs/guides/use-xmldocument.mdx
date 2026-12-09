@@ -9,6 +9,8 @@ icon: "file-code"
 
 `XmlDocument` and `XmlElement` are the XML counterparts of `JsonDocument` and `JsonElement` in System.Text.Json. If you know those types, the lifetime rules and most of the member names carry over.
 
+The samples read the files in [`artifacts`](https://github.com/CloudNimble/XmlEssentials/tree/main/src/CloudNimble.XmlEssentials.Samples/artifacts), so you can open each input next to its output.
+
 <Note>
 These types are in the `CloudNimble.Text.Xml` namespace. They share their names with `System.Xml.XmlDocument` and `System.Xml.XmlElement`, so a file that imports both namespaces needs an alias or a fully qualified name.
 </Note>
@@ -28,224 +30,132 @@ You can combine them. A reader can hand one element to `XmlDocument.ParseValue`,
 
 ## Parse a document
 
-`XmlDocument.Parse` has an overload for each kind of input: a `string`, a `ReadOnlySpan<char>`, a `ReadOnlySpan<byte>` of UTF-8, a `ReadOnlySequence<byte>` of UTF-8, and a `Stream` of UTF-8. Every overload copies the input into a buffer that the document owns, so the document doesn't depend on your string, array, or stream after `Parse` returns.
+Parse the file, then ask for what you need by name. The sample reads two settings from `artifacts/config/appsettings.xml`.
 
 ```csharp
-const string text = """<Order id="1042"><Item>Keyboard</Item></Order>""";
-byte[] utf8 = """<Order id="1043"><Item>Mouse</Item></Order>"""u8.ToArray();
+using XmlDocument settings = XmlDocument.Parse(File.ReadAllBytes(path));
+XmlElement values = settings.RootElement.GetChild("Values");
 
-using (XmlDocument fromString = XmlDocument.Parse(text))
-{
-    output.WriteLine($"string: order {fromString.RootElement.GetAttribute("id").GetInt32()}");
-}
-
-using (XmlDocument fromUtf8 = XmlDocument.Parse(utf8.AsSpan()))
-{
-    output.WriteLine($"UTF-8 span: order {fromUtf8.RootElement.GetAttribute("id").GetInt32()}");
-}
-
-using (var stream = new MemoryStream(utf8))
-using (XmlDocument fromStream = XmlDocument.Parse(stream))
-{
-    output.WriteLine($"stream: order {fromStream.RootElement.GetAttribute("id").GetInt32()}");
-}
-
-using (XmlDocument fromSequence = XmlDocument.Parse(new ReadOnlySequence<byte>(utf8)))
-{
-    output.WriteLine($"sequence: order {fromSequence.RootElement.GetAttribute("id").GetInt32()}");
-}
+output.WriteLine($"Theme: {values.GetChild("Theme").GetString()}");
+output.WriteLine($"Page size: {values.GetChild("PageSize").GetInt32()}");
 ```
 
 The code produces the following output:
 
 ```text
-string: order 1042
-UTF-8 span: order 1043
-stream: order 1043
-sequence: order 1043
+Theme: dark
+Page size: 20
 ```
+
+[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/26_ParseWithXmlDocument.cs)
 
 What to notice:
 
 - `RootElement` is the document element. It's where every query starts.
-- When you already have UTF-8 bytes, pass them as bytes. The `string` and `ReadOnlySpan<char>` overloads convert the text to UTF-8 first.
+- `GetInt32` parses the text of `PageSize` in place. See [Read typed values](#read-typed-values).
+- `XmlDocument.Parse` has an overload for each kind of input: a `string`, a `ReadOnlySpan<char>`, a `ReadOnlySpan<byte>` of UTF-8, a `ReadOnlySequence<byte>` of UTF-8, and a `Stream` of UTF-8. Every overload copies the input into a buffer that the document owns, so the document doesn't depend on your string, array, or stream after `Parse` returns.
+- When you already have UTF-8 bytes, as `File.ReadAllBytes` gives you, pass them as bytes. The `string` and `ReadOnlySpan<char>` overloads convert the text to UTF-8 first.
 - The `Stream` overload reads the stream to its end and doesn't close it. To read the stream without blocking, use [`ParseAsync`](#parse-a-stream-without-blocking).
 - The input must be UTF-8 (or text that the string overloads convert). In bytes, a declaration that names another encoding, such as `encoding="utf-16"`, is rejected. In a string or a span of characters, the declared encoding isn't checked.
 - Input that isn't a well-formed XML document throws an [`XmlException`](/api-reference/CloudNimble/Text/Xml/XmlException). So does a document that has more than one root element, no root element, or a document type declaration (`<!DOCTYPE ...>`), which XmlEssentials never accepts.
 
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/26_ParseWithXmlDocument.cs)
-
 ### Parse a stream without blocking
 
-`XmlDocument.ParseAsync` reads a `Stream` of UTF-8 to its end with asynchronous reads and then parses what it read. It's the counterpart of `JsonDocument.ParseAsync`.
+`XmlDocument.ParseAsync` reads a `Stream` of UTF-8 to its end with asynchronous reads and then parses what it read. It's the counterpart of `JsonDocument.ParseAsync`. The sample parses a telemetry upload from the body of an HTTP request.
 
 ```csharp
-byte[] utf8 = """<Order id="1044"><Item>Monitor</Item></Order>"""u8.ToArray();
+using XmlDocument upload = await XmlDocument.ParseAsync(body);
+XmlElement readings = upload.RootElement;
+int received = 0;
+int missing = 0;
 
-await using var stream = new MemoryStream(utf8);
-using XmlDocument document = await XmlDocument.ParseAsync(stream);
+foreach (XmlElement reading in readings.EnumerateChildren())
+{
+    if (reading.ValueKind is XmlValueKind.Nil)
+    {
+        missing++;
+    }
+    else if (reading.ValueKind is XmlValueKind.Element)
+    {
+        received++;
+    }
+}
 
-output.WriteLine($"order {document.RootElement.GetAttribute("id").GetInt32()}: {document.RootElement.GetChild("Item").GetString()}");
+output.WriteLine($"{readings.GetAttribute("site").GetString()}: {received} readings, {missing} missing");
 ```
 
-The code produces the following output:
+For a body that holds `artifacts/telemetry/boiler-readings.xml`, the code produces the following output:
 
 ```text
-order 1044: Monitor
+plant-3: 47 readings, 1 missing
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/26_ParseWithXmlDocument.cs)
 
 What to notice:
 
+- **A reading the sensor missed is a `Nil` child.** The export writes it as `<Reading xsi:nil="true" />`. See [Handle nil elements](#handle-nil-elements).
+- **The loop passes over the white space between readings,** which the document keeps as `Text` children. See [Enumerate children and attributes](#enumerate-children-and-attributes).
+- **A body that ends early throws.** When the client disconnects in the middle of the upload (`boiler-readings-truncated.xml`), `ParseAsync` throws `XmlException` with the message `Unexpected end of XML.`, and no document is created.
 - It takes the same `XmlDocumentOptions` as `Parse`, and a `CancellationToken`. A canceled token cancels the task.
 - A `null` stream throws `ArgumentNullException` from the call itself, not from the task.
 - The stream isn't closed. With `MaxDocumentByteCount` set, reading stops as soon as the stream is found to be longer than the limit.
 
 ## Dispose the document
 
-An `XmlDocument` rents its buffers from `ArrayPool<T>.Shared`. `Dispose` clears them and returns them. A document that you don't dispose never returns its buffers, and the pool has to allocate new ones, so put every document in a `using` statement.
+An `XmlDocument` rents its buffers from `ArrayPool<T>.Shared`. `Dispose` clears them and returns them. A document that you don't dispose never returns its buffers, and the pool has to allocate new ones, so put every document in a `using` statement, as every sample on this page does.
 
 An `XmlElement` doesn't hold data. It holds a reference to its document and a position in it, so it's usable only while the document is alive. Copy the values you need (strings, numbers, or a [mutable copy](#copy-an-element-into-the-mutable-tree)) before the document is disposed.
-
-```csharp
-XmlElement item;
-string? name;
-
-using (XmlDocument document = XmlDocument.Parse("<Order><Item>Keyboard</Item></Order>"))
-{
-    item = document.RootElement.GetChild("Item");
-    name = item.GetString();
-}
-
-output.WriteLine($"The copied string is still valid: {name}");
-
-try
-{
-    item.GetString();
-}
-catch (ObjectDisposedException)
-{
-    output.WriteLine("The element is not: ObjectDisposedException");
-}
-
-XmlElement empty = default;
-output.WriteLine($"A default element is {empty.ValueKind}");
-```
-
-The code produces the following output:
-
-```text
-The copied string is still valid: Keyboard
-The element is not: ObjectDisposedException
-A default element is Undefined
-```
 
 The rules for `XmlElement`:
 
 - Don't return an `XmlElement` from a method that disposes the document, and don't store one in a field that outlives the document.
-- Every member that reads from the document throws `ObjectDisposedException` after the document is disposed.
+- Every member that reads from the document throws `ObjectDisposedException` after the document is disposed. A string you read with `GetString` before then stays valid.
 - `default(XmlElement)` refers to no node. Its `ValueKind` is `Undefined`, and every other member that reads a node throws `InvalidOperationException`.
 - Two `XmlElement` values are equal when they point at the same node of the same document.
 
 ## Find child elements and attributes
 
-`GetChild` and `GetAttribute` return the node with the name you ask for and throw an `XmlException` when there isn't one. `TryGetChild` and `TryGetAttribute` return `false` instead. Use the `Get` methods for what the document must contain and the `Try` methods for what's optional.
+`GetChild` and `GetAttribute` return the node with the name you ask for and throw an `XmlException` when there isn't one. `TryGetChild` and `TryGetAttribute` return `false` instead. Use the `Get` methods for what the document must contain and the `Try` methods for what's optional. The sample lists the products in a supplier catalog, `artifacts/catalog/products.xml`, that cost less than a limit.
 
 ```csharp
-const string xml = """
-    <Order id="1042">
-      <Customer>Ada Lovelace</Customer>
-      <Total currency="GBP">129.90</Total>
-    </Order>
-    """;
+using XmlDocument document = XmlDocument.Parse(File.ReadAllBytes(path));
+XmlElement catalog = document.RootElement;
 
-using XmlDocument document = XmlDocument.Parse(xml);
-XmlElement order = document.RootElement;
-
-output.WriteLine($"Customer: {order.GetChild("Customer").GetString()}");
-output.WriteLine($"Order id: {order.GetAttribute("id").GetInt32()}");
-
-if (order.TryGetChild("Total", out XmlElement total) && total.TryGetAttribute("currency", out XmlElement currency))
+output.WriteLine($"{catalog.GetAttribute("supplier").GetString()}, under {limit}:");
+foreach (XmlElement product in catalog.EnumerateChildren())
 {
-    output.WriteLine($"Total: {total.GetDecimal()} {currency.GetString()}");
-}
-
-if (!order.TryGetChild("Discount", out _))
-{
-    output.WriteLine("No Discount element");
-}
-
-try
-{
-    order.GetChild("Discount");
-}
-catch (XmlException ex)
-{
-    output.WriteLine(ex.Message);
-}
-
-try
-{
-    order.GetAttribute("status");
-}
-catch (XmlException ex)
-{
-    output.WriteLine(ex.Message);
+    if (product.ValueKind is XmlValueKind.Element && product.GetChild("unit-price").GetDecimal() < limit)
+    {
+        output.WriteLine($"  {product.GetAttribute("sku").GetString()} {product.GetChild("title").GetString()}");
+    }
 }
 ```
 
-The code produces the following output:
+With a limit of 50, the code produces the following output:
 
 ```text
-Customer: Ada Lovelace
-Order id: 1042
-Total: 129.90 GBP
-No Discount element
-Child element 'Discount' was not found.
-Attribute 'status' was not found.
+Northwind Electronics, under 50:
+  KB-101 Wireless keyboard
+  MS-220 Ergonomic mouse
+  CB-005 HDMI cable, 2 m
+  CB-012 USB-C cable, 1 m
+  LS-020 Laptop stand
 ```
+
+[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/27_QueryWithXmlElement.cs)
 
 What to notice:
 
-- An attribute is an `XmlElement` too. Its `ValueKind` is `Attribute`, and you read its value with the same getters as an element.
-- The lookups search direct children only, and return the first match in document order. To go deeper, chain the calls: `order.GetChild("Customer").GetChild("Name")`. To search at any depth, write a recursive method over `EnumerateChildren`.
-- Names are case-sensitive, as XML requires.
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/27_QueryWithXmlElement.cs)
+- **An attribute is an `XmlElement` too.** Its `ValueKind` is `Attribute`, and you read its value with the same getters as an element.
+- **The lookups search direct children only,** and return the first match in document order. To go deeper, chain the calls, as `settings.RootElement.GetChild("Values").GetChild("Theme")` does in the [first sample](#parse-a-document). To search at any depth, write a recursive method over `EnumerateChildren`.
+- **The loop checks `ValueKind` before it asks for children.** The catalog's comment and the white space between products are children too. See [Enumerate children and attributes](#enumerate-children-and-attributes).
+- **Names are case-sensitive,** as XML requires.
+- **A missing name throws a message that names it,** such as `Child element 'Discount' was not found.` or `Attribute 'status' was not found.`
 
 ### Pass a name as characters or as UTF-8
 
-`GetChild`, `TryGetChild`, `GetAttribute` and `TryGetAttribute` also take the name as a `ReadOnlySpan<char>` or as a `ReadOnlySpan<byte>` of UTF-8, as `JsonElement.GetProperty` and `TryGetProperty` do. Use them when the name is part of a longer string, or when you have it as a `u8` literal.
-
-```csharp
-const string xml = """<Order id="1042"><Customer>Ada Lovelace</Customer><Total>129.90</Total></Order>""";
-
-using XmlDocument document = XmlDocument.Parse(xml);
-XmlElement order = document.RootElement;
-
-ReadOnlySpan<char> wanted = "Customer;Total;Discount";
-foreach (Range part in wanted.Split(';'))
-{
-    ReadOnlySpan<char> name = wanted[part];
-    output.WriteLine(order.TryGetChild(name, out XmlElement child)
-        ? $"{name}: {child.GetString()}"
-        : $"{name}: not in the order");
-}
-
-output.WriteLine($"id: {order.GetAttribute("id"u8).GetInt32()}");
-```
-
-The code produces the following output:
-
-```text
-Customer: Ada Lovelace
-Total: 129.90
-Discount: not in the order
-id: 1042
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/27_QueryWithXmlElement.cs)
+`GetChild`, `TryGetChild`, `GetAttribute` and `TryGetAttribute` also take the name as a `ReadOnlySpan<char>` or as a `ReadOnlySpan<byte>` of UTF-8, as `JsonElement.GetProperty` and `TryGetProperty` do. Use them when the name is part of a longer string, or when you have it as a `u8` literal, such as `product.GetAttribute("sku"u8)`.
 
 These overloads match the local name in any namespace. To match one namespace, use the overloads that take a `string`.
 
@@ -253,224 +163,84 @@ These overloads match the local name in any namespace. To match one namespace, u
 
 The one-argument lookups match the local name in any namespace. To match one namespace, pass its URI as the second argument. Pass an empty string for a name that is in no namespace. You never pass a prefix: prefixes are an author's choice, and two documents can use different prefixes for the same namespace.
 
+The sample reads an editor's settings file, where the user-interface settings are in a namespace of their own and some settings are optional.
+
 ```csharp
-const string xml = """
-    <feed xmlns="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">
-      <title>Release notes</title>
-      <dc:title>Notes de version</dc:title>
-      <link href="https://example.com/" dc:language="fr"/>
-    </feed>
-    """;
+const string ui = "urn:example:ui";
 
-const string atom = "http://www.w3.org/2005/Atom";
-const string dc = "http://purl.org/dc/elements/1.1/";
+using XmlDocument document = XmlDocument.Parse(File.ReadAllBytes(path));
+XmlElement settings = document.RootElement;
 
-using XmlDocument document = XmlDocument.Parse(xml);
-XmlElement feed = document.RootElement;
+output.WriteLine($"Theme: {settings.GetChild("Theme").GetString()}");
 
-output.WriteLine($"Atom title: {feed.GetChild("title", atom).GetString()}");
-output.WriteLine($"Dublin Core title: {feed.GetChild("title", dc).GetString()}");
-output.WriteLine($"First title in any namespace: {feed.GetChild("title").GetString()}");
-
-XmlElement dcTitle = feed.GetChild("title", dc);
-output.WriteLine($"Prefix '{dcTitle.Prefix}', local name '{dcTitle.LocalName}', namespace '{dcTitle.NamespaceUri}'");
-
-XmlElement link = feed.GetChild("link", atom);
-output.WriteLine($"href: {link.GetAttribute("href", "").GetString()}");
-output.WriteLine($"language: {link.GetAttribute("language", dc).GetString()}");
-
-output.WriteLine($"feed has {feed.AttributeCount} attributes:");
-foreach (XmlElement attribute in feed.EnumerateAttributes())
+if (settings.TryGetChild("Font", ui, out XmlElement font))
 {
-    string name = attribute.Prefix.Length == 0 ? attribute.LocalName : $"{attribute.Prefix}:{attribute.LocalName}";
-    output.WriteLine($"  {name} = {attribute.GetString()}");
+    output.WriteLine($"Font: {font.GetString()}, {font.GetAttribute("size").GetInt32()} pt");
 }
+
+output.WriteLine(settings.TryGetAttribute("density", out XmlElement density)
+    ? $"Density: {density.GetString()}"
+    : "Density: normal");
 ```
 
-The code produces the following output:
+For `artifacts/config/editor-settings.xml`, which has `<ui:Font size="14">` and `ui:density="compact"`, the code produces the following output:
 
 ```text
-Atom title: Release notes
-Dublin Core title: Notes de version
-First title in any namespace: Release notes
-Prefix 'dc', local name 'title', namespace 'http://purl.org/dc/elements/1.1/'
-href: https://example.com/
-language: fr
-feed has 2 attributes:
-  xmlns = http://www.w3.org/2005/Atom
-  xmlns:dc = http://purl.org/dc/elements/1.1/
+Theme: Dark
+Font: Cascadia Code, 14 pt
+Density: compact
 ```
+
+For `artifacts/config/editor-settings-plain.xml`, which has neither, it produces:
+
+```text
+Theme: Dark
+Density: normal
+```
+
+[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/27_QueryWithXmlElement.cs)
 
 What to notice:
 
-- An attribute without a prefix is in no namespace, even when its element is in a default namespace. That's why `href` is found with an empty namespace URI.
-- Namespace declarations (`xmlns` and `xmlns:prefix`) are attributes of the element that declares them. `AttributeCount` and `EnumerateAttributes` include them.
-- `GetChild`, `TryGetChild`, and `GetAttribute` each have a namespace overload. `TryGetAttribute` has only the any-namespace form.
+- **An attribute without a prefix is in no namespace,** even when its element is in a namespace. That's why `size` is found on `ui:Font` without a namespace URI.
+- **Namespace declarations (`xmlns` and `xmlns:prefix`) are attributes** of the element that declares them. `AttributeCount` and `EnumerateAttributes` include them.
+- **`GetChild`, `TryGetChild`, and `GetAttribute` each have a namespace overload.** `TryGetAttribute` has only the any-namespace form, which is why the sample finds `ui:density` by its local name.
 
 To list the namespaces a document declares, with their prefixes, call `XmlDocument.DiscoverNamespaces`. It reads the XML without building a document; see [Take them from an existing document](/guides/namespaces#take-them-from-an-existing-document). For how namespaces work across the library, see [Use XML namespaces](/guides/namespaces).
 
 ## Enumerate children and attributes
 
-`EnumerateChildren` returns every child node of an element in document order, and `EnumerateAttributes` returns its attributes. Both work in a `foreach` statement.
-
-```csharp
-const string xml = """
-    <Order id="1042" status="open">
-      <Item sku="KB-1">Keyboard</Item>
-      <Item sku="MS-2">Mouse</Item>
-      <Note/>
-    </Order>
-    """;
-
-using XmlDocument document = XmlDocument.Parse(xml);
-XmlElement order = document.RootElement;
-
-output.WriteLine($"{order.AttributeCount} attributes");
-foreach (XmlElement attribute in order.EnumerateAttributes())
-{
-    output.WriteLine($"  {attribute.LocalName} = {attribute.GetString()}");
-}
-
-foreach (XmlElement child in order.EnumerateChildren())
-{
-    if (child.ValueKind is not (XmlValueKind.Element or XmlValueKind.EmptyElement or XmlValueKind.Nil))
-    {
-        continue;
-    }
-
-    if (child.TryGetAttribute("sku", out XmlElement sku))
-    {
-        output.WriteLine($"{child.LocalName} {sku.GetString()}: {child.GetString()}");
-    }
-    else
-    {
-        output.WriteLine($"{child.LocalName} ({child.ValueKind})");
-    }
-}
-```
-
-The code produces the following output:
-
-```text
-2 attributes
-  id = 1042
-  status = open
-Item KB-1: Keyboard
-Item MS-2: Mouse
-Note (EmptyElement)
-```
+`EnumerateChildren` returns every child node of an element in document order, and `EnumerateAttributes` returns its attributes. Both work in a `foreach` statement, as the [catalog sample](#find-child-elements-and-attributes) shows.
 
 <Warning>
-The loop skips every child that isn't an element, and it has to. A document keeps the white space between elements and the comments, so the children of this indented `Order` are a `Text` node (the line break and indentation), an `Item`, another `Text` node, and so on. Check `ValueKind` in every loop over `EnumerateChildren`, or parse with [`WhitespaceHandling = XmlWhitespaceHandling.Insignificant`](#keep-or-drop-white-space-between-elements) and [`CommentHandling = XmlCommentHandling.Skip`](#keep-skip-or-reject-comments). `GetChild`, `TryGetChild`, and the attribute methods find elements and attributes by name and aren't affected.
+A loop over `EnumerateChildren` has to check what each child is. A document keeps the white space between elements and the comments, so the children of an indented element are a `Text` node (the line break and indentation), an element, another `Text` node, and so on. Check `ValueKind` in every loop over `EnumerateChildren`, as the samples do, or parse with [`WhitespaceHandling = XmlWhitespaceHandling.Insignificant`](#keep-or-drop-white-space-between-elements) and [`CommentHandling = XmlCommentHandling.Skip`](#keep-skip-or-reject-comments). `GetChild`, `TryGetChild`, and the attribute methods find elements and attributes by name and aren't affected.
 </Warning>
 
 The enumerators are structs, like `JsonElement.ArrayEnumerator`, and enumerating doesn't allocate. They don't implement `IEnumerable<T>`, so LINQ operators such as `Where` and `Select` don't apply to them. Filter inside the loop.
 
 ## Check the kind of a node
 
-Children aren't always elements. XML allows text, CDATA sections, comments, and processing instructions between them, and a document keeps all of them by default, including the white space used for indentation. Check `ValueKind` when you enumerate.
+Children aren't always elements. XML allows text, CDATA sections, comments, and processing instructions between them, and a document keeps all of them by default, including the white space used for indentation. `ValueKind` says what a node is, and `TokenType` is the token a `Utf8XmlReader` reports for the same node, which is useful when code handles both.
 
-```csharp
-const string xml = """
-    <Order xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><!-- packed by hand --><Item>Keyboard</Item><Gift/><Coupon xsi:nil="true"/>Leave at the door<![CDATA[<b>fragile</b>]]><?print label?></Order>
-    """;
-
-using XmlDocument document = XmlDocument.Parse(xml);
-
-foreach (XmlElement child in document.RootElement.EnumerateChildren())
-{
-    string description = child.ValueKind switch
-    {
-        XmlValueKind.Element or XmlValueKind.EmptyElement or XmlValueKind.Nil => $"<{child.LocalName}>",
-        XmlValueKind.ProcessingInstruction => $"target '{child.LocalName}', data '{child.GetString()}'",
-        _ => $"'{child.GetString()}'",
-    };
-
-    output.WriteLine($"{child.ValueKind,-21} {child.TokenType,-21} {description}");
-}
-```
-
-The code produces the following output:
-
-```text
-Comment               Comment               ' packed by hand '
-Element               StartElement          <Item>
-EmptyElement          StartElement          <Gift>
-Nil                   StartElement          <Coupon>
-Text                  Text                  'Leave at the door'
-CData                 CData                 '<b>fragile</b>'
-ProcessingInstruction ProcessingInstruction target 'print', data 'label'
-```
+| A child written as | `ValueKind` | `TokenType` |
+| --- | --- | --- |
+| `<!-- packed by hand -->` | `Comment` | `Comment` |
+| `<Item>Keyboard</Item>` | `Element` | `StartElement` |
+| `<Gift/>` | `EmptyElement` | `StartElement` |
+| `<Coupon xsi:nil="true"/>` | `Nil` | `StartElement` |
+| `Leave at the door` | `Text` | `Text` |
+| `<![CDATA[<b>fragile</b>]]>` | `CData` | `CData` |
+| `<?print label?>` | `ProcessingInstruction` | `ProcessingInstruction` |
 
 <Warning>
-An element has one of three kinds. `Element` has a start tag and an end tag, `EmptyElement` is written as `<Gift/>`, and `Nil` carries `xsi:nil="true"`. A test for elements has to accept all three, as the `switch` above does. `child.ValueKind is XmlValueKind.Element` alone skips empty and nil elements.
+An element has one of three kinds. `Element` has a start tag and an end tag, `EmptyElement` is written as `<Gift/>`, and `Nil` carries `xsi:nil="true"`. A test for any element has to accept all three: `child.ValueKind is XmlValueKind.Element or XmlValueKind.EmptyElement or XmlValueKind.Nil`. `child.ValueKind is XmlValueKind.Element` alone skips empty and nil elements, which is what the samples want when every element they look for has content.
 </Warning>
 
-`TokenType` is the token a `Utf8XmlReader` reports for the same node, which is useful when code handles both. For a processing instruction, `LocalName` is the target.
+For a processing instruction, `LocalName` is the target and `GetString` returns its data.
 
 ## Read typed values
 
-The typed getters parse the value of an attribute, a text node, or an element. The value of an element is the text of all the text nodes and CDATA sections inside it.
-
-```csharp
-const string xml = """
-    <Shipment id="7c9e6679-7425-40de-944b-e07fc1f90ae7" express="1">
-      <Parcels> 3 </Parcels>
-      <WeightKg>12.5</WeightKg>
-      <Cost>49.90</Cost>
-      <TrackingNumber>940011189922</TrackingNumber>
-      <ShippedOn>2026-03-14T09:30:00Z</ShippedOn>
-      <Signature>SGVsbG8=</Signature>
-      <Carrier>Contoso Freight</Carrier>
-    </Shipment>
-    """;
-
-using XmlDocument document = XmlDocument.Parse(xml);
-XmlElement shipment = document.RootElement;
-
-Guid id = shipment.GetAttribute("id").GetGuid();
-bool express = shipment.GetAttribute("express").GetBoolean();
-int parcels = shipment.GetChild("Parcels").GetInt32();
-double weight = shipment.GetChild("WeightKg").GetDouble();
-decimal cost = shipment.GetChild("Cost").GetDecimal();
-long tracking = shipment.GetChild("TrackingNumber").GetInt64();
-DateTimeOffset shippedOn = shipment.GetChild("ShippedOn").GetDateTimeOffset();
-byte[] signature = shipment.GetChild("Signature").GetBytesFromBase64();
-
-output.WriteLine($"id: {id}");
-output.WriteLine($"express: {express}");
-output.WriteLine($"parcels: {parcels} (the string is '{shipment.GetChild("Parcels").GetString()}')");
-output.WriteLine($"weight: {weight.ToString(CultureInfo.InvariantCulture)}");
-output.WriteLine($"cost: {cost.ToString(CultureInfo.InvariantCulture)}");
-output.WriteLine($"tracking: {tracking}");
-output.WriteLine($"shipped on: {shippedOn.ToString("yyyy-MM-dd HH:mm zzz", CultureInfo.InvariantCulture)}");
-output.WriteLine($"signature: {signature.Length} bytes");
-
-try
-{
-    shipment.GetChild("Carrier").GetInt32();
-}
-catch (XmlException ex)
-{
-    output.WriteLine($"Carrier as an integer: {ex.Message}");
-}
-```
-
-The code produces the following output:
-
-```text
-id: 7c9e6679-7425-40de-944b-e07fc1f90ae7
-express: True
-parcels: 3 (the string is ' 3 ')
-weight: 12.5
-cost: 49.90
-tracking: 940011189922
-shipped on: 2026-03-14 09:30 +00:00
-signature: 5 bytes
-Carrier as an integer: The value is not a valid integer.
-```
-
-The getters follow the XML Schema lexical forms, not the current culture:
+The typed getters parse the value of an attribute, a text node, or an element. The value of an element is the text of all the text nodes and CDATA sections inside it. The samples call `GetInt32`, `GetDecimal`, and `GetString`; the getters follow the XML Schema lexical forms, not the current culture:
 
 | Method | Accepts | Throws `XmlException` when |
 | --- | --- | --- |
@@ -486,58 +256,49 @@ The getters follow the XML Schema lexical forms, not the current culture:
 What to notice:
 
 - The typed getters ignore white space around the value, so `<Parcels> 3 </Parcels>` is the integer `3`. `GetString` returns `" 3 "`.
-- A failed conversion throws `XmlException`. It doesn't throw `FormatException`. For a value that might not convert, use a [`TryGet` method](#read-a-value-that-might-not-convert).
+- A failed conversion throws `XmlException` with a message such as `The value is not a valid integer.` It doesn't throw `FormatException`. For a value that might not convert, use a [`TryGet` method](#read-a-value-that-might-not-convert).
 - For a `TimeSpan` or an enum, call `GetString` and convert the result, or [deserialize the element](#deserialize-from-a-document-or-an-element).
 - `GetDateTime` returns `DateTimeKind.Utc` for a value that ends in `Z`, `Unspecified` for a value with no time zone, and local time for any other offset. `GetDateTimeOffset` gives a value with no time zone the local offset. Use `GetDateTimeOffset` with explicit offsets when the result must not depend on the machine.
 - Name lookups, enumeration, and the numeric, Boolean, date, and GUID getters don't allocate. Members that return a `string` or a `byte[]` allocate that result.
 
 ### Read a value that might not convert
 
-Each typed getter except `GetBoolean` and `GetString` has a `TryGet` counterpart, as `JsonElement` has: `TryGetInt32`, `TryGetDouble`, `TryGetGuid`, `TryGetBytesFromBase64` and the rest. It returns `false` when the value isn't in the form the type needs or doesn't fit the type.
+Each typed getter except `GetBoolean` and `GetString` has a `TryGet` counterpart, as `JsonElement` has: `TryGetInt32`, `TryGetDouble`, `TryGetGuid`, `TryGetBytesFromBase64` and the rest. It returns `false` when the value isn't in the form the type needs or doesn't fit the type. The sample checks every quantity of a purchase order before the order is accepted.
 
 ```csharp
-const string xml = """
-    <Reading sensor="12">
-      <Level>high</Level>
-      <Ratio>0.75</Ratio>
-      <Count>70000</Count>
-    </Reading>
-    """;
+using XmlDocument document = XmlDocument.Parse(File.ReadAllBytes(path));
+int problems = 0;
 
-using XmlDocument document = XmlDocument.Parse(xml);
-XmlElement reading = document.RootElement;
+foreach (XmlElement line in document.RootElement.EnumerateChildren())
+{
+    if (line.LocalName != "Line")
+    {
+        continue;
+    }
 
-byte sensor = reading.GetAttribute("sensor").GetByte();
-float ratio = reading.GetChild("Ratio").GetSingle();
-output.WriteLine($"sensor: {sensor}");
-output.WriteLine($"ratio: {ratio.ToString(CultureInfo.InvariantCulture)}");
+    XmlElement quantity = line.GetChild("Quantity");
+    if (!quantity.TryGetInt32(out int _))
+    {
+        problems++;
+        output.WriteLine($"{line.GetChild("Sku").GetString()}: '{quantity.GetString()}' is not a quantity");
+    }
+}
 
-XmlElement level = reading.GetChild("Level");
-output.WriteLine(level.TryGetInt32(out int number)
-    ? $"level: {number}"
-    : $"level: not an integer ('{level.GetString()}')");
-
-XmlElement count = reading.GetChild("Count");
-output.WriteLine($"count as a short: {count.TryGetInt16(out short small)} ({small})");
-output.WriteLine($"count as a uint: {count.TryGetUInt32(out uint large)} ({large})");
+output.WriteLine(problems == 0 ? "Every quantity is a number" : $"{problems} line(s) to fix");
 ```
 
-The code produces the following output:
-
-```text
-sensor: 12
-ratio: 0.75
-level: not an integer ('high')
-count as a short: False (0)
-count as a uint: True (70000)
-```
+| File in `artifacts/orders` | Output |
+| --- | --- |
+| `purchase-order.xml` | `Every quantity is a number` |
+| `purchase-order-bad-quantity.xml` | `DK-310: 'two' is not a quantity`<br />`1 line(s) to fix` |
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/27_QueryWithXmlElement.cs)
 
 What to notice:
 
-- When a `TryGet` method returns `false`, the value it gives back is the default for the type.
-- A `TryGet` method throws where the getter throws for a reason other than the value: `XmlException` for a nil element, which has no value, and `InvalidOperationException` for a default `XmlElement`.
+- **`LocalName` filters the children by name.** A white-space `Text` child has an empty `LocalName`, so the one check passes over it, the `Id`, the `Customer`, and the `ShipTo`.
+- **When a `TryGet` method returns `false`, the value it gives back is the default for the type.**
+- **A `TryGet` method throws where the getter throws for a reason other than the value:** `XmlException` for a nil element, which has no value, and `InvalidOperationException` for a default `XmlElement`.
 
 ## Read text and markup
 
@@ -549,115 +310,47 @@ Three methods return a node as a string, and they answer different questions.
 | `GetInnerText` | The same text, but never `null`: an empty string for a nil element, and an empty string for a comment or a processing instruction. |
 | `GetRawXml` | The node written back as XML markup, tags and escaping included. |
 
+The sample reads a help article, `artifacts/help/save-your-work.xml`, as plain text for a search index and as markup for display.
+
 ```csharp
-const string xml = """<Note priority="high">Ship <b>today</b>, <![CDATA[before 5 & not later]]>.<?audit checked?></Note>""";
+using XmlDocument document = XmlDocument.Parse(File.ReadAllBytes(path));
+XmlElement paragraph = document.RootElement;
 
-using XmlDocument document = XmlDocument.Parse(xml);
-XmlElement note = document.RootElement;
-
-output.WriteLine($"GetString:    {note.GetString()}");
-output.WriteLine($"GetInnerText: {note.GetInnerText()}");
-output.WriteLine($"GetRawXml:    {note.GetRawXml()}");
-
-foreach (XmlElement child in note.EnumerateChildren())
-{
-    if (child.ValueKind is XmlValueKind.ProcessingInstruction)
-    {
-        output.WriteLine($"On the processing instruction, GetString is '{child.GetString()}' and GetInnerText is '{child.GetInnerText()}'");
-    }
-}
-
-output.WriteLine($"GetRawXml on an attribute is empty: {note.GetAttribute("priority").GetRawXml().Length == 0}");
+output.WriteLine($"Search text: {paragraph.GetInnerText()}");
+output.WriteLine($"Markup: {paragraph.GetRawXml()}");
 ```
 
 The code produces the following output:
 
 ```text
-GetString:    Ship today, before 5 & not later.
-GetInnerText: Ship today, before 5 & not later.
-GetRawXml:    <Note priority="high">Ship <b>today</b>, <![CDATA[before 5 & not later]]>.<?audit checked?></Note>
-On the processing instruction, GetString is 'checked' and GetInnerText is ''
-GetRawXml on an attribute is empty: True
+Search text: Press Ctrl+S to save. Saved files go to Documents/Contoso.
+Markup: <Paragraph>Press <Key>Ctrl</Key>+<Key>S</Key> to save. Saved files go to <Path>Documents/Contoso</Path>.</Paragraph>
 ```
+
+[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/27_QueryWithXmlElement.cs)
 
 What to notice:
 
-- The text of an element includes the text of its descendants (`today` is inside `<b>`) and the content of CDATA sections. Comments and processing instructions inside the element don't contribute.
-- That text includes white space between child elements when the document keeps it, which is the default. For `<r>`, a line break, two spaces, `<c>x</c>`, a line break, and `</r>`, the text of `r` is `"\n  x\n"`. Read values from the leaf elements that hold them (`c` here), where there is no surrounding white space to worry about.
-- Entity and character references are already expanded in `GetString` and `GetInnerText`. `GetRawXml` escapes the characters that markup requires.
-- `GetRawXml` builds the markup with a writer; it isn't a slice of the original input. An attribute has no markup outside its element, so the result for an attribute is an empty string.
+- **The text of an element includes the text of its descendants** (`Ctrl` is inside `<Key>`) and the content of CDATA sections. Comments and processing instructions inside the element don't contribute.
+- **That text includes white space between child elements when the document keeps it,** which is the default. For `<r>`, a line break, two spaces, `<c>x</c>`, a line break, and `</r>`, the text of `r` is `"\n  x\n"`. Read values from the leaf elements that hold them (`c` here), where there is no surrounding white space to worry about.
+- **Entity and character references are already expanded** in `GetString` and `GetInnerText`. `GetRawXml` escapes the characters that markup requires.
+- **`GetRawXml` builds the markup with a writer;** it isn't a slice of the original input. An attribute has no markup outside its element, so the result for an attribute is an empty string.
 
 ## Handle nil elements
 
-An element with `xsi:nil="true"` (or `"1"`) says that it has no value, which is how XML Schema represents `null`. The document reports it with `ValueKind` equal to `Nil` and `IsNil` equal to `true`.
+An element with `xsi:nil="true"` (or `"1"`) says that it has no value, which is how XML Schema represents `null`. The document reports it with `ValueKind` equal to `Nil` and `IsNil` equal to `true`, as the [telemetry upload](#parse-a-stream-without-blocking) counts for the reading the sensor missed.
 
-```csharp
-const string xml = """
-    <Order xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
-      <ShippedOn xsi:nil="true"/>
-      <Total>129.90</Total>
-    </Order>
-    """;
+On a nil element:
 
-using XmlDocument document = XmlDocument.Parse(xml);
-XmlElement shippedOn = document.RootElement.GetChild("ShippedOn");
+- `GetString` returns `null`, and `GetInnerText` returns an empty string.
+- A typed getter throws `XmlException` with the message `The element is nil and has no value.`, because there is no value to convert. Check `IsNil` before you call a typed getter on an element that can be nil.
+- The `xsi:nil` attribute is an attribute like any other: `GetAttribute(XmlAttributes.Nil, XmlNamespaces.Xsi).GetBoolean()` returns `true`.
 
-output.WriteLine($"ValueKind: {shippedOn.ValueKind}");
-output.WriteLine($"IsNil: {shippedOn.IsNil}");
-output.WriteLine($"GetString returns null: {shippedOn.GetString() is null}");
-output.WriteLine($"GetInnerText returns an empty string: {shippedOn.GetInnerText().Length == 0}");
-
-try
-{
-    shippedOn.GetDateTimeOffset();
-}
-catch (XmlException ex)
-{
-    output.WriteLine(ex.Message);
-}
-
-XmlElement nil = shippedOn.GetAttribute(XmlAttributes.Nil, XmlNamespaces.Xsi);
-output.WriteLine($"{nil.Prefix}:{nil.LocalName} = {nil.GetBoolean()}");
-```
-
-The code produces the following output:
-
-```text
-ValueKind: Nil
-IsNil: True
-GetString returns null: True
-GetInnerText returns an empty string: True
-The element is nil and has no value.
-xsi:nil = True
-```
-
-Check `IsNil` before you call a typed getter on an element that can be nil. A typed getter on a nil element throws, because there is no value to convert. For how the serializer reads and writes nil, see [Handle null and nil](/guides/null-and-nil).
+`XmlSerializer` reads a nil element as `null`, as the [SOAP payload sample](#deserialize-from-a-document-or-an-element) shows. For how the serializer reads and writes nil, see [Handle null and nil](/guides/null-and-nil).
 
 ## Read the XML declaration
 
-`Declaration` is the `<?xml ...?>` declaration that the document started with, as an [`XmlDeclarationInfo`](/api-reference/CloudNimble/Text/Xml/XmlDeclarationInfo), or `null` when the document had none.
-
-```csharp
-using (XmlDocument document = XmlDocument.Parse("""<?xml version="1.1" encoding="UTF-8" standalone="yes"?><Order/>"""))
-{
-    if (document.Declaration is { } declaration)
-    {
-        output.WriteLine($"version {declaration.Version}, encoding {declaration.Encoding}, standalone {declaration.Standalone}");
-    }
-}
-
-using (XmlDocument document = XmlDocument.Parse("<Order/>"))
-{
-    output.WriteLine($"has a declaration: {document.Declaration.HasValue}");
-}
-```
-
-The code produces the following output:
-
-```text
-version 1.1, encoding utf-8, standalone True
-has a declaration: False
-```
+`Declaration` is the `<?xml ...?>` declaration that the document started with, as an [`XmlDeclarationInfo`](/api-reference/CloudNimble/Text/Xml/XmlDeclarationInfo), or `null` when the document had none. For `<?xml version="1.1" encoding="UTF-8" standalone="yes"?>`, its `Version` is `1.1`, its `Encoding` is `utf-8`, and its `Standalone` is `true`.
 
 `Version` is `1.0` or `1.1`. `Encoding` is always reported as `utf-8`, however the declaration spelled it. `Standalone` is `null` when the declaration leaves it out.
 
@@ -665,50 +358,11 @@ has a declaration: False
 
 A document keeps comments by default. The goal is no surprises on a round trip: a document that you parse and write back with [`WriteTo`](#write-a-document), for example a file that is edited and saved back to source control, still has its comments. `XmlDocumentOptions.CommentHandling` changes that. Set it to `Skip` when you don't want comments in the document, or to `Disallow` to reject input that contains one.
 
-```csharp
-const string xml = "<Order><!-- rush --><Item>Keyboard</Item></Order>";
-
-using (XmlDocument kept = XmlDocument.Parse(xml))
-{
-    output.WriteLine($"Allow (the default): {CountChildren(kept.RootElement)} children");
-    foreach (XmlElement child in kept.RootElement.EnumerateChildren())
-    {
-        output.WriteLine($"  {child.ValueKind}: '{child.GetString()}'");
-    }
-}
-
-var skip = new XmlDocumentOptions { CommentHandling = XmlCommentHandling.Skip };
-using (XmlDocument skipped = XmlDocument.Parse(xml, skip))
-{
-    output.WriteLine($"Skip: {CountChildren(skipped.RootElement)} child");
-}
-
-var disallow = new XmlDocumentOptions { CommentHandling = XmlCommentHandling.Disallow };
-try
-{
-    using XmlDocument rejected = XmlDocument.Parse(xml, disallow);
-}
-catch (XmlException ex)
-{
-    output.WriteLine($"Disallow: {ex.Message}");
-}
-```
-
-`CountChildren` is a helper in the sample that counts the nodes `EnumerateChildren` returns. The code produces the following output:
-
-```text
-Allow (the default): 2 children
-  Comment: ' rush '
-  Element: 'Keyboard'
-Skip: 1 child
-Disallow: Comments are not allowed.
-```
-
 | `CommentHandling` | Effect |
 | --- | --- |
 | `Allow` (the default) | Comments are kept. Those inside an element are children with `ValueKind` equal to `Comment`, and `WriteTo` writes them. |
 | `Skip` | Comments are read and dropped. The document doesn't contain them. |
-| `Disallow` | A comment anywhere in the document throws `XmlException`. |
+| `Disallow` | A comment anywhere in the document throws `XmlException` with the message `Comments are not allowed.` |
 
 <Warning>
 Because comments are kept by default, `EnumerateChildren` can return `Comment` nodes for any document that has them. A loop that treats every child as an element must check `ValueKind`, or parse with `CommentHandling = XmlCommentHandling.Skip`.
@@ -716,56 +370,13 @@ Because comments are kept by default, `EnumerateChildren` can return `Comment` n
 
 `default(XmlDocumentOptions)`, `new XmlDocumentOptions()`, and a call to `Parse` without options all mean the same options. `Utf8XmlReader` has the same defaults: it reports comments and white-space-only text between elements. `XmlSerializer` doesn't; it skips both, because neither maps to a property.
 
-Comments and processing instructions before and after the root element aren't children of anything you can reach from `RootElement`. The document keeps them and writes them in `WriteTo`.
+Comments and processing instructions before and after the root element aren't children of anything you can reach from `RootElement`, such as the comment at the top of `artifacts/catalog/products.xml`. The document keeps them and writes them in `WriteTo`.
 
 ## Keep or drop white space between elements
 
-A document also keeps text that consists only of white space between elements, which is what indentation is. The reason is the same as for comments: writing the document back keeps its layout. Each run of white space is a `Text` node among the children, and it's part of the text of the element that contains it. Set `WhitespaceHandling` to `Insignificant` to leave that text out when you only read values.
+A document also keeps text that consists only of white space between elements, which is what indentation is. The reason is the same as for comments: writing the document back keeps its layout. Each run of white space is a `Text` node among the children, and it's part of the text of the element that contains it. Set `WhitespaceHandling` to `Insignificant` to leave that text out when you only read values, or when you write the document in a layout of your own, as the [minify](#write-a-document) and [payload](#write-one-element) samples do.
 
-```csharp
-const string xml = """
-    <Order>
-      <Item>Keyboard</Item>
-      <Item>Mouse</Item>
-    </Order>
-    """;
-
-using (XmlDocument document = XmlDocument.Parse(xml))
-{
-    XmlElement order = document.RootElement;
-    output.WriteLine($"Significant (the default): {CountChildren(order)} children");
-    foreach (XmlElement child in order.EnumerateChildren())
-    {
-        output.WriteLine($"  {child.ValueKind}");
-    }
-
-    output.WriteLine($"  Text of the root: '{order.GetString()!.Replace("\n", "\\n")}'");
-    output.WriteLine($"  Text of the first Item: '{order.GetChild("Item").GetString()}'");
-}
-
-var options = new XmlDocumentOptions { WhitespaceHandling = XmlWhitespaceHandling.Insignificant };
-using (XmlDocument document = XmlDocument.Parse(xml, options))
-{
-    XmlElement order = document.RootElement;
-    output.WriteLine($"Insignificant: {CountChildren(order)} children");
-    output.WriteLine($"  Text of the root: '{order.GetString()}'");
-}
-```
-
-The code produces the following output:
-
-```text
-Significant (the default): 5 children
-  Text
-  Element
-  Text
-  Element
-  Text
-  Text of the root: '\n  Keyboard\n  Mouse\n'
-  Text of the first Item: 'Keyboard'
-Insignificant: 2 children
-  Text of the root: 'KeyboardMouse'
-```
+For an `Order` that holds two indented `Item` elements, `Keyboard` and `Mouse`, the default gives the root five children (`Text`, `Element`, `Text`, `Element`, `Text`) and the text `"\n  Keyboard\n  Mouse\n"`. With `Insignificant`, the root has two children and the text `"KeyboardMouse"`.
 
 | `WhitespaceHandling` | Effect |
 | --- | --- |
@@ -781,7 +392,7 @@ What to notice:
 
 ## Set limits for untrusted input
 
-`XmlDocumentOptions` carries the same limits as the reader. Each limit is a property whose value 0 means "use the default".
+`XmlDocumentOptions` carries the same limits as the reader. Each limit is a property whose value 0 means "use the default". Exceeding one throws an `XmlException` whose message names it, such as `MaxDepth exceeded (16).` The [upload check](#test-input-without-an-exception) sets two of them.
 
 | Property | Limits | Default when 0 |
 | --- | --- | --- |
@@ -792,91 +403,54 @@ What to notice:
 | `MaxCommentByteCount` | One comment, in UTF-8 bytes | 1,048,576 |
 | `MaxDocumentByteCount` | The whole document, in UTF-8 bytes | No limit |
 
-```csharp
-var options = new XmlDocumentOptions
-{
-    MaxDepth = 2,
-    MaxDocumentByteCount = 64,
-};
-
-try
-{
-    using XmlDocument tooDeep = XmlDocument.Parse("<a><b><c/></b></a>", options);
-}
-catch (XmlException ex)
-{
-    output.WriteLine(ex.Message);
-}
-
-try
-{
-    using XmlDocument tooLarge = XmlDocument.Parse($"<a>{new string('x', 100)}</a>", options);
-}
-catch (XmlException ex)
-{
-    output.WriteLine(ex.Message);
-}
-```
-
-The code produces the following output:
-
-```text
-MaxDepth exceeded (2).
-MaxDocumentByteCount exceeded (64).
-```
-
 `MaxDocumentByteCount` is the one limit that is off by default. Because `XmlDocument` holds the whole document in memory, set it whenever the input comes from outside your process. With the `Stream` overload, reading stops as soon as the stream is found to be longer than the limit. A document that contains a document type declaration (`<!DOCTYPE ...>`) is rejected with "DTD is not allowed.", so there are no entities to expand and nothing external to fetch. For the full threat model, see [Security considerations](/guides/security).
 
 ## Test input without an exception
 
-`TryParse` returns `false` where `Parse` would throw an `XmlException`, which reads better than a `try`/`catch` when malformed input is an ordinary case. It takes UTF-8 bytes, and the options argument is required.
+`TryParse` returns `false` where `Parse` would throw an `XmlException`, which reads better than a `try`/`catch` when malformed input is an ordinary case. It takes UTF-8 bytes, and the options argument is required. The sample accepts an upload only when it's a well-formed document within limits suited to input from outside.
 
 ```csharp
-var options = new XmlDocumentOptions();
+var limits = new XmlDocumentOptions { MaxDepth = 16, MaxDocumentByteCount = 1024 * 1024 };
 
-if (XmlDocument.TryParse("<Order><Item>Keyboard</Item></Order>"u8, options, out XmlDocument? document))
+if (!XmlDocument.TryParse(File.ReadAllBytes(path), limits, out XmlDocument? upload))
 {
-    using (document)
-    {
-        output.WriteLine($"Parsed: {document!.RootElement.LocalName}");
-    }
+    output.WriteLine($"Rejected {Path.GetFileName(path)}");
+    return;
 }
 
-if (!XmlDocument.TryParse("<Order><Item>Keyboard</Order>"u8, options, out XmlDocument? broken))
+using (upload)
 {
-    output.WriteLine($"Not well formed: document is null: {broken is null}");
+    output.WriteLine($"Accepted {Path.GetFileName(path)}: a {upload.RootElement.LocalName}");
 }
 ```
 
-The code produces the following output:
+| File in `artifacts/orders` | Output |
+| --- | --- |
+| `purchase-order.xml` | `Accepted purchase-order.xml: a PurchaseOrder` |
+| `purchase-order-mismatched-tag.xml` | `Rejected purchase-order-mismatched-tag.xml` |
+| `purchase-order-with-dtd.xml` | `Rejected purchase-order-with-dtd.xml` |
 
-```text
-Parsed: Order
-Not well formed: document is null: True
-```
+[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/26_ParseWithXmlDocument.cs)
 
-A document that `TryParse` returns still has to be disposed. `TryParse` catches the exception for you, so it isn't faster than `Parse` on bad input, and it doesn't tell you what was wrong with the input; when you need the message and the position, call `Parse` and read them from the `XmlException`.
+A document that `TryParse` returns still has to be disposed. The `out` parameter is declared nullable and the compiler doesn't know that it's set when `TryParse` returns `true`, so the sample reads it with `?.`. `TryParse` catches the exception for you, so it isn't faster than `Parse` on bad input, and it doesn't tell you what was wrong with the input; when you need the message and the position, call `Parse` and read them from the `XmlException`, or check the upload with [`Utf8XmlReader`](/guides/use-utf8xmlreader#handle-errors).
 
 ## Parse one element from a reader
 
-`ParseValue` builds a document from the element a `Utf8XmlReader` is positioned on: that element, its attributes, and everything inside it. Use it to read a large input forward with the reader and switch to random access for one record at a time, so only one record is in memory.
+`ParseValue` builds a document from the element a `Utf8XmlReader` is positioned on: that element, its attributes, and everything inside it. Use it to read a large input forward with the reader and switch to random access for one record at a time, so only one record is in memory. The sample lists the fixes in a feed of release notes, `artifacts/feeds/release-notes.rss`.
 
 ```csharp
-ReadOnlySpan<byte> feed = """
-    <Feed>
-      <Entry id="1"><Title>First post</Title></Entry>
-      <Entry id="2"><Title>Second post</Title></Entry>
-    </Feed>
-    """u8;
-
-var reader = new Utf8XmlReader(feed);
+var reader = new Utf8XmlReader(File.ReadAllBytes(path));
 while (reader.Read())
 {
-    if (reader.TokenType is XmlTokenType.StartElement && reader.LocalNameEquals("Entry"u8))
+    if (reader.TokenType is not XmlTokenType.StartElement || !reader.LocalNameEquals("item"u8))
     {
-        using XmlDocument entry = XmlDocument.ParseValue(ref reader);
-        XmlElement root = entry.RootElement;
-        output.WriteLine($"{root.GetAttribute("id").GetInt32()}: {root.GetChild("Title").GetString()}");
+        continue;
+    }
+
+    using XmlDocument item = XmlDocument.ParseValue(ref reader);
+    if (item.RootElement.GetChild("category").GetString() == "Fixes")
+    {
+        output.WriteLine(item.RootElement.GetChild("title").GetString());
     }
 }
 ```
@@ -884,12 +458,18 @@ while (reader.Read())
 The code produces the following output:
 
 ```text
-1: First post
-2: Second post
+4.1.3: Fixes rounding in stock valuation
+4.1.1: Fixes the export of empty bins
+4.0.2: Fixes sign-in with single sign-on
+4.0.1: Fixes the date picker in Safari
+3.8.1: Fixes CSV import of quoted fields
 ```
+
+[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/26_ParseWithXmlDocument.cs)
 
 What to notice:
 
+- **Each item is looked up by name,** although `category` comes after `title` in the feed. That's the random access a reader alone doesn't give you.
 - When `ParseValue` returns, the reader is on the end tag of the element (or on the element itself, for an empty-element tag), so the next `Read` moves past it.
 - The document copies what it keeps. It doesn't depend on the reader's input after `ParseValue` returns.
 - The reader's own `XmlReaderOptions` apply. `ParseValue` takes no `XmlDocumentOptions`.
@@ -897,44 +477,7 @@ What to notice:
 
 ### When the input arrives in blocks
 
-A reader that was created with `isFinalBlock: false` might be given only part of an element. `ParseValue` throws for an element that isn't complete. `TryParseValue` returns `false` instead and leaves the reader where it was, so you can read more input and call it again. It's the counterpart of `JsonDocument.TryParseValue`.
-
-```csharp
-ReadOnlySpan<byte> feed = """<Feed><Entry id="1"><Title>First post</Title></Entry><Entry id="2"><Title>Second post</Title></Entry></Feed>"""u8;
-
-// The first block of the input ends inside the second entry.
-var reader = new Utf8XmlReader(feed[..80], isFinalBlock: false, default);
-while (reader.Read())
-{
-    if (reader.TokenType is not XmlTokenType.StartElement || !reader.LocalNameEquals("Entry"u8))
-    {
-        continue;
-    }
-
-    if (!XmlDocument.TryParseValue(ref reader, out XmlDocument? entry))
-    {
-        output.WriteLine($"The next entry isn't all here. The reader is still on its {reader.TokenType}.");
-        break;
-    }
-
-    using (entry)
-    {
-        XmlElement root = entry.RootElement;
-        output.WriteLine($"{root.GetAttribute("id").GetInt32()}: {root.GetChild("Title").GetString()}");
-    }
-}
-```
-
-The code produces the following output:
-
-```text
-1: First post
-The next entry isn't all here. The reader is still on its StartElement.
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/26_ParseWithXmlDocument.cs)
-
-What to notice:
+A reader that was created with `isFinalBlock: false` might be given only part of an element. `ParseValue` throws for an element that isn't complete. `TryParseValue` returns `false` instead and leaves the reader where it was, on the element's start tag, so you can read more input and call it again. It's the counterpart of `JsonDocument.TryParseValue`.
 
 - `TryParseValue` returns `false` in two cases: the element isn't all in the block and the block isn't the last one, or the reader is on an end tag.
 - XML that isn't well formed still throws an `XmlException`, and so does an element that is cut short in the last block. The reader hasn't moved when the exception leaves the method.
@@ -944,67 +487,36 @@ For the reader itself, see [Use Utf8XmlReader](/guides/use-utf8xmlreader).
 
 ## Write a document
 
-`WriteTo` writes the document to a [`Utf8XmlWriter`](/guides/use-utf8xmlwriter): the declaration, the comments and processing instructions before the root, the root element, and whatever follows it.
+`WriteTo` writes the document to a [`Utf8XmlWriter`](/guides/use-utf8xmlwriter): the declaration, the comments and processing instructions before the root, the root element, and whatever follows it. The sample rewrites a file without the line breaks and indentation between its elements, to make it smaller to store or send.
 
 ```csharp
-const string xml = """<?xml version="1.0" encoding="utf-8"?><!-- exported nightly --><c:Catalog xmlns:c="urn:example:catalog" updated="2026-03-14"><c:Product sku="KB-1">Keyboard</c:Product><c:Discontinued></c:Discontinued><c:Spare/></c:Catalog>""";
+var dropIndentation = new XmlDocumentOptions { WhitespaceHandling = XmlWhitespaceHandling.Insignificant };
+using XmlDocument document = XmlDocument.Parse(File.ReadAllBytes(path), dropIndentation);
 
-using XmlDocument document = XmlDocument.Parse(xml);
-
-var buffer = new ArrayBufferWriter<byte>();
-using (var writer = new Utf8XmlWriter(buffer))
-{
-    document.WriteTo(writer);
-}
-
-string written = Encoding.UTF8.GetString(buffer.WrittenSpan);
-output.WriteLine(written);
-output.WriteLine($"Same as the input: {written == xml}");
+using FileStream file = File.Create(path);
+using var writer = new Utf8XmlWriter(file);
+document.WriteTo(writer);
 ```
 
-The code produces the following output:
+For a copy of `artifacts/orders/purchase-order.xml`, the file now holds one line:
 
 ```xml
-<?xml version="1.0" encoding="utf-8"?><!-- exported nightly --><c:Catalog xmlns:c="urn:example:catalog" updated="2026-03-14"><c:Product sku="KB-1">Keyboard</c:Product><c:Discontinued></c:Discontinued><c:Spare/></c:Catalog>
-Same as the input: True
+<?xml version="1.0" encoding="utf-8"?><PurchaseOrder><Id>1042</Id><Customer>Contoso Pharmacy</Customer><Placed>2026-03-14</Placed><ShipTo><Street>4100 Harbor Way</Street><City>Seattle</City><Region>WA</Region><PostalCode>98134</PostalCode></ShipTo><Line><Sku>KB-101</Sku><Description>Wireless keyboard</Description><Quantity>4</Quantity><UnitPrice>49.95</UnitPrice></Line><Line><Sku>MS-220</Sku><Description>Ergonomic mouse</Description><Quantity>4</Quantity><UnitPrice>34.50</UnitPrice></Line><Line><Sku>MN-270</Sku><Description>27-inch monitor</Description><Quantity>2</Quantity><UnitPrice>289.00</UnitPrice></Line><Line><Sku>DK-310</Sku><Description>USB-C dock</Description><Quantity>2</Quantity><UnitPrice>129.99</UnitPrice></Line><Line><Sku>HS-115</Sku><Description>Noise-cancelling headset</Description><Quantity>3</Quantity><UnitPrice>79.00</UnitPrice></Line><Line><Sku>CB-005</Sku><Description>HDMI cable, 2 m</Description><Quantity>6</Quantity><UnitPrice>8.75</UnitPrice></Line></PurchaseOrder>
 ```
 
-`WriteTo` writes what was parsed: comments, the white space between elements, namespace declarations where they were, prefixes as they were, attributes in their original order, and `<c:Discontinued></c:Discontinued>` and `<c:Spare/>` each in its own form. This document is already spelled the way the writer spells XML, so it comes back identical.
+[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/28_WriteAndConvertXmlDocument.cs)
+
+What to notice:
+
+- **The file is read whole before it's overwritten.** `Parse` copies the bytes into the document, so `File.Create` can truncate the file.
+- **The indentation is gone because the document never stored it.** With the default `WhitespaceHandling`, `WriteTo` keeps the indentation inside the root element. See [What a round trip keeps](#what-a-round-trip-keeps).
+- **To pretty-print instead,** parse the same way and create the writer with `Indented = true`.
+
+`WriteTo` writes what was parsed: comments, the white space between elements, namespace declarations where they were, prefixes as they were, attributes in their original order, and `<e></e>` and `<e/>` each in its own form. A document already spelled the way the writer spells XML comes back identical.
 
 ### What a round trip keeps
 
-With the default options, a round trip preserves the document's content, its comments, and the indentation inside the root element. It doesn't promise the same bytes, because the writer has one spelling for things XML lets authors spell several ways. Some of those spellings are set by `XmlWriterOptions`, and the rest are fixed. The next example parses a document that differs from the writer's spelling in each of those ways.
-
-```csharp
-const string xml =
-    "<?xml version='1.0'?>\r\n" +
-    "<!-- exported nightly -->\r\n" +
-    "<Order  id='1042'   status=\"open\">\r\n" +
-    "  <!-- rush -->\r\n" +
-    "  <Item>Keyboard &#65;</Item>\r\n" +
-    "  <Notes />\r\n" +
-    "</Order>\r\n";
-
-using XmlDocument document = XmlDocument.Parse(xml);
-
-var buffer = new ArrayBufferWriter<byte>();
-using (var writer = new Utf8XmlWriter(buffer, new XmlWriterOptions { NewLine = "\n" }))
-{
-    document.WriteTo(writer);
-}
-
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan).Replace("\r", "\\r"));
-```
-
-The code produces the following output:
-
-```xml
-<?xml version="1.0" encoding="utf-8"?><!-- exported nightly --><Order id="1042" status="open">
-  <!-- rush -->
-  <Item>Keyboard A</Item>
-  <Notes/>
-</Order>
-```
+With the default options, a round trip preserves the document's content, its comments, and the indentation inside the root element. It doesn't promise the same bytes, because the writer has one spelling for things XML lets authors spell several ways. Some of those spellings are set by `XmlWriterOptions`, and the rest are fixed. A document that starts `<?xml version='1.0'?>` and has `<Order  id='1042'   status="open">`, `<Notes />`, `&#65;`, and CRLF line ends is written back with `<?xml version="1.0" encoding="utf-8"?>`, `<Order id="1042" status="open">`, `<Notes/>`, `A`, and the line ends `NewLine` names.
 
 | Kept | Normalized or dropped |
 | --- | --- |
@@ -1013,191 +525,124 @@ The code produces the following output:
 | Indentation and other white space between elements inside the root | Attribute quotes, which become double quotes |
 | Attribute order, prefixes, and where namespaces are declared | White space inside a tag. The attributes are laid out as `AttributeStyle` says: by default, one space before each |
 | `<e></e>` as distinct from `<e/>` | The form of an empty-element tag, which follows `EmptyElementStyle`. With the default, `<Notes />` is written as `<Notes/>` |
-| | Line ends, which follow `NewLine`. The input has CRLF, and the sample sets `NewLine = "\n"`, so the output above has no `\r` |
+| | Line ends, which follow `NewLine` |
 | | Character references such as `&#65;`, written as the character |
 
 `NewLine` defaults to `Environment.NewLine`, so on Windows a document that was read with LF line ends is written with CRLF unless you set `NewLine = "\n"`. To write the `<Notes />` form, set `EmptyElementStyle = XmlEmptyElementStyle.SelfClosingWithSpace`. See [Control the layout](/guides/use-utf8xmlwriter#control-the-layout).
 
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/28_WriteAndConvertXmlDocument.cs)
-
 ### Control the XML declaration
 
-A document that was parsed without a declaration leaves the decision to the writer, and a `Utf8XmlWriter` writes a declaration unless `XmlWriterOptions.OmitXmlDeclaration` is `true`. A document that was parsed with a declaration always writes it, even to a writer that omits its own.
-
-```csharp
-using XmlDocument document = XmlDocument.Parse("""<Order id="1042"><Item>Keyboard</Item></Order>""");
-
-var buffer = new ArrayBufferWriter<byte>();
-using (var writer = new Utf8XmlWriter(buffer))
-{
-    document.WriteTo(writer);
-}
-
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
-
-buffer.ResetWrittenCount();
-using (var writer = new Utf8XmlWriter(buffer, new XmlWriterOptions { OmitXmlDeclaration = true }))
-{
-    document.WriteTo(writer);
-}
-
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
-
-using XmlDocument declared = XmlDocument.Parse("""<?xml version="1.0" encoding="utf-8" standalone="yes"?><Order id="1042"/>""");
-
-buffer.ResetWrittenCount();
-using (var writer = new Utf8XmlWriter(buffer, new XmlWriterOptions { OmitXmlDeclaration = true }))
-{
-    declared.WriteTo(writer);
-}
-
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
-```
-
-The code produces the following output:
-
-```xml
-<?xml version="1.0" encoding="utf-8"?><Order id="1042"><Item>Keyboard</Item></Order>
-<Order id="1042"><Item>Keyboard</Item></Order>
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><Order id="1042"/>
-```
-
-The third line has a declaration although the writer was told to omit one, because the declaration belongs to the document. To write a parsed document without its declaration, write `RootElement` instead of the document, as the next section does.
+A document that was parsed without a declaration leaves the decision to the writer, and a `Utf8XmlWriter` writes a declaration unless `XmlWriterOptions.OmitXmlDeclaration` is `true`. A document that was parsed with a declaration always writes it, even to a writer that omits its own, because the declaration belongs to the document. To write a parsed document without its declaration, write `RootElement` instead of the document.
 
 ### Write one element
 
-`XmlElement.WriteTo` writes one node and everything inside it, so you can copy part of a document into new markup.
+`XmlElement.WriteTo` writes one node and everything inside it, so you can copy part of a document into a file or into new markup. The sample saves the payload of a SOAP response, `artifacts/soap/order-status-response.xml`, without its envelope.
 
 ```csharp
-const string xml = """<c:Catalog xmlns:c="urn:example:catalog"><c:Product sku="KB-1">Keyboard</c:Product><c:Product sku="MS-2">Mouse</c:Product></c:Catalog>""";
+var dropIndentation = new XmlDocumentOptions { WhitespaceHandling = XmlWhitespaceHandling.Insignificant };
 
-using XmlDocument document = XmlDocument.Parse(xml);
+using XmlDocument response = XmlDocument.Parse(File.ReadAllBytes(responsePath), dropIndentation);
+XmlElement result = response.RootElement.GetChild("Body", KnownNamespaces.Soap11["soap"]).GetChild("GetOrderStatusResponse");
 
-var buffer = new ArrayBufferWriter<byte>();
-var options = new XmlWriterOptions { Indented = true, NewLine = "\n", OmitXmlDeclaration = true };
-using (var writer = new Utf8XmlWriter(buffer, options))
-{
-    writer.WriteStartElement("Picked");
-    foreach (XmlElement product in document.RootElement.EnumerateChildren())
-    {
-        if (product.GetAttribute("sku").GetString() == "MS-2")
-        {
-            product.WriteTo(writer);
-        }
-    }
-
-    writer.WriteEndElement();
-}
-
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
+using FileStream file = File.Create(payloadPath);
+using var writer = new Utf8XmlWriter(file, new XmlWriterOptions { Indented = true, NewLine = "\n" });
+result.GetChild("OrderStatus").WriteTo(writer);
 ```
 
-The code produces the following output:
+The file contains:
 
 ```xml
-<Picked>
-  <c:Product xmlns:c="urn:example:catalog" sku="MS-2">Mouse</c:Product>
-</Picked>
+<?xml version="1.0" encoding="utf-8"?>
+<OrderStatus xmlns="urn:contoso:orders:v1">
+  <OrderId>1042</OrderId>
+  <State>Shipped</State>
+  <Carrier>Contoso Freight</Carrier>
+  <TrackingNumber>CF-88412-7Q</TrackingNumber>
+  <Shipped>2026-03-16T09:42:00Z</Shipped>
+</OrderStatus>
 ```
 
-The `c` prefix was declared on the root of the source document, which isn't part of what's written. The writer adds the declaration to the copied element so the result is still correct. `GetRawXml` does the same when it returns a string.
+[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/28_WriteAndConvertXmlDocument.cs)
+
+What to notice:
+
+- **The namespace comes along.** `xmlns="urn:contoso:orders:v1"` was declared on `GetOrderStatusResponse`, which isn't part of what's written. The writer declares it on the copied element so the result means the same thing. `GetRawXml` does the same when it returns a string.
+- **The writer adds its own declaration,** because the element has none of its own.
+- **`GetChild("GetOrderStatusResponse")` needs no namespace,** because no other child of `Body` has that name.
 
 ## Copy an element into the mutable tree
 
-A document can't be changed. When you need to edit what you parsed, `CloneNode` copies an element, its attributes, and its descendants into the mutable tree in `CloudNimble.Text.Xml.Nodes`. The copy owns its data, so it stays valid after the document is disposed.
+A document can't be changed. When you need to edit what you parsed, `CloneNode` copies an element, its attributes, and its descendants into the mutable tree in `CloudNimble.Text.Xml.Nodes`. The copy owns its data, so it stays valid after the document is disposed. The sample copies a product out of a supplier catalog and marks the copy for a sale.
 
 ```csharp
 XmlElementNode product;
+var dropIndentation = new XmlDocumentOptions { WhitespaceHandling = XmlWhitespaceHandling.Insignificant };
 
-using (XmlDocument document = XmlDocument.Parse("""<Catalog><Product sku="KB-1"><Name>Keyboard</Name></Product></Catalog>"""))
+using (XmlDocument catalog = XmlDocument.Parse(File.ReadAllBytes(path), dropIndentation))
 {
-    product = (XmlElementNode)document.RootElement.GetChild("Product").CloneNode();
+    product = (XmlElementNode)catalog.RootElement.GetChild("product").CloneNode();
 }
 
-product.SetAttribute("sku", "KB-2");
-product.AddElement("Price").InnerText = "49.90";
-
+product.SetAttribute("sale-price", "44.95");
 output.WriteLine(product.ToString());
 ```
 
-The code produces the following output:
+For `artifacts/catalog/products.xml`, the code produces the following output:
 
 ```xml
-<Product sku="KB-2"><Name>Keyboard</Name><Price>49.90</Price></Product>
+<product sku="KB-101" sale-price="44.95"><title>Wireless keyboard</title><unit-price>49.95</unit-price></product>
 ```
+
+[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/28_WriteAndConvertXmlDocument.cs)
 
 `CloneNode` returns the node type that matches the kind: an `XmlElementNode` for an element, an `XmlTextNode` for text, and so on. It makes every node under the element when it's called, and each one is a heap object, so clone the smallest element you need to change. When you parse only to edit, call [`XmlNode.Parse`](/guides/use-xmlnode#parse-xml-into-a-tree) instead: it keeps the parsed input with the tree and makes the nodes under an element only when you reach into it.
 
 ## Deserialize from a document or an element
 
-`XmlSerializer.Deserialize` accepts an `XmlDocument` or an `XmlElement`. That lets you look at a document first (check a version attribute, pick the elements you want) and then turn the parts you chose into objects.
+`XmlSerializer.Deserialize` accepts an `XmlDocument` or an `XmlElement`. That lets you look at a document first (step through an envelope, check a version attribute, pick the elements you want) and then turn the parts you chose into objects. The sample deserializes the payload of a SOAP response straight from the parsed element.
 
 ```csharp
-using (XmlDocument single = XmlDocument.Parse("<Product><Name>Keyboard</Name><Price>49.90</Price></Product>"))
-{
-    Product? product = XmlSerializer.Deserialize<Product>(single);
-    output.WriteLine($"{product!.Name}: {product.Price.ToString(CultureInfo.InvariantCulture)}");
-}
+using XmlDocument response = XmlDocument.Parse(File.ReadAllBytes(responsePath));
+XmlElement result = response.RootElement.GetChild("Body", KnownNamespaces.Soap11["soap"]).GetChild("GetOrderStatusResponse");
 
-const string xml = """
-    <Catalog>
-      <Product><Name>Mouse</Name><Price>19.90</Price></Product>
-      <Product><Name>Monitor</Name><Price>249.00</Price></Product>
-    </Catalog>
-    """;
-
-using XmlDocument catalog = XmlDocument.Parse(xml);
-foreach (XmlElement element in catalog.RootElement.EnumerateChildren())
-{
-    if (element.ValueKind is not (XmlValueKind.Element or XmlValueKind.EmptyElement or XmlValueKind.Nil))
-    {
-        continue;
-    }
-
-    Product? product = XmlSerializer.Deserialize<Product>(element);
-    output.WriteLine($"{product!.Name}: {product.Price.ToString(CultureInfo.InvariantCulture)}");
-}
+OrderStatus? status = XmlSerializer.Deserialize<OrderStatus>(result.GetChild("OrderStatus"));
+output.WriteLine(status is null
+    ? "The service has no such order"
+    : $"Order {status.OrderId} is {status.State}, tracking number {status.TrackingNumber}");
 ```
 
-```csharp Product.cs
-public sealed class Product
+```csharp OrderStatus.cs
+[XmlRoot("OrderStatus", Namespace = "urn:contoso:orders:v1")]
+public sealed class OrderStatus
 {
-    public string? Name { get; set; }
+    public int OrderId { get; set; }
 
-    public decimal Price { get; set; }
+    public string? State { get; set; }
+
+    public string? Carrier { get; set; }
+
+    public string? TrackingNumber { get; set; }
+
+    public DateTimeOffset Shipped { get; set; }
 }
 ```
 
-The code produces the following output:
+| File in `artifacts/soap` | Output |
+| --- | --- |
+| `order-status-response.xml` | `Order 1042 is Shipped, tracking number CF-88412-7Q` |
+| `order-status-not-found.xml` | `The service has no such order` |
 
-```text
-Keyboard: 49.90
-Mouse: 19.90
-Monitor: 249.00
-```
+[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/28_WriteAndConvertXmlDocument.cs)
+
+What to notice:
+
+- **The envelope needs no types.** Only the payload has a class; the document steps through `Envelope`, `Body`, and `GetOrderStatusResponse` by name.
+- **A nil payload deserializes to `null`.** When the service has no such order, it answers with `<OrderStatus xsi:nil="true" />`.
+- **The element's namespace is the one `[XmlRoot]` asks for,** because the declaration on `GetOrderStatusResponse` is in scope for it.
 
 Deserializing from a document reads its root element. Each of these calls writes the element to a pooled buffer and reads that buffer, so when all you want is objects, deserialize from the original text or bytes and skip the document. The overloads that take an `XmlTypeInfo<T>` or an `XmlSerializerContext` work with [source generation](/guides/source-generation).
 
-The reverse direction is `XmlSerializer.SerializeToDocument`, which gives you a document to query without producing text in between:
-
-```csharp
-var product = new Product { Name = "Keyboard", Price = 49.90m };
-
-using XmlDocument document = XmlSerializer.SerializeToDocument(product);
-XmlElement root = document.RootElement;
-
-output.WriteLine(root.GetRawXml());
-output.WriteLine($"Price as a decimal: {root.GetChild("Price").GetDecimal().ToString(CultureInfo.InvariantCulture)}");
-```
-
-The code produces the following output:
-
-```text
-<Product><Name>Keyboard</Name><Price>49.90</Price></Product>
-Price as a decimal: 49.90
-```
-
-Dispose the document that `SerializeToDocument` returns. `SerializeToElement` returns the root element of a document that holds no pooled memory, so there's nothing to dispose; it costs one more copy of the XML than `SerializeToDocument`. For everything else about the serializer, see [Deserialize XML](/guides/deserialize) and [Serialize XML](/guides/serialize).
+The reverse direction is `XmlSerializer.SerializeToDocument`, which gives you a document to query without producing text in between. Dispose the document that `SerializeToDocument` returns. `SerializeToElement` returns the root element of a document that holds no pooled memory, so there's nothing to dispose; it costs one more copy of the XML than `SerializeToDocument`. For everything else about the serializer, see [Deserialize XML](/guides/deserialize) and [Serialize XML](/guides/serialize).
 
 ## Performance
 

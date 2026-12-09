@@ -294,7 +294,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => Bare.GetTypeInfo<TwoText>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "The type 'CloudNimble.XmlEssentials.Tests.POCOs.TwoText' has more than one [XmlTextAttribute] or [XmlCDataAttribute].");
+                    "The type 'CloudNimble.XmlEssentials.Tests.POCOs.TwoText' maps more than one member to its text. Keep [XmlTextAttribute] and [XmlCDataAttribute] on one member.");
         }
 
         [TestMethod]
@@ -804,7 +804,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => Bare.GetTypeInfo<ComplexText>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ComplexText.Value' is mapped as XML text. Complex types cannot be simple content.");
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ComplexText.Value' has a complex type and is mapped as XML text. Map it with [XmlElementAttribute].");
         }
 
         [TestMethod]
@@ -867,7 +867,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => Bare.GetTypeInfo<TextAndAttribute>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.TextAndAttribute.Value' is mapped as both simple content and an XML attribute.");
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.TextAndAttribute.Value' is mapped as both simple content and an XML attribute. Remove the attribute that maps it as an XML attribute.");
         }
 
         [TestMethod]
@@ -930,7 +930,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => Bare.GetTypeInfo<AmbiguousBox>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "The type 'CloudNimble.XmlEssentials.Tests.POCOs.AmbiguousBox' has more than one constructor that can bind its members. Mark one with [XmlConstructorAttribute].");
+                    "The type 'CloudNimble.XmlEssentials.Tests.POCOs.AmbiguousBox' has more than one constructor that can bind its members. Mark only one with [XmlConstructorAttribute].");
         }
 
         [TestMethod]
@@ -984,7 +984,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => Bare.GetTypeInfo<TwoMarkedCtors>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "The type 'CloudNimble.XmlEssentials.Tests.POCOs.TwoMarkedCtors' has more than one constructor marked [XmlConstructorAttribute].");
+                    "The type 'CloudNimble.XmlEssentials.Tests.POCOs.TwoMarkedCtors' has more than one constructor marked [XmlConstructorAttribute]. Mark only one.");
         }
 
         [TestMethod]
@@ -999,7 +999,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => Bare.GetTypeInfo<AttributeAndElement>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.AttributeAndElement.N' is mapped as both an XML attribute and an element.");
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.AttributeAndElement.N' is mapped as both an XML attribute and an element. Remove the attribute that maps it as an element.");
         }
 
         [TestMethod]
@@ -1007,7 +1007,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => Bare.GetTypeInfo<AttributeAndTypedElement>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.AttributeAndTypedElement.Code' is mapped as both an XML attribute and an element.");
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.AttributeAndTypedElement.Code' is mapped as both an XML attribute and an element. Remove the attribute that maps it as an element.");
         }
 
         [TestMethod]
@@ -1015,7 +1015,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => Bare.GetTypeInfo<AttributeAndArray>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.AttributeAndArray.Code' is mapped as both an XML attribute and a wrapped collection.");
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.AttributeAndArray.Code' is mapped as both an XML attribute and a wrapped collection. Remove the attribute that maps it as a wrapped collection.");
         }
 
         [TestMethod]
@@ -1023,7 +1023,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => Bare.GetTypeInfo<AttributeAndArrayItem>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.AttributeAndArrayItem.Code' is mapped as both an XML attribute and the items of a collection.");
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.AttributeAndArrayItem.Code' is mapped as both an XML attribute and the items of a collection. Remove the attribute that maps it as the items of a collection.");
         }
 
         [TestMethod]
@@ -1032,7 +1032,7 @@ namespace CloudNimble.XmlEssentials.Tests
             // The placements are named in the order the analyzer reports them, not the order they are declared in.
             FluentActions.Invoking(() => Bare.GetTypeInfo<AttributeElementAndArray>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.AttributeElementAndArray.Code' is mapped as both an XML attribute and an element.");
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.AttributeElementAndArray.Code' is mapped as both an XML attribute and an element. Remove the attribute that maps it as an element.");
         }
 
         [TestMethod]
@@ -1040,7 +1040,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => Bare.GetTypeInfo<TextAndTypedElement>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.TextAndTypedElement.Body' is mapped as both simple content and an element.");
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.TextAndTypedElement.Body' is mapped as both simple content and an element. Remove the attribute that maps it as an element.");
         }
 
         [TestMethod]
@@ -1048,7 +1048,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => Bare.GetTypeInfo<TextAndArray>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.TextAndArray.Body' is mapped as both simple content and a wrapped collection.");
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.TextAndArray.Body' is mapped as both simple content and a wrapped collection. Remove the attribute that maps it as a wrapped collection.");
         }
 
         [TestMethod]
@@ -1056,7 +1056,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => Bare.GetTypeInfo<CDataAndArrayItem>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.CDataAndArrayItem.Body' is mapped as both simple content and the items of a collection.");
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.CDataAndArrayItem.Body' is mapped as both simple content and the items of a collection. Remove the attribute that maps it as the items of a collection.");
         }
 
         [TestMethod]
@@ -1064,7 +1064,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => Bare.GetTypeInfo<MixedAndText>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.MixedAndText.Content' is mapped as both mixed content and simple content.");
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.MixedAndText.Content' is mapped as both mixed content and simple content. Remove the attribute that maps it as simple content.");
         }
 
         [TestMethod]
@@ -1072,7 +1072,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => Bare.GetTypeInfo<MixedAndAttribute>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.MixedAndAttribute.Content' is mapped as both mixed content and an XML attribute.");
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.MixedAndAttribute.Content' is mapped as both mixed content and an XML attribute. Remove the attribute that maps it as an XML attribute.");
         }
 
         [TestMethod]
@@ -1080,7 +1080,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => Bare.GetTypeInfo<MixedAndElement>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.MixedAndElement.Content' is mapped as both mixed content and an element.");
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.MixedAndElement.Content' is mapped as both mixed content and an element. Remove the attribute that maps it as an element.");
         }
 
         [TestMethod]
@@ -1088,7 +1088,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => Bare.GetTypeInfo<MixedAndArray>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.MixedAndArray.Content' is mapped as both mixed content and a wrapped collection.");
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.MixedAndArray.Content' is mapped as both mixed content and a wrapped collection. Remove the attribute that maps it as a wrapped collection.");
         }
 
         [TestMethod]
@@ -1096,7 +1096,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => Bare.GetTypeInfo<MixedAndArrayItem>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.MixedAndArrayItem.Content' is mapped as both mixed content and the items of a collection.");
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.MixedAndArrayItem.Content' is mapped as both mixed content and the items of a collection. Remove the attribute that maps it as the items of a collection.");
         }
 
         [TestMethod]
@@ -1104,7 +1104,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => Bare.GetTypeInfo<ExtensionDataAndAttribute>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ExtensionDataAndAttribute.Extra' is mapped as both extension data and an XML attribute.");
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ExtensionDataAndAttribute.Extra' is mapped as both extension data and an XML attribute. Remove the attribute that maps it as an XML attribute.");
         }
 
         [TestMethod]
@@ -1113,7 +1113,7 @@ namespace CloudNimble.XmlEssentials.Tests
             // Extension data is named first whatever order the attributes are declared in.
             FluentActions.Invoking(() => Bare.GetTypeInfo<ExtensionDataAndElement>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ExtensionDataAndElement.Extra' is mapped as both extension data and an element.");
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ExtensionDataAndElement.Extra' is mapped as both extension data and an element. Remove the attribute that maps it as an element.");
         }
 
         [TestMethod]
@@ -1121,7 +1121,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => Bare.GetTypeInfo<ExtensionDataAndTypedElement>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ExtensionDataAndTypedElement.Extra' is mapped as both extension data and an element.");
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ExtensionDataAndTypedElement.Extra' is mapped as both extension data and an element. Remove the attribute that maps it as an element.");
         }
 
         [TestMethod]
@@ -1129,7 +1129,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => Bare.GetTypeInfo<ExtensionDataAndText>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ExtensionDataAndText.Extra' is mapped as both extension data and simple content.");
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ExtensionDataAndText.Extra' is mapped as both extension data and simple content. Remove the attribute that maps it as simple content.");
         }
 
         [TestMethod]
@@ -1137,7 +1137,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => Bare.GetTypeInfo<ExtensionDataAndArray>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ExtensionDataAndArray.Extra' is mapped as both extension data and a wrapped collection.");
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ExtensionDataAndArray.Extra' is mapped as both extension data and a wrapped collection. Remove the attribute that maps it as a wrapped collection.");
         }
 
         [TestMethod]
@@ -1146,7 +1146,7 @@ namespace CloudNimble.XmlEssentials.Tests
             // The items of a collection go with its elements or its wrapper, never with extension data.
             FluentActions.Invoking(() => Bare.GetTypeInfo<ExtensionDataAndArrayItem>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ExtensionDataAndArrayItem.Extra' is mapped as both extension data and the items of a collection.");
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ExtensionDataAndArrayItem.Extra' is mapped as both extension data and the items of a collection. Remove the attribute that maps it as the items of a collection.");
         }
 
         [TestMethod]
@@ -1154,7 +1154,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => Bare.GetTypeInfo<ExtensionDataAndMixed>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ExtensionDataAndMixed.Extra' is mapped as both extension data and mixed content.");
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ExtensionDataAndMixed.Extra' is mapped as both extension data and mixed content. Remove the attribute that maps it as mixed content.");
         }
 
         [TestMethod]
@@ -1180,7 +1180,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => Bare.GetTypeInfo<ArrayAndElement>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ArrayAndElement.Tags' is mapped as both an element and a wrapped collection.");
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ArrayAndElement.Tags' is mapped as both an element and a wrapped collection. Remove the attribute that maps it as a wrapped collection.");
         }
 
         [TestMethod]
@@ -1188,7 +1188,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => Bare.GetTypeInfo<ArrayAndElementOnScalar>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ArrayAndElementOnScalar.Name' is mapped as both an element and a wrapped collection.");
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ArrayAndElementOnScalar.Name' is mapped as both an element and a wrapped collection. Remove the attribute that maps it as a wrapped collection.");
         }
 
         [TestMethod]
@@ -1196,7 +1196,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => Bare.GetTypeInfo<ArrayAndTypedElement>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ArrayAndTypedElement.Tags' is mapped as both an element and a wrapped collection.");
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ArrayAndTypedElement.Tags' is mapped as both an element and a wrapped collection. Remove the attribute that maps it as a wrapped collection.");
         }
 
         [TestMethod]
@@ -1204,7 +1204,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => Bare.GetTypeInfo<ArrayAndTypedElementOnScalar>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ArrayAndTypedElementOnScalar.Name' is mapped as both an element and a wrapped collection.");
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.ArrayAndTypedElementOnScalar.Name' is mapped as both an element and a wrapped collection. Remove the attribute that maps it as a wrapped collection.");
         }
 
         [TestMethod]
@@ -1212,7 +1212,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => Bare.GetTypeInfo<AttributeOnComplex>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.AttributeOnComplex.Home' is mapped as an XML attribute. Complex types cannot be attributes.");
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.AttributeOnComplex.Home' has a complex type and is mapped as an XML attribute. Map it with [XmlElementAttribute].");
         }
 
         [TestMethod]
@@ -1505,7 +1505,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => Bare.GetTypeInfo<UnmappedCtorParam>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "The constructor parameter 'unused' is not a serialized member.");
+                    "The constructor parameter 'unused' is not a serialized member. Give it a default value.");
         }
 
         [TestMethod]

@@ -26,7 +26,7 @@ namespace CloudNimble.XmlEssentials.Tests
 
         private const string Head = "using System.Collections.Generic;\nusing CloudNimble.Text.Xml.Serialization;\npublic sealed class C\n{\n";
 
-        private const string Refused = ", which cannot be used together, and the serializer refuses the type when it is first used; keep [{0}] or [{1}]";
+        private const string Refused = ". Remove [{1}].";
 
         #endregion
 
@@ -38,15 +38,15 @@ namespace CloudNimble.XmlEssentials.Tests
             // The binder refuses the pair whether or not the member is mapped as a collection, as
             // System.Xml.Serialization does.
             (await Analyze("[XmlArray(\"w\"), XmlElement(\"e\")] public List<string> Tags { get; set; } = new();"))
-                .Should().Equal("Error XMLESS023 4:Tags 'C.Tags' has both [XmlElement] and [XmlArray]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlElement", "XmlArray"));
+                .Should().Equal("Error XMLESS2003 4:Tags 'C.Tags' has both [XmlElement] and [XmlArray]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlElement", "XmlArray"));
             (await Analyze("[XmlElement<string>(\"e\"), XmlArray] public List<string> Tags;"))
-                .Should().Equal("Error XMLESS023 4:Tags 'C.Tags' has both [XmlElement<string>] and [XmlArray]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlElement<string>", "XmlArray"));
+                .Should().Equal("Error XMLESS2003 4:Tags 'C.Tags' has both [XmlElement<string>] and [XmlArray]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlElement<string>", "XmlArray"));
             (await Analyze("[XmlArray, XmlElement(\"e\")] public string? Name { get; set; }"))
-                .Should().Equal("Error XMLESS023 4:Name 'C.Name' has both [XmlElement] and [XmlArray]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlElement", "XmlArray"));
+                .Should().Equal("Error XMLESS2003 4:Name 'C.Name' has both [XmlElement] and [XmlArray]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlElement", "XmlArray"));
             (await Analyze(
                 "public sealed class Joined : XmlConverter<List<string>> { public override List<string> Read(ref CloudNimble.Text.Xml.Utf8XmlReader reader, System.Type typeToConvert, CloudNimble.Text.Xml.XmlSerializerOptions options) => new(); public override void Write(CloudNimble.Text.Xml.Utf8XmlWriter writer, List<string> value, CloudNimble.Text.Xml.XmlSerializerOptions options) { } }\n"
                 + "[XmlArray, XmlElement, XmlConverter<Joined>] public List<string> Tags { get; set; } = new();"))
-                .Should().Equal("Error XMLESS023 5:Tags 'C.Tags' has both [XmlElement] and [XmlArray]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlElement", "XmlArray"));
+                .Should().Equal("Error XMLESS2003 5:Tags 'C.Tags' has both [XmlElement] and [XmlArray]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlElement", "XmlArray"));
         }
 
         [TestMethod]
@@ -55,11 +55,11 @@ namespace CloudNimble.XmlEssentials.Tests
             // Extension data is a place in the document like any other, and the binder refuses it beside another,
             // [XmlArrayItem] among them.
             (await Analyze("[XmlExtensionData, XmlElement] public XmlExtensionData? Extra { get; set; }"))
-                .Should().Equal("Error XMLESS023 4:Extra 'C.Extra' has both [XmlExtensionData] and [XmlElement]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlExtensionData", "XmlElement"));
+                .Should().Equal("Error XMLESS2003 4:Extra 'C.Extra' has both [XmlExtensionData] and [XmlElement]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlExtensionData", "XmlElement"));
             (await Analyze("[XmlMixed, XmlExtensionData] public XmlExtensionData? Extra { get; set; }"))
-                .Should().Equal("Error XMLESS023 4:Extra 'C.Extra' has both [XmlExtensionData] and [XmlMixed]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlExtensionData", "XmlMixed"));
+                .Should().Equal("Error XMLESS2003 4:Extra 'C.Extra' has both [XmlExtensionData] and [XmlMixed]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlExtensionData", "XmlMixed"));
             (await Analyze("[XmlArrayItem(\"i\"), XmlExtensionData] public XmlExtensionData? Extra { get; set; }"))
-                .Should().Equal("Error XMLESS023 4:Extra 'C.Extra' has both [XmlExtensionData] and [XmlArrayItem]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlExtensionData", "XmlArrayItem"));
+                .Should().Equal("Error XMLESS2003 4:Extra 'C.Extra' has both [XmlExtensionData] and [XmlArrayItem]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlExtensionData", "XmlArrayItem"));
         }
 
         [TestMethod]
@@ -87,31 +87,31 @@ namespace CloudNimble.XmlEssentials.Tests
         public async Task AttributesThatPutAMemberInTwoPlaces_AreReported_AsRefused()
         {
             (await Analyze("[XmlAttribute, XmlElement] public string? Code { get; set; }"))
-                .Should().Equal("Error XMLESS023 4:Code 'C.Code' has both [XmlAttribute] and [XmlElement]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlAttribute", "XmlElement"));
+                .Should().Equal("Error XMLESS2003 4:Code 'C.Code' has both [XmlAttribute] and [XmlElement]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlAttribute", "XmlElement"));
             (await Analyze("[XmlElement(\"n\"), XmlAttribute] public int Count;"))
-                .Should().Equal("Error XMLESS023 4:Count 'C.Count' has both [XmlAttribute] and [XmlElement]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlAttribute", "XmlElement"));
+                .Should().Equal("Error XMLESS2003 4:Count 'C.Count' has both [XmlAttribute] and [XmlElement]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlAttribute", "XmlElement"));
             (await Analyze("[XmlAttribute, XmlElement<string>] public string? Code { get; set; }"))
-                .Should().Equal("Error XMLESS023 4:Code 'C.Code' has both [XmlAttribute] and [XmlElement<string>]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlAttribute", "XmlElement<string>"));
+                .Should().Equal("Error XMLESS2003 4:Code 'C.Code' has both [XmlAttribute] and [XmlElement<string>]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlAttribute", "XmlElement<string>"));
             (await Analyze("[XmlArray, XmlAttribute] public string? Code;"))
-                .Should().Equal("Error XMLESS023 4:Code 'C.Code' has both [XmlAttribute] and [XmlArray]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlAttribute", "XmlArray"));
+                .Should().Equal("Error XMLESS2003 4:Code 'C.Code' has both [XmlAttribute] and [XmlArray]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlAttribute", "XmlArray"));
             (await Analyze("[XmlAttribute, XmlArrayItem(\"i\")] public string? Code { get; set; }"))
-                .Should().Equal("Error XMLESS023 4:Code 'C.Code' has both [XmlAttribute] and [XmlArrayItem]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlAttribute", "XmlArrayItem"));
+                .Should().Equal("Error XMLESS2003 4:Code 'C.Code' has both [XmlAttribute] and [XmlArrayItem]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlAttribute", "XmlArrayItem"));
             (await Analyze("[XmlText, XmlAttribute] public string? Body { get; set; }"))
-                .Should().Equal("Error XMLESS023 4:Body 'C.Body' has both [XmlText] and [XmlAttribute]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlText", "XmlAttribute"));
+                .Should().Equal("Error XMLESS2003 4:Body 'C.Body' has both [XmlText] and [XmlAttribute]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlText", "XmlAttribute"));
             (await Analyze("[XmlCData, XmlElement] public string? Body { get; set; }"))
-                .Should().Equal("Error XMLESS023 4:Body 'C.Body' has both [XmlCData] and [XmlElement]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlCData", "XmlElement"));
+                .Should().Equal("Error XMLESS2003 4:Body 'C.Body' has both [XmlCData] and [XmlElement]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlCData", "XmlElement"));
             (await Analyze("[XmlElement<string>, XmlText] public string? Body { get; set; }"))
-                .Should().Equal("Error XMLESS023 4:Body 'C.Body' has both [XmlText] and [XmlElement<string>]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlText", "XmlElement<string>"));
+                .Should().Equal("Error XMLESS2003 4:Body 'C.Body' has both [XmlText] and [XmlElement<string>]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlText", "XmlElement<string>"));
             (await Analyze("[XmlText, XmlArrayItem<string>(\"i\")] public string? Body { get; set; }"))
-                .Should().Equal("Error XMLESS023 4:Body 'C.Body' has both [XmlText] and [XmlArrayItem<string>]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlText", "XmlArrayItem<string>"));
+                .Should().Equal("Error XMLESS2003 4:Body 'C.Body' has both [XmlText] and [XmlArrayItem<string>]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlText", "XmlArrayItem<string>"));
             (await Analyze("[XmlMixed, XmlText] public List<XmlMixedContentItem> Content { get; set; } = new();"))
-                .Should().Equal("Error XMLESS023 4:Content 'C.Content' has both [XmlMixed] and [XmlText]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlMixed", "XmlText"));
+                .Should().Equal("Error XMLESS2003 4:Content 'C.Content' has both [XmlMixed] and [XmlText]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlMixed", "XmlText"));
             (await Analyze("[XmlMixed, XmlAttribute] public List<XmlMixedContentItem> Content { get; set; } = new();"))
-                .Should().Equal("Error XMLESS023 4:Content 'C.Content' has both [XmlMixed] and [XmlAttribute]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlMixed", "XmlAttribute"));
+                .Should().Equal("Error XMLESS2003 4:Content 'C.Content' has both [XmlMixed] and [XmlAttribute]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlMixed", "XmlAttribute"));
             (await Analyze("[XmlMixed, XmlElement] public List<XmlMixedContentItem> Content { get; set; } = new();"))
-                .Should().Equal("Error XMLESS023 4:Content 'C.Content' has both [XmlMixed] and [XmlElement]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlMixed", "XmlElement"));
+                .Should().Equal("Error XMLESS2003 4:Content 'C.Content' has both [XmlMixed] and [XmlElement]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlMixed", "XmlElement"));
             (await Analyze("[XmlMixed, XmlArrayItem(\"i\")] public List<XmlMixedContentItem> Content { get; set; } = new();"))
-                .Should().Equal("Error XMLESS023 4:Content 'C.Content' has both [XmlMixed] and [XmlArrayItem]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlMixed", "XmlArrayItem"));
+                .Should().Equal("Error XMLESS2003 4:Content 'C.Content' has both [XmlMixed] and [XmlArrayItem]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlMixed", "XmlArrayItem"));
         }
 
         [TestMethod]
@@ -152,14 +152,14 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             // Every other ignore condition still maps the member, and so does [XmlInclude] on one that is not public.
             (await Analyze(members))
-                .Should().Equal("Error XMLESS023 4:Code 'C.Code' has both [XmlAttribute] and [XmlElement]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlAttribute", "XmlElement"));
+                .Should().Equal("Error XMLESS2003 4:Code 'C.Code' has both [XmlAttribute] and [XmlElement]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlAttribute", "XmlElement"));
         }
 
         [TestMethod]
         public async Task MixedContentInAWrapper_IsReported_AsRefused()
         {
             (await Analyze("[XmlArray(\"w\"), XmlMixed] public List<XmlMixedContentItem> Content { get; set; } = new();"))
-                .Should().Equal("Error XMLESS023 4:Content 'C.Content' has both [XmlMixed] and [XmlArray]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlMixed", "XmlArray"));
+                .Should().Equal("Error XMLESS2003 4:Content 'C.Content' has both [XmlMixed] and [XmlArray]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlMixed", "XmlArray"));
         }
 
         [TestMethod]
@@ -173,22 +173,22 @@ namespace CloudNimble.XmlEssentials.Tests
         [TestMethod]
         public async Task SuppressedDiagnostic_IsNotReported()
         {
-            (await Analyze("#pragma warning disable XMLESS023\n[XmlAttribute, XmlElement] public string? Code { get; set; }\n#pragma warning restore XMLESS023")).Should().BeEmpty();
+            (await Analyze("#pragma warning disable XMLESS2003\n[XmlAttribute, XmlElement] public string? Code { get; set; }\n#pragma warning restore XMLESS2003")).Should().BeEmpty();
         }
 
         [TestMethod]
         public async Task ThreePlacements_AreReportedAsEachPair()
         {
             (await Analyze("[XmlElement, XmlAttribute, XmlExtensionData] public XmlExtensionData? Extra { get; set; }")).Should().Equal(
-                "Error XMLESS023 4:Extra 'C.Extra' has both [XmlExtensionData] and [XmlAttribute]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlExtensionData", "XmlAttribute"),
-                "Error XMLESS023 4:Extra 'C.Extra' has both [XmlExtensionData] and [XmlElement]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlExtensionData", "XmlElement"),
-                "Error XMLESS023 4:Extra 'C.Extra' has both [XmlAttribute] and [XmlElement]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlAttribute", "XmlElement"));
+                "Error XMLESS2003 4:Extra 'C.Extra' has both [XmlExtensionData] and [XmlAttribute]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlExtensionData", "XmlAttribute"),
+                "Error XMLESS2003 4:Extra 'C.Extra' has both [XmlExtensionData] and [XmlElement]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlExtensionData", "XmlElement"),
+                "Error XMLESS2003 4:Extra 'C.Extra' has both [XmlAttribute] and [XmlElement]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlAttribute", "XmlElement"));
 
             // The first pair is the one the binder names when it refuses the member.
             (await Analyze("[XmlArray, XmlElement, XmlAttribute] public string? Code { get; set; }")).Should().Equal(
-                "Error XMLESS023 4:Code 'C.Code' has both [XmlAttribute] and [XmlElement]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlAttribute", "XmlElement"),
-                "Error XMLESS023 4:Code 'C.Code' has both [XmlAttribute] and [XmlArray]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlAttribute", "XmlArray"),
-                "Error XMLESS023 4:Code 'C.Code' has both [XmlElement] and [XmlArray]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlElement", "XmlArray"));
+                "Error XMLESS2003 4:Code 'C.Code' has both [XmlAttribute] and [XmlElement]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlAttribute", "XmlElement"),
+                "Error XMLESS2003 4:Code 'C.Code' has both [XmlAttribute] and [XmlArray]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlAttribute", "XmlArray"),
+                "Error XMLESS2003 4:Code 'C.Code' has both [XmlElement] and [XmlArray]" + string.Format(CultureInfo.InvariantCulture, Refused, "XmlElement", "XmlArray"));
         }
 
         [TestMethod]

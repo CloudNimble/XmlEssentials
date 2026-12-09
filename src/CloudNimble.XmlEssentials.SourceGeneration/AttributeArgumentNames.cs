@@ -100,6 +100,11 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         internal const string InferClosedTypePolymorphism = "InferClosedTypePolymorphism";
 
         /// <summary>
+        /// <c>XmlRootAttribute.InheritNamespace</c>.
+        /// </summary>
+        internal const string InheritNamespace = "InheritNamespace";
+
+        /// <summary>
         /// <c>XmlElementAttribute.IsNullable</c>.
         /// </summary>
         internal const string IsNullable = "IsNullable";
@@ -115,8 +120,8 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         internal const string MemberOrder = "MemberOrder";
 
         /// <summary>
-        /// <c>Namespace</c> of <c>XmlAttributeAttribute</c>, <c>XmlElementAttribute</c>, <c>XmlArrayAttribute</c> and
-        /// <c>XmlArrayItemAttribute</c>.
+        /// <c>Namespace</c> of <c>XmlAttributeAttribute</c>, <c>XmlElementAttribute</c>, <c>XmlArrayAttribute</c>,
+        /// <c>XmlArrayItemAttribute</c> and <c>XmlRootAttribute</c>.
         /// </summary>
         internal const string Namespace = "Namespace";
 

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A sign-up form posted by a client. The client added a Password element that the server must never take from XML. -->
+<UserAccount>
+  <UserName>ada</UserName>
+  <Password>hunter2</Password>
+  <Email>ada@contoso.example</Email>
+</UserAccount>

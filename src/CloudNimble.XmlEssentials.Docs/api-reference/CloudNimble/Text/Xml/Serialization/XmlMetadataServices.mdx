@@ -675,8 +675,8 @@ not supported.
 
 ### <Icon icon="thumbtack" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> RegisterClosedDerivedType
 
-Tells the serializer that a generic derived type of a closed type takes the type arguments of that closed
-type. Source-generated code calls this method.
+Tells the serializer which construction of a generic derived type of a closed type derives from that
+closed type. Source-generated code calls this method.
 
 #### Syntax
 
@@ -687,13 +687,15 @@ public static void RegisterClosedDerivedType<TClosed, TDerived>() where TDerived
 #### Type Parameters
 
 - `TClosed` - The closed type, with its type arguments.
-- `TDerived` - The derived type, with the same type arguments.
+- `TDerived` - The derived type, with the type arguments it passes to *TClosed*.
 
 #### Remarks
 
-The compiler lists a generic derived type of a closed type without its type arguments. A generic type
-cannot be given its arguments at run time under Native AOT, so the context names the constructed type.
-A closed type needs .NET 11, so the method exists only there.
+The compiler lists a generic derived type of a closed type without its type arguments. The arguments
+are the ones it passes to the closed type, in whatever order and shape: for
+`class Flip<A, B> : Duo<B, A>` and `Duo<int, string>` they are
+`Flip<string, int>`. A generic type cannot be given its arguments at run time under Native
+AOT, so the context names the constructed type. A closed type needs .NET 11, so the method exists only there.
 
 ### <Icon icon="thumbtack" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> RegisterCollection
 

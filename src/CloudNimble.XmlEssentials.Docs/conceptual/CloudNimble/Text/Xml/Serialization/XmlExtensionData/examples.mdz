@@ -2,41 +2,50 @@
 
 The `Settings` type maps only `Theme`. The document also has two attributes and two elements, one of each in a namespace. They are captured, and written back after the mapped member changes.
 
+The following code reads an editor's settings file, changes the one setting its type knows, and saves the file with everything it held:
+
 ```csharp
-string xml = """
-    <Settings version="2" xmlns:ui="urn:example:ui" ui:density="compact">
-      <Theme>Dark</Theme>
-      <Telemetry enabled="false" />
-      <ui:Font size="14">Cascadia Code</ui:Font>
-    </Settings>
-    """;
+var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" };
 
-Settings? settings = XmlSerializer.Deserialize<Settings>(xml);
-output.WriteLine($"Theme: {settings!.Theme}");
-
-foreach (KeyValuePair<XmlName, string> attribute in settings.Extra!.Attributes)
+Settings settings;
+using (FileStream file = File.OpenRead(path))
 {
-    output.WriteLine($"Attribute: {attribute.Key} = {attribute.Value}");
+    settings = XmlSerializer.Deserialize<Settings>(file, options)
+        ?? throw new InvalidDataException("The file holds nil settings.");
 }
 
-foreach (XmlElementNode element in settings.Extra.Elements)
+output.WriteLine($"Theme: {settings.Theme}");
+foreach (KeyValuePair<XmlName, string> attribute in settings.Extra?.Attributes ?? [])
 {
-    output.WriteLine($"Element: {element.LocalName}");
+    output.WriteLine($"Kept attribute: {attribute.Key} = {attribute.Value}");
+}
+
+foreach (XmlElementNode element in settings.Extra?.Elements ?? [])
+{
+    output.WriteLine($"Kept element: {element.LocalName}");
 }
 
 settings.Theme = "Light";
-var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n", OmitXmlDeclaration = true };
-output.WriteLine(XmlSerializer.Serialize(settings, options));
+using (FileStream file = File.Create(path))
+{
+    XmlSerializer.Serialize(file, settings, options);
+}
 ```
 
-The code produces the following output:
+For *artifacts/config/editor-settings.xml*, the code produces the following output:
 
 ```text
 Theme: Dark
-Attribute: version = 2
-Attribute: ui:density = compact
-Element: Telemetry
-Element: Font
+Kept attribute: version = 2
+Kept attribute: ui:density = compact
+Kept element: Telemetry
+Kept element: Font
+```
+
+The file then contains:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
 <Settings version="2" xmlns:ui="urn:example:ui" ui:density="compact">
   <Theme>Light</Theme>
   <Telemetry enabled="false"/>

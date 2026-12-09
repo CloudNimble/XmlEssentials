@@ -15,19 +15,22 @@ namespace CloudNimble.XmlEssentials.Samples
         #region Public Methods
 
         /// <summary>
-        /// Serializes and deserializes a <see cref="UserAccount"/>, whose password is always ignored.
+        /// Reads a posted sign-up form into a <see cref="UserAccount"/>, whose password is never taken from XML, and writes an account without its password.
         /// </summary>
+        /// <param name="path">The path of a posted form, such as <c>artifacts/accounts/signup.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void Run(TextWriter output)
+        /// <exception cref="InvalidDataException">The file holds a nil account.</exception>
+        public static void Run(string path, TextWriter output)
         {
-            var account = new UserAccount { UserName = "ada", Password = "hunter2", Email = "ada@contoso.example" };
+            using FileStream file = File.OpenRead(path);
+            UserAccount signup = XmlSerializer.Deserialize<UserAccount>(file)
+                ?? throw new InvalidDataException("The file holds a nil account.");
+
+            output.WriteLine($"{signup.UserName} <{signup.Email}>, password read: {signup.Password is not null}");
+
+            signup.Password = "a hash the server computed";
             var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-
-            output.WriteLine(XmlSerializer.Serialize(account, options));
-
-            UserAccount? copy = XmlSerializer.Deserialize<UserAccount>(
-                "<UserAccount><UserName>ada</UserName><Password>injected</Password></UserAccount>");
-            output.WriteLine($"Password: {copy!.Password ?? "(null)"}");
+            output.WriteLine(XmlSerializer.Serialize(signup, options));
         }
 
         /// <summary>
@@ -84,22 +87,6 @@ namespace CloudNimble.XmlEssentials.Samples
 
             var skipReadOnly = new XmlSerializerOptions { OmitXmlDeclaration = true, IgnoreReadOnlyProperties = true };
             output.WriteLine(XmlSerializer.Serialize(rectangle, skipReadOnly));
-
-            Rectangle? copy = XmlSerializer.Deserialize<Rectangle>(
-                "<Rectangle><Width>4</Width><Height>3</Height><Area>99</Area></Rectangle>");
-            output.WriteLine($"Area: {copy!.Area}");
-        }
-
-        /// <summary>
-        /// Shows that a member with a write condition is still read.
-        /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void ConditionsOnRead(TextWriter output)
-        {
-            UserProfile? profile = XmlSerializer.Deserialize<UserProfile>(
-                "<UserProfile><DisplayName>Ada</DisplayName><Bio>Mathematician</Bio><SignInCount>3</SignInCount></UserProfile>");
-
-            output.WriteLine($"{profile!.DisplayName}: {profile.Bio}, {profile.SignInCount} sign-ins");
         }
 
         /// <summary>

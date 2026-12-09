@@ -8,4 +8,15 @@
 		<DocumentationFile>bin\$(Configuration)\$(TargetFramework)\$(AssemblyName).xml</DocumentationFile>
 	</PropertyGroup>
 
+	<!--
+		Runtime async: on .NET 11 the runtime suspends and resumes async methods itself, so the compiler emits no
+		state machine for them. It applies to every project built for net11.0. .NET 10 needs a process-wide switch
+		(DOTNET_RuntimeAsync=1) to load such an assembly, which a library cannot ask of its callers, so net10.0 builds
+		keep compiler state machines. TargetFramework is not set yet in Directory.Build.props for a project with one
+		target framework, so this belongs here.
+	-->
+	<PropertyGroup Condition=" '$(TargetFramework)' == 'net11.0' ">
+		<Features>$(Features);runtime-async=on</Features>
+	</PropertyGroup>
+
 </Project>

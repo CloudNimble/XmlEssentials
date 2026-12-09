@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A team exported with XmlReferenceHandler.Preserve: each employee is written once, and r:ref points back to it. -->
+<Employee xmlns:r="urn:CloudNimble.Text.Xml:refs" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" r:id="tyler">
+  <Name>Tyler Stein</Name>
+  <Manager xsi:nil="true" />
+  <DirectReports>
+    <Employee r:id="adrian">
+      <Name>Adrian King</Name>
+      <Manager r:ref="tyler" />
+      <DirectReports />
+    </Employee>
+    <Employee r:id="noor">
+      <Name>Noor Haddad</Name>
+      <Manager r:ref="tyler" />
+      <DirectReports />
+    </Employee>
+    <Employee r:id="mateo">
+      <Name>Mateo Silva</Name>
+      <Manager r:ref="tyler" />
+      <DirectReports />
+    </Employee>
+  </DirectReports>
+</Employee>

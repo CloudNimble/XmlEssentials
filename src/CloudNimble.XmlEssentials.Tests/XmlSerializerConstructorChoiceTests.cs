@@ -75,7 +75,7 @@ namespace CloudNimble.XmlEssentials.Tests
             // The one with more parameters is not preferred: one of them has to be marked.
             FluentActions.Invoking(() => Bare.GetTypeInfo<TwoSizedCtors>())
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "The type 'CloudNimble.XmlEssentials.Tests.POCOs.TwoSizedCtors' has more than one constructor that can bind its members. Mark one with [XmlConstructorAttribute].");
+                    "The type 'CloudNimble.XmlEssentials.Tests.POCOs.TwoSizedCtors' has more than one constructor that can bind its members. Mark only one with [XmlConstructorAttribute].");
         }
 
         #endregion

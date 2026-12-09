@@ -15,7 +15,7 @@ public sealed class MoneyConverter : XmlConverter<Money>
         {
             if (reader.TokenType is XmlTokenType.Text or XmlTokenType.CData)
             {
-                value = Parse(reader.GetString()!);
+                value = Parse(Encoding.UTF8.GetString(reader.ValueSpan));
             }
         }
 
