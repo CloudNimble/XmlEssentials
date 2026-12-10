@@ -328,9 +328,8 @@ namespace CloudNimble.Text.Xml
         /// <param name="value">When this method returns true, the parsed value.</param>
         /// <returns><see langword="true"/> if the value is a dateTime that <see cref="DateTime"/> can represent.</returns>
         /// <remarks>
-        /// No time zone yields <see cref="DateTimeKind.Unspecified"/>, <c>Z</c> yields <see cref="DateTimeKind.Utc"/>,
-        /// and an explicit offset is converted to local time (<see cref="DateTimeKind.Local"/>), matching
-        /// <see cref="System.Globalization.DateTimeStyles.RoundtripKind"/>.
+        /// No time zone yields <see cref="DateTimeKind.Unspecified"/>. <c>Z</c>, <c>+00:00</c> and <c>-00:00</c> yield
+        /// <see cref="DateTimeKind.Utc"/>. Any other offset is converted to local time (<see cref="DateTimeKind.Local"/>).
         /// </remarks>
         public static bool TryParseDateTime(ReadOnlySpan<byte> utf8, out DateTime value)
         {

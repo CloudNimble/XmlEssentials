@@ -34,7 +34,11 @@ namespace CloudNimble.XmlEssentials.Tests
         /// </summary>
         private const double MaxRatio = 4;
 
-        private const int Trials = 5;
+        /// <summary>
+        /// How many times each document is read. The best time of each is compared, and the best of twenty is reached only
+        /// once the runtime has finished compiling the serializer's optimized code.
+        /// </summary>
+        private const int Trials = 20;
 
         #endregion
 
@@ -70,29 +74,21 @@ namespace CloudNimble.XmlEssentials.Tests
 
         private static void AssertComparable(Func<int> worstCase, Func<int> control)
         {
-            worstCase();
-            control();
+            // The two are read in turn, so the runtime's move to optimized code, and whatever else the machine is doing,
+            // falls on both alike.
+            var worstCaseTime = long.MaxValue;
+            var controlTime = long.MaxValue;
+            for (var i = 0; i < Trials; i++)
+            {
+                worstCaseTime = Math.Min(worstCaseTime, Time(worstCase));
+                controlTime = Math.Min(controlTime, Time(control));
+            }
 
-            var worstCaseTime = Best(worstCase);
-            var controlTime = Best(control);
             var ratio = (double)worstCaseTime / controlTime;
 
             ratio.Should().BeLessThan(MaxRatio,
                 "the worst-case document took {0:F1} ms and its control {1:F1} ms",
                 worstCaseTime * 1000.0 / Stopwatch.Frequency, controlTime * 1000.0 / Stopwatch.Frequency);
-        }
-
-        private static long Best(Func<int> read)
-        {
-            var best = long.MaxValue;
-            for (var i = 0; i < Trials; i++)
-            {
-                var start = Stopwatch.GetTimestamp();
-                read();
-                best = Math.Min(best, Stopwatch.GetTimestamp() - start);
-            }
-
-            return best;
         }
 
         private static string Dictionary(int count, Func<int, Guid> key)
@@ -115,6 +111,13 @@ namespace CloudNimble.XmlEssentials.Tests
             }
 
             return xml.Append("</ArrayOfLong>").ToString();
+        }
+
+        private static long Time(Func<int> read)
+        {
+            var start = Stopwatch.GetTimestamp();
+            read();
+            return Stopwatch.GetTimestamp() - start;
         }
 
         #endregion

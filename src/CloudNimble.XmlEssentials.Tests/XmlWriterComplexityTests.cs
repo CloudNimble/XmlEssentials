@@ -39,7 +39,11 @@ namespace CloudNimble.XmlEssentials.Tests
         /// </summary>
         private const double MaxRatio = 4;
 
-        private const int Trials = 5;
+        /// <summary>
+        /// How many times each document is written. The best time of each is compared, and the best of twenty is reached
+        /// only once the runtime has finished compiling the writer's optimized code.
+        /// </summary>
+        private const int Trials = 20;
 
         #endregion
 
@@ -129,11 +133,16 @@ namespace CloudNimble.XmlEssentials.Tests
 
         private static void AssertComparable(Func<int> worstCase, Func<int> control, double maxRatio = MaxRatio)
         {
-            worstCase();
-            control();
+            // The two are written in turn, so the runtime's move to optimized code, and whatever else the machine is doing,
+            // falls on both alike.
+            var worstCaseTime = long.MaxValue;
+            var controlTime = long.MaxValue;
+            for (var i = 0; i < Trials; i++)
+            {
+                worstCaseTime = Math.Min(worstCaseTime, Time(worstCase));
+                controlTime = Math.Min(controlTime, Time(control));
+            }
 
-            var worstCaseTime = Best(worstCase);
-            var controlTime = Best(control);
             var ratio = (double)worstCaseTime / controlTime;
 
             ratio.Should().BeLessThan(maxRatio,
@@ -167,19 +176,6 @@ namespace CloudNimble.XmlEssentials.Tests
             }
 
             return Encoding.UTF8.GetBytes(xml.Append("</r>").ToString());
-        }
-
-        private static long Best(Func<int> write)
-        {
-            var best = long.MaxValue;
-            for (var i = 0; i < Trials; i++)
-            {
-                var start = Stopwatch.GetTimestamp();
-                write();
-                best = Math.Min(best, Stopwatch.GetTimestamp() - start);
-            }
-
-            return best;
         }
 
         /// <summary>
@@ -273,6 +269,13 @@ namespace CloudNimble.XmlEssentials.Tests
             }
 
             return node;
+        }
+
+        private static long Time(Func<int> write)
+        {
+            var start = Stopwatch.GetTimestamp();
+            write();
+            return Stopwatch.GetTimestamp() - start;
         }
 
         private static int Write(XmlDocument document)

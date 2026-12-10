@@ -37,7 +37,11 @@ namespace CloudNimble.XmlEssentials.Tests
         /// </summary>
         private const double MaxRatio = 4;
 
-        private const int Trials = 5;
+        /// <summary>
+        /// How many times each document is read. The best time of each is compared, and the best of twenty is reached only
+        /// once the runtime has finished compiling the reader's optimized code.
+        /// </summary>
+        private const int Trials = 20;
 
         #endregion
 
@@ -94,11 +98,16 @@ namespace CloudNimble.XmlEssentials.Tests
 
         private static void AssertComparable(byte[] adversarial, byte[] control, double maxRatio = MaxRatio)
         {
-            Drain(adversarial);
-            Drain(control);
+            // The two are read in turn, so the runtime's move to optimized code, and whatever else the machine is doing,
+            // falls on both alike.
+            var adversarialTime = long.MaxValue;
+            var controlTime = long.MaxValue;
+            for (var i = 0; i < Trials; i++)
+            {
+                adversarialTime = Math.Min(adversarialTime, Time(adversarial));
+                controlTime = Math.Min(controlTime, Time(control));
+            }
 
-            var adversarialTime = Best(adversarial);
-            var controlTime = Best(control);
             var ratio = (double)adversarialTime / controlTime;
 
             ratio.Should().BeLessThan(maxRatio,
@@ -133,19 +142,6 @@ namespace CloudNimble.XmlEssentials.Tests
             }
 
             return Encoding.UTF8.GetBytes(xml.Append("</r>").ToString());
-        }
-
-        private static long Best(byte[] xml)
-        {
-            var best = long.MaxValue;
-            for (var i = 0; i < Trials; i++)
-            {
-                var start = Stopwatch.GetTimestamp();
-                Drain(xml);
-                best = Math.Min(best, Stopwatch.GetTimestamp() - start);
-            }
-
-            return best;
         }
 
         /// <summary>
@@ -223,6 +219,13 @@ namespace CloudNimble.XmlEssentials.Tests
             while (reader.Read())
             {
             }
+        }
+
+        private static long Time(byte[] xml)
+        {
+            var start = Stopwatch.GetTimestamp();
+            Drain(xml);
+            return Stopwatch.GetTimestamp() - start;
         }
 
         #endregion

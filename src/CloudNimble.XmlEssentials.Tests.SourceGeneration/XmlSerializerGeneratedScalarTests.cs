@@ -107,13 +107,15 @@ namespace CloudNimble.XmlEssentials.Tests
         [TestMethod]
         public void DateTime_OfEveryKind_IsWrittenByTheFastPathAsTheReflectionResolverWritesIt_AndReadBack()
         {
-            // A local time is written with the offset of the machine, so the expected form is worked out here.
+            // A local time is written with the offset of the machine, so the expected form is worked out here. A zero
+            // offset reads back as UTC, as Z does; any other offset reads back as the same local time.
             var local = new DateTime(2026, 3, 14, 9, 30, 0, DateTimeKind.Local).AddTicks(1234567);
             var offset = TimeZoneInfo.Local.GetUtcOffset(local);
             var localText = "2026-03-14T09:30:00.1234567" + (offset < TimeSpan.Zero ? "-" : "+") + offset.ToString("hh\\:mm", CultureInfo.InvariantCulture);
+            var localRead = offset == TimeSpan.Zero ? "2026-03-14T09:30:00.1234567Z Utc" : localText + " Local";
             Run("DateTime", "DateTime.MinValue, new DateTime(2026, 3, 14, 9, 30, 0, DateTimeKind.Utc).AddTicks(1234567), new DateTime(2026, 3, 14, 9, 30, 0, DateTimeKind.Local).AddTicks(1234567)")
                 .Should().Be(Expected(["0001-01-01T00:00:00", "2026-03-14T09:30:00.1234567Z", localText], "dateTime",
-                    ["0001-01-01T00:00:00.0000000 Unspecified", "2026-03-14T09:30:00.1234567Z Utc", "2026-03-14T09:30:00.1234567" + localText[^6..] + " Local"]));
+                    ["0001-01-01T00:00:00.0000000 Unspecified", "2026-03-14T09:30:00.1234567Z Utc", localRead]));
         }
 
         [TestMethod]
