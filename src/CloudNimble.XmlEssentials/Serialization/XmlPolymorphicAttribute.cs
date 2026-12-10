@@ -68,7 +68,8 @@ namespace CloudNimble.Text.Xml.Serialization
         /// <remarks>
         /// The name is required when <see cref="DiscriminatorPlacement"/> is <see cref="XmlDiscriminatorPlacement.Attribute"/>:
         /// the reflection-based serializer throws a <see cref="NotSupportedException"/> for the annotated type if the value is
-        /// <see langword="null"/>, empty, or white space. The name is not used for the other placements.
+        /// <see langword="null"/>, empty, or white space. It also throws one if the name is <c>xmlns</c>, which declares a
+        /// namespace and holds no value. The name is not used for the other placements.
         /// </remarks>
         public string? TypeDiscriminatorPropertyName { get; set; }
 

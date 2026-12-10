@@ -43,7 +43,7 @@ The generator and the analyzers are all in the `XmlEssentials` package. They don
 | --- | --- | --- |
 | `XMLESS2003`, `XMLESS2100`, and `XMLESS2200` to `XMLESS2203` | Analyzers | The properties and fields the serializer maps, on every type in the compilation, whether or not a context lists it. A mapped member is an instance property with a getter, or an instance field, that is public or marked `[XmlInclude]`. |
 | `XMLESS3100` and `XMLESS3101` | An analyzer | The `[XmlRoot]` of every class, struct, or interface in the compilation, whether or not a context lists it. |
-| `XMLESS0100`, `XMLESS1000`, `XMLESS1100` to `XMLESS1102`, `XMLESS2000` to `XMLESS2002`, `XMLESS3000`, and `XMLESS4000` | The source generator | The context classes, and the types each context lists and reaches. |
+| `XMLESS0100`, `XMLESS1000`, `XMLESS1100` to `XMLESS1102`, `XMLESS2000` to `XMLESS2002`, `XMLESS3000`, `XMLESS3001`, and `XMLESS4000` | The source generator | The context classes, and the types each context lists and reaches. |
 | `XMLESS8000` and up | The source generator | The `.xsd` files that are `AdditionalFiles` items of the project. |
 
 A member marked `[XmlIgnore]` with `Always` is never mapped, so only `XMLESS2100` and `XMLESS2201` say anything about it. A field is mapped only when the options include fields, so `XMLESS2100` for a field comes from the generator, for a type that a context with `IncludeFields = true` binds.
@@ -113,6 +113,7 @@ These rules are about the XML names and namespaces a type maps to.
 | ID | Severity | Message | Cause and fix |
 | --- | --- | --- | --- |
 | `XMLESS3000` | Error | The XML name '*name*' of '*member*' is not valid. Set a valid name with [XmlPropertyName]. | The name of a member, after the naming policy, can't be an element or attribute name. When the name comes from `[XmlElement]` or `[XmlAttribute]`, correct it there. |
+| `XMLESS3001` | Error | The attribute name '*name*' of '*member*' declares a namespace. Set another name with [XmlAttribute]. | An attribute named `xmlns`, or any attribute in the `http://www.w3.org/2000/xmlns/` namespace, is a namespace declaration, not a value. The writer would write it as a declaration and the reader reads it as one, so the member would never be read back. The serializer throws a `NotSupportedException` when it first uses the type. To declare a namespace on the document, use `[XmlNamespaceDeclaration]` on the type or `XmlSerializerOptions.Namespaces`. |
 
 ### The document element
 

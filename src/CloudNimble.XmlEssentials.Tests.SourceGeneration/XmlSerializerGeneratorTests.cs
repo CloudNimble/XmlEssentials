@@ -1051,6 +1051,47 @@ namespace CloudNimble.XmlEssentials.Tests
         }
 
         [TestMethod]
+        public void AttributeNameThatDeclaresANamespace_ReportsXMLESS3001()
+        {
+            const string source = """
+                using CloudNimble.Text.Xml.Serialization;
+
+                public sealed class Person
+                {
+                    [XmlAttribute("xmlns")]
+                    public string? Default { get; set; }
+
+                    [XmlAttribute("a", Namespace = "http://www.w3.org/2000/xmlns/")]
+                    public string? Prefixed { get; set; }
+
+                    [XmlAttribute("xmlns", Namespace = "http://www.w3.org/2000/xmlns/")]
+                    public string? DefaultInItsNamespace { get; set; }
+
+                    [XmlAttribute]
+                    public string? Xmlns { get; set; }
+
+                    [XmlAttribute("xmlns", Namespace = "urn:x")]
+                    public string? Foreign { get; set; }
+
+                    [XmlElement("xmlns")]
+                    public string? Element { get; set; }
+                }
+
+                [XmlSourceGenerationOptions(PropertyNamingPolicy = XmlKnownNamingPolicy.CamelCase)]
+                [XmlSerializable<Person>]
+                internal partial class AppXmlContext : XmlSerializerContext
+                {
+                }
+                """;
+            var (_, diagnostics, _) = GeneratorTestHost.Run(source);
+            GeneratorTestHost.DescribeSourceDiagnostics(diagnostics).Should().Equal(
+                "Error XMLESS3001: The attribute name 'xmlns' of 'Person.Default' declares a namespace. Set another name with [XmlAttribute]. @ (2,20)-(2,26) Person",
+                "Error XMLESS3001: The attribute name 'xmlns:a' of 'Person.Prefixed' declares a namespace. Set another name with [XmlAttribute]. @ (2,20)-(2,26) Person",
+                "Error XMLESS3001: The attribute name 'xmlns' of 'Person.DefaultInItsNamespace' declares a namespace. Set another name with [XmlAttribute]. @ (2,20)-(2,26) Person",
+                "Error XMLESS3001: The attribute name 'xmlns' of 'Person.Xmlns' declares a namespace. Set another name with [XmlAttribute]. @ (2,20)-(2,26) Person");
+        }
+
+        [TestMethod]
         public void BclXmlInclude_ReportsXMLESS4000()
         {
             const string source = """

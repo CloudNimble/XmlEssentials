@@ -19,6 +19,11 @@ namespace CloudNimble.Text.Xml.Nodes
 
         #region Fields
 
+        /// <summary>
+        /// The namespace every namespace declaration is in.
+        /// </summary>
+        private const string XmlnsNamespace = "http://www.w3.org/2000/xmlns/";
+
         private XmlAttributeNodeList? _attributes;
         private XmlNodeList? _children;
         private string _localName;
@@ -380,16 +385,27 @@ namespace CloudNimble.Text.Xml.Nodes
         /// <paramref name="localName"/> is empty or consists only of white-space characters.
         /// </exception>
         /// <remarks>
+        /// <para>
         /// The attribute is found by its local name and its namespace together, so an attribute with the same local
         /// name in another namespace is left as it is. An attribute that this method adds has no prefix. When <paramref name="namespaceUri"/> is
         /// <see langword="null"/>, the new attribute is in no namespace.
+        /// </para>
+        /// <para>
+        /// A namespace declaration (<c>xmlns</c>, or a name in the <c>http://www.w3.org/2000/xmlns/</c> namespace) is found by the
+        /// prefix it declares, so <c>SetAttribute("xmlns", uri)</c> sets the declaration a parsed element has. A declaration of
+        /// the element's own prefix must name the element's <see cref="NamespaceUri"/>; when it names another, writing the
+        /// element throws an <see cref="XmlException"/>. To move the element into another namespace, set
+        /// <see cref="NamespaceUri"/>, and the declaration with it.
+        /// </para>
         /// </remarks>
         public XmlAttributeNode SetAttribute(string localName, string? value, string? namespaceUri = null)
         {
             // To set an attribute is to name it exactly. With no namespace given, that is the attribute in no
             // namespace, not the first one in any namespace that happens to share the local name.
             Materialize();
-            var existing = _attributes?[localName, namespaceUri ?? string.Empty];
+            var existing = IsDeclarationName(localName, string.Empty, namespaceUri ?? string.Empty, out var declaredPrefix)
+                ? FindDeclaration(declaredPrefix)
+                : _attributes?[localName, namespaceUri ?? string.Empty];
             if (existing is not null)
             {
                 existing.Value = value ?? string.Empty;
@@ -424,9 +440,17 @@ namespace CloudNimble.Text.Xml.Nodes
                     continue;
                 }
 
-                // The element's own name is authoritative: if this declaration is for its prefix,
-                // write the element's namespace even when the attribute node holds a stale value.
+                // A declaration of the element's own prefix must say what the element's name says. One that disagrees
+                // would move the element into another namespace, so it is refused as the writer refuses a declaration
+                // that changes a name the tag already uses. With validation skipped, the element's name wins.
                 var isOwn = declaredPrefix == _prefix;
+                if (isOwn && attribute.Value != _namespaceUri && !writer.Options.SkipValidation)
+                {
+                    throw XmlException.Create(_prefix.Length == 0
+                        ? "A namespace declaration cannot change the default namespace that this start tag already uses."
+                        : "A namespace declaration cannot rebind a prefix that this start tag already uses.");
+                }
+
                 declared |= isOwn;
                 writer.RegisterNamespace(
                     Utf8XmlWriter.EncodeUtf8(declaredPrefix, prefixScratch, out _),
@@ -560,6 +584,28 @@ namespace CloudNimble.Text.Xml.Nodes
         }
 
         /// <summary>
+        /// Returns the attribute that declares <paramref name="declaredPrefix"/>, however its name is written.
+        /// </summary>
+        /// <param name="declaredPrefix">The prefix, or empty for the default namespace.</param>
+        /// <returns>The declaration, or null when the element has none for the prefix.</returns>
+        /// <remarks>
+        /// One declaration has more than one name: a parsed <c>xmlns</c> is in the <c>xmlns</c> namespace, and one added
+        /// as <c>xmlns</c> with no namespace is in none. Both declare the default namespace, so either is the one to set.
+        /// </remarks>
+        private XmlAttributeNode? FindDeclaration(string declaredPrefix)
+        {
+            foreach (var attribute in AttributeSpan())
+            {
+                if (IsNamespaceDeclaration(attribute, out var prefix) && prefix == declaredPrefix)
+                {
+                    return attribute;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
         /// Returns the namespace that a declaration of <paramref name="declaredPrefix"/> on this element stands for.
         /// </summary>
         /// <param name="attribute">The declaration.</param>
@@ -612,14 +658,43 @@ namespace CloudNimble.Text.Xml.Nodes
         /// <returns><see langword="true"/> for a namespace declaration. An attribute such as <c>p:xmlns</c> is not one.</returns>
         internal static bool IsNamespaceDeclaration(XmlAttributeNode attribute, out string declaredPrefix)
         {
-            if (attribute.Prefix.Length == 0)
+            return IsDeclarationName(attribute.LocalName, attribute.Prefix, attribute.NamespaceUri!, out declaredPrefix);
+        }
+
+        /// <summary>
+        /// Returns whether an attribute with this name is a namespace declaration, by the rule of
+        /// <see cref="Utf8XmlWriter.IsDeclarationName"/>.
+        /// </summary>
+        /// <param name="localName">The local name.</param>
+        /// <param name="prefix">The prefix, or empty.</param>
+        /// <param name="namespaceUri">The namespace URI, or empty.</param>
+        /// <param name="declaredPrefix">When this method returns true, the declared prefix, or empty for the default namespace.</param>
+        /// <returns>
+        /// <see langword="true"/> for <c>xmlns</c> and <c>xmlns:p</c> in no namespace or in the <c>xmlns</c> namespace, and for any
+        /// name with no prefix in the <c>xmlns</c> namespace. <c>p:xmlns</c> in another namespace is an ordinary attribute.
+        /// </returns>
+        internal static bool IsDeclarationName(string localName, string prefix, string namespaceUri, out string declaredPrefix)
+        {
+            declaredPrefix = string.Empty;
+            var inXmlns = namespaceUri == XmlnsNamespace;
+            if (namespaceUri.Length != 0 && !inXmlns)
             {
-                declaredPrefix = string.Empty;
-                return attribute.LocalName == "xmlns";
+                return false;
             }
 
-            declaredPrefix = attribute.LocalName;
-            return attribute.Prefix == "xmlns";
+            if (prefix.Length != 0)
+            {
+                declaredPrefix = localName;
+                return prefix == "xmlns";
+            }
+
+            if (localName == "xmlns")
+            {
+                return true;
+            }
+
+            declaredPrefix = localName;
+            return inXmlns;
         }
 
         /// <summary>

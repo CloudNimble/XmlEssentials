@@ -796,6 +796,10 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 {
                     diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.InvalidXmlName, type.Locations[0], member.LocalName, type.ToDisplayString() + "." + member.ClrName));
                 }
+                else if (member.IsAttribute && Naming.DeclarationName(member.LocalName, member.NamespaceUri) is { } declaration)
+                {
+                    diagnostics.Add(Diagnostic.Create(XmlDiagnosticDescriptors.NamespaceDeclarationName, type.Locations[0], declaration, type.ToDisplayString() + "." + member.ClrName));
+                }
             }
 
             BindConstructor(type, members, diagnostics, known, out constructor);

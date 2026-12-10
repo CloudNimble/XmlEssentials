@@ -1039,6 +1039,7 @@ namespace CloudNimble.XmlEssentials.Tests
                 "XMLESS2202 XmlEssentials.MemberMapping, Null and nil",
                 "XMLESS2203 XmlEssentials.MemberMapping, Null and nil",
                 "XMLESS3000 XmlEssentials.Naming, XML names",
+                "XMLESS3001 XmlEssentials.Naming, XML names",
                 "XMLESS3100 XmlEssentials.Naming, The document element",
                 "XMLESS3101 XmlEssentials.Naming, The document element",
                 "XMLESS4000 XmlEssentials.Polymorphism, Derived type declarations",

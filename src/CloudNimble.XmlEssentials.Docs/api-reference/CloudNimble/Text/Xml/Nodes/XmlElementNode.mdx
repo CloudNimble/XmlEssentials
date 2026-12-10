@@ -817,6 +817,12 @@ The attribute is found by its local name and its namespace together, so an attri
 name in another namespace is left as it is. An attribute that this method adds has no prefix. When *namespaceUri* is
 [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null), the new attribute is in no namespace.
 
+A namespace declaration (`xmlns`, or a name in the `http://www.w3.org/2000/xmlns/` namespace) is found by the
+prefix it declares, so `SetAttribute("xmlns", uri)` sets the declaration a parsed element has. A declaration of
+the element's own prefix must name the element's [XmlElementNode.NamespaceUri](/api-reference/CloudNimble/Text/Xml/Nodes/XmlElementNode#namespaceuri); when it names another, writing the
+element throws an [XmlException](/api-reference/CloudNimble/Text/Xml/XmlException). To move the element into another namespace, set
+[XmlElementNode.NamespaceUri](/api-reference/CloudNimble/Text/Xml/Nodes/XmlElementNode#namespaceuri), and the declaration with it.
+
 ### <Icon icon="function" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> SetParent <Badge color="gray">Inherited</Badge>
 
 <Note>Inherited from `CloudNimble.Text.Xml.Nodes.XmlNode`</Note>

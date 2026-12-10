@@ -273,6 +273,8 @@ namespace CloudNimble.XmlEssentials.Tests
 
             var renamed = (XmlElementNode)XmlNode.Parse("<p:e xmlns:p=\"urn:old\"/>")!;
             renamed.NamespaceUri = "urn:new";
+            FluentActions.Invoking(() => renamed.ToString()).Should().ThrowExactly<XmlException>().Which.Message.Should().Be("A namespace declaration cannot rebind a prefix that this start tag already uses.");
+            renamed.SetAttribute("p", "urn:new", "http://www.w3.org/2000/xmlns/");
             renamed.ToString().Should().Be("<p:e xmlns:p=\"urn:new\"/>");
         }
 

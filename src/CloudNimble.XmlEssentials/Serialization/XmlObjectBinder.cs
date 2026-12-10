@@ -331,6 +331,7 @@ namespace CloudNimble.Text.Xml.Serialization
         internal static XmlObjectBinding Bind(Type type, List<XmlMemberModel> members, XmlConstructorFacts? constructor, Func<object>? create, XmlSerializerOptions options)
         {
             var extensionMember = PeelExtensionData(type, members);
+            ValidateAttributeNames(members);
             ValidateSimpleContent(type, members);
             var map = MapConstructor(constructor, members);
             var bound = new XmlBoundProperty[members.Count];
@@ -367,7 +368,7 @@ namespace CloudNimble.Text.Xml.Serialization
                     throw new NotSupportedException($"[{nameof(XmlPolymorphicAttribute)}] on '{type}' uses {nameof(XmlDiscriminatorPlacement.Attribute)} and requires {nameof(XmlPolymorphicAttribute.TypeDiscriminatorPropertyName)}.");
                 }
 
-                utf8DiscAttr = Encoding.UTF8.GetBytes(polymorphic.TypeDiscriminatorPropertyName);
+                utf8DiscAttr = DiscriminatorAttributeName(type, polymorphic.TypeDiscriminatorPropertyName);
             }
 
             return new XmlObjectBinding(
@@ -534,7 +535,7 @@ namespace CloudNimble.Text.Xml.Serialization
                 unknown = polymorphic.UnknownDerivedTypeHandling;
                 if (placement is XmlDiscriminatorPlacement.Attribute && polymorphic.TypeDiscriminatorPropertyName is { Length: > 0 } discriminatorName)
                 {
-                    utf8DiscAttr = Encoding.UTF8.GetBytes(discriminatorName);
+                    utf8DiscAttr = DiscriminatorAttributeName(type, discriminatorName);
                 }
             }
 
@@ -1396,6 +1397,28 @@ namespace CloudNimble.Text.Xml.Serialization
         }
 
         /// <summary>
+        /// Returns the UTF-8 name of the attribute a polymorphic type writes its discriminator in.
+        /// </summary>
+        /// <param name="type">The polymorphic type.</param>
+        /// <param name="name">The <see cref="XmlPolymorphicAttribute.TypeDiscriminatorPropertyName"/>.</param>
+        /// <returns>The name.</returns>
+        /// <exception cref="NotSupportedException"><paramref name="name"/> is <c>xmlns</c>, which declares a namespace.</exception>
+        /// <remarks>
+        /// The writer writes <c>xmlns</c> as the default namespace declaration and the reader reads it as one, so a
+        /// discriminator under that name would change the namespace of the element and never be read back.
+        /// </remarks>
+        internal static byte[] DiscriminatorAttributeName(Type type, string name)
+        {
+            var utf8 = Encoding.UTF8.GetBytes(name);
+            if (Utf8XmlWriter.IsDeclarationName(utf8, [], [], out _))
+            {
+                throw new NotSupportedException($"[{nameof(XmlPolymorphicAttribute)}] on '{type}' names the discriminator attribute '{name}', which declares a namespace. Set another {nameof(XmlPolymorphicAttribute.TypeDiscriminatorPropertyName)}.");
+            }
+
+            return utf8;
+        }
+
+        /// <summary>
         /// Finds the member a constructor parameter fills.
         /// </summary>
         /// <param name="members">The members.</param>
@@ -2094,6 +2117,29 @@ namespace CloudNimble.Text.Xml.Serialization
                 NillableIfSet = nillableIfSet,
             };
             return true;
+        }
+
+        /// <summary>
+        /// Throws when an attribute member is mapped to a name that is a namespace declaration: <c>xmlns</c>, or any
+        /// name in the <c>xmlns</c> namespace.
+        /// </summary>
+        /// <param name="members">The members, after the naming policy.</param>
+        /// <exception cref="NotSupportedException">A member is mapped to a namespace declaration.</exception>
+        /// <remarks>
+        /// Namespaces in XML, section 3: such an attribute declares a namespace and is not a value. The writer writes it
+        /// as a declaration and the reader reads it as one, so the member would change the namespaces of the document
+        /// and never be read back. <c>xmlns</c> in a namespace of its own is an ordinary attribute and is allowed.
+        /// </remarks>
+        internal static void ValidateAttributeNames(List<XmlMemberModel> members)
+        {
+            foreach (var model in members)
+            {
+                if (model.IsAttribute && Utf8XmlWriter.IsDeclarationName(Encoding.UTF8.GetBytes(model.LocalName), [], Encoding.UTF8.GetBytes(model.NamespaceUri), out var declared))
+                {
+                    var name = declared.IsEmpty ? "xmlns" : "xmlns:" + Encoding.UTF8.GetString(declared);
+                    throw new NotSupportedException($"The attribute name '{name}' of '{model.Member.DeclaringType}.{model.Member.Name}' declares a namespace. Set another name with [{nameof(XmlAttributeAttribute)}].");
+                }
+            }
         }
 
         /// <summary>

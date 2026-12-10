@@ -10,6 +10,15 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
     internal static class Naming
     {
 
+        #region Fields
+
+        /// <summary>
+        /// The namespace every namespace declaration is in.
+        /// </summary>
+        private const string XmlnsNamespace = "http://www.w3.org/2000/xmlns/";
+
+        #endregion
+
         #region Public Methods
 
         /// <summary>
@@ -30,6 +39,29 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                 KnownNamingPolicy.PascalCase => ToSeparated(name, null, WordCasing.Pascal),
                 _ => name,
             };
+        }
+
+        /// <summary>
+        /// Returns the namespace declaration an attribute with no prefix is, or null when it is an ordinary attribute.
+        /// </summary>
+        /// <param name="localName">The local name of the attribute.</param>
+        /// <param name="namespaceUri">The namespace URI of the attribute, or empty for none.</param>
+        /// <returns>
+        /// <c>xmlns</c> for <c>xmlns</c> in no namespace or in the <c>xmlns</c> namespace, <c>xmlns:</c> and the local name for
+        /// any other name in the <c>xmlns</c> namespace, and null otherwise.
+        /// </returns>
+        /// <remarks>
+        /// Namespaces in XML, section 3: such an attribute declares a namespace and is not a value. This is the rule the runtime
+        /// writer applies (<c>Utf8XmlWriter.IsDeclarationName</c>) and the runtime binder refuses a member by.
+        /// </remarks>
+        internal static string? DeclarationName(string localName, string namespaceUri)
+        {
+            if (namespaceUri == XmlnsNamespace)
+            {
+                return localName == "xmlns" ? localName : "xmlns:" + localName;
+            }
+
+            return namespaceUri.Length == 0 && localName == "xmlns" ? localName : null;
         }
 
         /// <summary>

@@ -63,7 +63,7 @@ A sub-band groups the rules about one thing inside a band. It starts at a multip
 | | Extension data and unmapped members | `XMLESS2400`–`XMLESS2499` | `[XmlExtensionData]`, unmapped member handling |
 | | Collections and choices | `XMLESS2500`–`XMLESS2599` | `[XmlArray]`, `[XmlArrayItem]`, the alternatives of `[XmlElement<T>]` |
 | | Value handling | `XMLESS2600`–`XMLESS2699` | Number handling, formats |
-| Names and namespaces | XML names | `XMLESS3000`–`XMLESS3099` | Valid names, naming policies, two members with one name |
+| Names and namespaces | XML names | `XMLESS3000`–`XMLESS3099` | Valid names, naming policies, two members with one name, attribute names that declare a namespace |
 | | The document element | `XMLESS3100`–`XMLESS3199` | `[XmlRoot]` |
 | | Namespaces and prefixes | `XMLESS3200`–`XMLESS3299` | `[XmlNamespaceDeclaration]`, namespace URIs, prefixes |
 | | Enum member names | `XMLESS3300`–`XMLESS3399` | Names of enum values |
@@ -159,6 +159,7 @@ Every id, in order.
 | `XMLESS2202` | Null and nil | `IsNullable` disagrees with the rest of the member's mapping | Warning | `XMLESS021` | Assigned |
 | `XMLESS2203` | Null and nil | The element attributes of a member set `IsNullable` to both values | Error | `XMLESS022` | Assigned |
 | `XMLESS3000` | XML names | A mapped name is not a valid XML name | Error | `XMLESS006` | Assigned |
+| `XMLESS3001` | XML names | An attribute member is mapped to `xmlns` or to a name in the `xmlns` namespace | Error | — | Assigned |
 | `XMLESS3100` | The document element | `[XmlRoot]` sets both `Namespace` and `InheritNamespace` | Error | `XMLESS008` | Assigned |
 | `XMLESS3101` | The document element | `[XmlRoot]` sets `InheritNamespace` on a type with no base class | Error | `XMLESS009` | Assigned |
 | `XMLESS4000` | Derived type declarations | `System.Xml.Serialization.XmlIncludeAttribute`, or `[XmlInclude]` on a type | Error | `XMLESS007` | Assigned |
@@ -207,7 +208,7 @@ The next id in each sub-band:
 | | Extension data and unmapped members | `XMLESS2400` |
 | | Collections and choices | `XMLESS2500` |
 | | Value handling | `XMLESS2600` |
-| Names and namespaces | XML names | `XMLESS3001` |
+| Names and namespaces | XML names | `XMLESS3002` |
 | | The document element | `XMLESS3102` |
 | | Namespaces and prefixes | `XMLESS3200` |
 | | Enum member names | `XMLESS3300` |
@@ -278,6 +279,7 @@ A project that names a three-digit id in `NoWarn`, in `.editorconfig` or in a `#
 - 2026-11-30: the ids and the band categories are applied to the descriptors, the tests, the guides and the specs ([decision 99](24-doc-findings-resolution.md)).
 - 2026-11-30: every band is divided into sub-bands; ten ids moved into theirs (`XMLESS1001` → `XMLESS1100`, `XMLESS2004` → `XMLESS2100`, `XMLESS2005`–`XMLESS2008` → `XMLESS2200`–`XMLESS2203`, `XMLESS3001` and `XMLESS3002` → `XMLESS3100` and `XMLESS3101`, `XMLESS8001` → `XMLESS8100`, `XMLESS9002` → `XMLESS9100`) in the descriptors, the tests, the guides and the specs. `XmlDiagnosticDescriptors_EachId_IsFourDigitsInAListedSubBand_AndHasItsBandsCategory` in `SourceGenerationInternalsTests` holds every descriptor to rules 1 and 8: its id lies in a sub-band listed here and its category is its band's. The diagnostics table of the source-generation guide became `guides/analyzer-rules.mdx`, one table per sub-band (rule 9).
 - 2026-11-30: every diagnostic is filed by its cause (rule 2) and every message obeys [Messages](#messages). The XSD bands are input that is wrong (Schema files, Invalid schemas) and valid input with a bad result (Generated names, Fidelity, Not acted on; Generation settings moved to `XMLESS9300`). The moves are in the table under [the register](#the-register): `XMLESS9001` became `XMLESS8100`, the old `XMLESS8100` became `XMLESS9200`, and `XMLESS1101`, `XMLESS1102`, `XMLESS8101` and `XMLESS8102` are new. Every title and message was rewritten, the XSD messages became the templates of `XsdMessages`, and the runtime exceptions for the same mistakes say the same. `XmlDiagnosticDescriptors_EachMessage_EndsWithAPeriod_OffersNoChoice_AndIsLongerThanItsTitle` holds the messages to what can be checked mechanically.
+- 2026-12-09: `XMLESS3001` is assigned, the next id of the XML names sub-band, for an attribute member mapped to a namespace declaration (`xmlns`, or any name in the `xmlns` namespace). Its message gives the fix of the binder's exception for the same member ([10](10-source-generation.md)).
 
 ---
 

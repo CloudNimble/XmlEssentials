@@ -1244,13 +1244,19 @@ public void WriteDefaultNamespace(string namespaceUri)
 -or-
 *namespaceUri* is the `xml` or the `xmlns` namespace.
 -or-
-The element already declares a default namespace, or already has [XmlWriterOptions.MaxAttributeCount](/api-reference/CloudNimble/Text/Xml/XmlWriterOptions#maxattributecount) attributes. |
+The element already declares a default namespace, or already has [XmlWriterOptions.MaxAttributeCount](/api-reference/CloudNimble/Text/Xml/XmlWriterOptions#maxattributecount) attributes.
+-or-
+The element was written in a stated namespace, as the default namespace in scope or as no namespace, and the
+declaration would change it. |
 | `ObjectDisposedException` | This instance has been disposed. |
 
 #### Remarks
 
 The binding is in scope for the element and its descendants. A declaration counts as an attribute
-toward [XmlWriterOptions.MaxAttributeCount](/api-reference/CloudNimble/Text/Xml/XmlWriterOptions#maxattributecount).
+toward [XmlWriterOptions.MaxAttributeCount](/api-reference/CloudNimble/Text/Xml/XmlWriterOptions#maxattributecount). An attribute named `xmlns` or `xmlns:prefix`, or
+in the `xmlns` namespace, is the same declaration, checked the same way. A declaration applies to the whole
+start tag, so it cannot change the namespace of a name the tag has already written with a binding it
+inherited. An element written with no namespace stated takes the default namespace declared on its own tag.
 
 ### <Icon icon="function" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> WriteDefaultNamespace
 
@@ -1277,13 +1283,19 @@ public void WriteDefaultNamespace(System.ReadOnlySpan<byte> utf8NamespaceUri)
 -or-
 *utf8NamespaceUri* is the `xml` or the `xmlns` namespace.
 -or-
-The element already declares a default namespace, or already has [XmlWriterOptions.MaxAttributeCount](/api-reference/CloudNimble/Text/Xml/XmlWriterOptions#maxattributecount) attributes. |
+The element already declares a default namespace, or already has [XmlWriterOptions.MaxAttributeCount](/api-reference/CloudNimble/Text/Xml/XmlWriterOptions#maxattributecount) attributes.
+-or-
+The element was written in a stated namespace, as the default namespace in scope or as no namespace, and the
+declaration would change it. |
 | `ObjectDisposedException` | This instance has been disposed. |
 
 #### Remarks
 
 The binding is in scope for the element and its descendants. A declaration counts as an attribute
-toward [XmlWriterOptions.MaxAttributeCount](/api-reference/CloudNimble/Text/Xml/XmlWriterOptions#maxattributecount).
+toward [XmlWriterOptions.MaxAttributeCount](/api-reference/CloudNimble/Text/Xml/XmlWriterOptions#maxattributecount). An attribute named `xmlns` or `xmlns:prefix`, or
+in the `xmlns` namespace, is the same declaration, checked the same way. A declaration applies to the whole
+start tag, so it cannot change the namespace of a name the tag has already written with a binding it
+inherited. An element written with no namespace stated takes the default namespace declared on its own tag.
 
 ### <Icon icon="function" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> WriteElementBase64String
 
@@ -2384,7 +2396,7 @@ public void WriteElementString(string localName, string namespaceUri, string val
 | Name | Type | Description |
 |------|------|-------------|
 | `localName` | `string` | The local name of the element. |
-| `namespaceUri` | `string?` | The namespace URI of the element. An empty string means no namespace. [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null) leaves the namespace unstated, so the element is written as named and inherits the default namespace in scope. |
+| `namespaceUri` | `string?` | The namespace URI of the element. An empty string means no namespace. [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null) leaves the namespace unstated, so the element is written as named and inherits the default namespace in scope. It cannot be the `xmlns` namespace, which no element is in. |
 | `value` | `string?` | The text to write as the content of the element, escaped as needed, or [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null) to write an empty element. |
 
 #### Exceptions
@@ -3135,7 +3147,7 @@ public void WriteEmptyElement(string localName, string namespaceUri)
 | Name | Type | Description |
 |------|------|-------------|
 | `localName` | `string` | The local name of the element. |
-| `namespaceUri` | `string?` | The namespace URI of the element. An empty string means no namespace. [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null) leaves the namespace unstated, so the element is written as named and inherits the default namespace in scope. |
+| `namespaceUri` | `string?` | The namespace URI of the element. An empty string means no namespace. [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null) leaves the namespace unstated, so the element is written as named and inherits the default namespace in scope. It cannot be the `xmlns` namespace, which no element is in. |
 
 #### Exceptions
 
@@ -3169,7 +3181,7 @@ public void WriteEmptyElement(string prefix, string localName, string namespaceU
 |------|------|-------------|
 | `prefix` | `string?` | The prefix of the element, or [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null) or an empty string for none. |
 | `localName` | `string` | The local name of the element. |
-| `namespaceUri` | `string?` | The namespace URI of the element. An empty string means no namespace. [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null) leaves the namespace unstated, so the element is written as named and inherits the default namespace in scope. |
+| `namespaceUri` | `string?` | The namespace URI of the element. An empty string means no namespace. [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null) leaves the namespace unstated, so the element is written as named and inherits the default namespace in scope. It cannot be the `xmlns` namespace, which no element is in. |
 
 #### Exceptions
 
@@ -3231,7 +3243,7 @@ public void WriteEmptyElement(System.ReadOnlySpan<char> localName, System.ReadOn
 | Name | Type | Description |
 |------|------|-------------|
 | `localName` | `System.ReadOnlySpan<char>` | The local name of the element. |
-| `namespaceUri` | `System.ReadOnlySpan<char>` | The namespace URI of the element. An empty span means no namespace. |
+| `namespaceUri` | `System.ReadOnlySpan<char>` | The namespace URI of the element. An empty span means no namespace. It cannot be the `xmlns` namespace, which no element is in. |
 
 #### Exceptions
 
@@ -3290,7 +3302,7 @@ public void WriteEmptyElement(System.ReadOnlySpan<byte> utf8LocalName, System.Re
 | Name | Type | Description |
 |------|------|-------------|
 | `utf8LocalName` | `System.ReadOnlySpan<byte>` | The UTF-8 encoded local name of the element. |
-| `utf8NamespaceUri` | `System.ReadOnlySpan<byte>` | The UTF-8 encoded namespace URI of the element. An empty span means no namespace. |
+| `utf8NamespaceUri` | `System.ReadOnlySpan<byte>` | The UTF-8 encoded namespace URI of the element. An empty span means no namespace. It cannot be the `xmlns` namespace, which no element is in. |
 
 #### Exceptions
 
@@ -3324,7 +3336,7 @@ public void WriteEmptyElement(System.ReadOnlySpan<byte> utf8Prefix, System.ReadO
 |------|------|-------------|
 | `utf8Prefix` | `System.ReadOnlySpan<byte>` | The UTF-8 encoded prefix of the element, or an empty span for none. |
 | `utf8LocalName` | `System.ReadOnlySpan<byte>` | The UTF-8 encoded local name of the element. |
-| `utf8NamespaceUri` | `System.ReadOnlySpan<byte>` | The UTF-8 encoded namespace URI of the element. An empty span means no namespace. |
+| `utf8NamespaceUri` | `System.ReadOnlySpan<byte>` | The UTF-8 encoded namespace URI of the element. An empty span means no namespace. It cannot be the `xmlns` namespace, which no element is in. |
 
 #### Exceptions
 
@@ -3459,13 +3471,18 @@ public void WriteNamespaceDeclaration(string prefix, string namespaceUri)
 -or-
 The declaration is not allowed by Namespaces in XML: it binds the `xml` prefix to another namespace, declares the `xmlns` prefix, binds the `xml` or `xmlns` namespace to another prefix or as the default namespace, or removes the binding of a prefix in an XML 1.0 document.
 -or-
-The element already declares *prefix*, or already has [XmlWriterOptions.MaxAttributeCount](/api-reference/CloudNimble/Text/Xml/XmlWriterOptions#maxattributecount) attributes. |
+The element already declares *prefix*, or already has [XmlWriterOptions.MaxAttributeCount](/api-reference/CloudNimble/Text/Xml/XmlWriterOptions#maxattributecount) attributes.
+-or-
+The element's name or one of its attributes already uses *prefix*, bound by an ancestor to another namespace. |
 | `ObjectDisposedException` | This instance has been disposed. |
 
 #### Remarks
 
 The binding is in scope for the element and its descendants. A declaration counts as an attribute
-toward [XmlWriterOptions.MaxAttributeCount](/api-reference/CloudNimble/Text/Xml/XmlWriterOptions#maxattributecount).
+toward [XmlWriterOptions.MaxAttributeCount](/api-reference/CloudNimble/Text/Xml/XmlWriterOptions#maxattributecount). An attribute named `xmlns` or `xmlns:prefix`, or
+in the `xmlns` namespace, is the same declaration, checked the same way. A declaration applies to the whole
+start tag, so it cannot change the namespace of a name the tag has already written with a binding it
+inherited. An element written with no namespace stated takes the default namespace declared on its own tag.
 
 ### <Icon icon="function" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> WriteNamespaceDeclaration
 
@@ -3495,13 +3512,18 @@ public void WriteNamespaceDeclaration(System.ReadOnlySpan<byte> utf8Prefix, Syst
 -or-
 The declaration is not allowed by Namespaces in XML: it binds the `xml` prefix to another namespace, declares the `xmlns` prefix, binds the `xml` or `xmlns` namespace to another prefix or as the default namespace, or removes the binding of a prefix in an XML 1.0 document.
 -or-
-The element already declares *utf8Prefix*, or already has [XmlWriterOptions.MaxAttributeCount](/api-reference/CloudNimble/Text/Xml/XmlWriterOptions#maxattributecount) attributes. |
+The element already declares *utf8Prefix*, or already has [XmlWriterOptions.MaxAttributeCount](/api-reference/CloudNimble/Text/Xml/XmlWriterOptions#maxattributecount) attributes.
+-or-
+The element's name or one of its attributes already uses *utf8Prefix*, bound by an ancestor to another namespace. |
 | `ObjectDisposedException` | This instance has been disposed. |
 
 #### Remarks
 
 The binding is in scope for the element and its descendants. A declaration counts as an attribute
-toward [XmlWriterOptions.MaxAttributeCount](/api-reference/CloudNimble/Text/Xml/XmlWriterOptions#maxattributecount).
+toward [XmlWriterOptions.MaxAttributeCount](/api-reference/CloudNimble/Text/Xml/XmlWriterOptions#maxattributecount). An attribute named `xmlns` or `xmlns:prefix`, or
+in the `xmlns` namespace, is the same declaration, checked the same way. A declaration applies to the whole
+start tag, so it cannot change the namespace of a name the tag has already written with a binding it
+inherited. An element written with no namespace stated takes the default namespace declared on its own tag.
 
 ### <Icon icon="function" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> WriteNilElement
 
@@ -3552,7 +3574,7 @@ public void WriteNilElement(string localName, string namespaceUri)
 | Name | Type | Description |
 |------|------|-------------|
 | `localName` | `string` | The local name of the element. |
-| `namespaceUri` | `string?` | The namespace URI of the element. An empty string means no namespace. [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null) leaves the namespace unstated, so the element is written as named and inherits the default namespace in scope. |
+| `namespaceUri` | `string?` | The namespace URI of the element. An empty string means no namespace. [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null) leaves the namespace unstated, so the element is written as named and inherits the default namespace in scope. It cannot be the `xmlns` namespace, which no element is in. |
 
 #### Exceptions
 
@@ -4038,7 +4060,8 @@ The element already has an attribute with the same name, or already has [XmlWrit
 #### Remarks
 
 Write the value with one or more calls to the value methods, such as [Utf8XmlWriter.WriteStringValue](/api-reference/CloudNimble/Text/Xml/Utf8XmlWriter#writestringvalue),
-and then call [Utf8XmlWriter.WriteEndAttribute](/api-reference/CloudNimble/Text/Xml/Utf8XmlWriter#writeendattribute).
+and then call [Utf8XmlWriter.WriteEndAttribute](/api-reference/CloudNimble/Text/Xml/Utf8XmlWriter#writeendattribute). The name `xmlns` declares the default namespace, which is
+checked and put in scope as [Utf8XmlWriter.WriteDefaultNamespace](/api-reference/CloudNimble/Text/Xml/Utf8XmlWriter#writedefaultnamespace) does it, when the attribute ends.
 
 ### <Icon icon="function" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> WriteStartAttribute
 
@@ -4070,7 +4093,8 @@ The element already has an attribute with the same name, or already has [XmlWrit
 #### Remarks
 
 Write the value with one or more calls to the value methods, such as [Utf8XmlWriter.WriteStringValue](/api-reference/CloudNimble/Text/Xml/Utf8XmlWriter#writestringvalue),
-and then call [Utf8XmlWriter.WriteEndAttribute](/api-reference/CloudNimble/Text/Xml/Utf8XmlWriter#writeendattribute).
+and then call [Utf8XmlWriter.WriteEndAttribute](/api-reference/CloudNimble/Text/Xml/Utf8XmlWriter#writeendattribute). The name `xmlns` declares the default namespace, which is
+checked and put in scope as [Utf8XmlWriter.WriteDefaultNamespace](/api-reference/CloudNimble/Text/Xml/Utf8XmlWriter#writedefaultnamespace) does it, when the attribute ends.
 
 ### <Icon icon="function" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> WriteStartAttribute
 
@@ -4111,6 +4135,9 @@ With a prefix, the writer declares *prefix* on the element unless it is already 
 already bound to *namespaceUri*, or declares a generated prefix (`ns1`, `ns2`,
 and so on) on the element. Write the value with one or more calls to the value methods, such as
 [Utf8XmlWriter.WriteStringValue](/api-reference/CloudNimble/Text/Xml/Utf8XmlWriter#writestringvalue), and then call [Utf8XmlWriter.WriteEndAttribute](/api-reference/CloudNimble/Text/Xml/Utf8XmlWriter#writeendattribute).
+An attribute named `xmlns` or `xmlns:prefix`, or with no prefix in the `xmlns` namespace, is a
+namespace declaration. It is checked and put in scope as [Utf8XmlWriter.WriteNamespaceDeclaration](/api-reference/CloudNimble/Text/Xml/Utf8XmlWriter#writenamespacedeclaration)
+does it, when [Utf8XmlWriter.WriteEndAttribute](/api-reference/CloudNimble/Text/Xml/Utf8XmlWriter#writeendattribute) ends it.
 
 ### <Icon icon="function" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> WriteStartElement
 
@@ -4159,7 +4186,7 @@ public void WriteStartElement(string localName, string namespaceUri)
 | Name | Type | Description |
 |------|------|-------------|
 | `localName` | `string` | The local name of the element. |
-| `namespaceUri` | `string?` | The namespace URI of the element. An empty string means no namespace. [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null) leaves the namespace unstated, so the element is written as named and inherits the default namespace in scope. |
+| `namespaceUri` | `string?` | The namespace URI of the element. An empty string means no namespace. [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null) leaves the namespace unstated, so the element is written as named and inherits the default namespace in scope. It cannot be the `xmlns` namespace, which no element is in. |
 
 #### Exceptions
 
@@ -4196,7 +4223,7 @@ public void WriteStartElement(string prefix, string localName, string namespaceU
 |------|------|-------------|
 | `prefix` | `string?` | The prefix of the element, or [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null) or an empty string for none. |
 | `localName` | `string` | The local name of the element. |
-| `namespaceUri` | `string?` | The namespace URI of the element. An empty string means no namespace. [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null) leaves the namespace unstated, so the element is written as named and inherits the default namespace in scope. |
+| `namespaceUri` | `string?` | The namespace URI of the element. An empty string means no namespace. [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null) leaves the namespace unstated, so the element is written as named and inherits the default namespace in scope. It cannot be the `xmlns` namespace, which no element is in. |
 
 #### Exceptions
 
@@ -4316,7 +4343,7 @@ public void WriteStartElement(System.ReadOnlySpan<char> localName, System.ReadOn
 | Name | Type | Description |
 |------|------|-------------|
 | `localName` | `System.ReadOnlySpan<char>` | The local name of the element. |
-| `namespaceUri` | `System.ReadOnlySpan<char>` | The namespace URI of the element. An empty span means no namespace. |
+| `namespaceUri` | `System.ReadOnlySpan<char>` | The namespace URI of the element. An empty span means no namespace. It cannot be the `xmlns` namespace, which no element is in. |
 
 #### Exceptions
 
@@ -4349,7 +4376,7 @@ public void WriteStartElement(System.ReadOnlySpan<byte> utf8LocalName, System.Re
 | Name | Type | Description |
 |------|------|-------------|
 | `utf8LocalName` | `System.ReadOnlySpan<byte>` | The UTF-8 encoded local name of the element. |
-| `utf8NamespaceUri` | `System.ReadOnlySpan<byte>` | The UTF-8 encoded namespace URI of the element. An empty span means no namespace. |
+| `utf8NamespaceUri` | `System.ReadOnlySpan<byte>` | The UTF-8 encoded namespace URI of the element. An empty span means no namespace. It cannot be the `xmlns` namespace, which no element is in. |
 
 #### Exceptions
 
@@ -4383,7 +4410,7 @@ public void WriteStartElement(System.ReadOnlySpan<byte> utf8Prefix, System.ReadO
 |------|------|-------------|
 | `utf8Prefix` | `System.ReadOnlySpan<byte>` | The UTF-8 encoded prefix of the element, or an empty span for none. |
 | `utf8LocalName` | `System.ReadOnlySpan<byte>` | The UTF-8 encoded local name of the element. |
-| `utf8NamespaceUri` | `System.ReadOnlySpan<byte>` | The UTF-8 encoded namespace URI of the element. An empty span means no namespace. |
+| `utf8NamespaceUri` | `System.ReadOnlySpan<byte>` | The UTF-8 encoded namespace URI of the element. An empty span means no namespace. It cannot be the `xmlns` namespace, which no element is in. |
 
 #### Exceptions
 

@@ -195,6 +195,18 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
             isEnabledByDefault: true);
 
         /// <summary>
+        /// XMLESS3001: an attribute member is mapped to a name that declares a namespace, <c>xmlns</c> or a name in the
+        /// <c>xmlns</c> namespace.
+        /// </summary>
+        internal static readonly DiagnosticDescriptor NamespaceDeclarationName = new(
+            id: "XMLESS3001",
+            title: "Attribute name declares a namespace",
+            messageFormat: "The attribute name '{0}' of '{1}' declares a namespace. Set another name with [XmlAttribute].",
+            category: XmlDiagnosticCategories.Naming,
+            defaultSeverity: DiagnosticSeverity.Error,
+            isEnabledByDefault: true);
+
+        /// <summary>
         /// XMLESS3100: <c>[XmlRoot]</c> sets both <c>Namespace</c> and <c>InheritNamespace</c>, which the serializer refuses.
         /// </summary>
         internal static readonly DiagnosticDescriptor RootNamespaceAndInheritNamespace = new(

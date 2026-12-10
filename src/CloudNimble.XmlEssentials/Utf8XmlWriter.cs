@@ -144,6 +144,18 @@ namespace CloudNimble.Text.Xml
 
         private long _committed;
 
+        /// <summary>
+        /// Where the value of a namespace declaration written as an attribute goes while the attribute is open
+        /// (<see cref="BeginDeclarationAttribute"/>). Kept by the writer, so a second declaration allocates nothing.
+        /// </summary>
+        private Serialization.XmlPooledBufferWriter? _declarationBuffer;
+
+        /// <summary>
+        /// The prefix that the open attribute declares, empty for the default namespace; <see langword="null"/> when the
+        /// open attribute, if any, is not a namespace declaration.
+        /// </summary>
+        private byte[]? _declarationPrefix;
+
         private int _depth;
 
         private bool _disposed;
@@ -155,6 +167,21 @@ namespace CloudNimble.Text.Xml
         private bool _hasContent;
 
         private bool _hasText;
+
+        /// <summary>
+        /// The destination, set aside while the value of a namespace declaration written as an attribute is collected.
+        /// </summary>
+        private IBufferWriter<byte>? _heldBufferWriter;
+
+        private int _heldBuffered;
+
+        private long _heldCommitted;
+
+        private int _heldLineScanned;
+
+        private Memory<byte> _heldMemory;
+
+        private Stream? _heldStream;
 
         private bool _inAttribute;
 
@@ -198,6 +225,12 @@ namespace CloudNimble.Text.Xml
 
         private int _nsInternedCount;
 
+        /// <summary>
+        /// For each binding in <see cref="_nsHeap"/>, the <see cref="_tagSerial"/> of the last start tag that wrote a name with
+        /// it while it was inherited. A declaration on that tag must not change what such a name means.
+        /// </summary>
+        private int[] _nsUsedBy = [];
+
         private XmlWriterOptions _options;
 
         private Serialization.XmlPooledBufferWriter? _rawDocument;
@@ -216,7 +249,18 @@ namespace CloudNimble.Text.Xml
 
         private int _tagIndentLength;
 
+        /// <summary>
+        /// Whether the open start tag's element was written in no namespace, as the caller asked, with no default namespace in
+        /// scope. A declaration of a default namespace on the tag would move it.
+        /// </summary>
+        private bool _tagInNoNamespace;
+
         private bool _tagOpen;
+
+        /// <summary>
+        /// A number for the open start tag, one more than the last tag's (<see cref="_nsUsedBy"/>).
+        /// </summary>
+        private int _tagSerial;
 
         private XmlVersion _version;
 
@@ -232,7 +276,7 @@ namespace CloudNimble.Text.Xml
         /// <value>
         /// The number of bytes committed to the output. <see cref="Reset()"/> sets the value back to 0.
         /// </value>
-        public long BytesCommitted => _committed;
+        public long BytesCommitted => _declarationPrefix is null ? _committed : _heldCommitted;
 
         /// <summary>
         /// Gets the number of bytes written by the <see cref="Utf8XmlWriter"/> so far that have not yet been
@@ -241,7 +285,7 @@ namespace CloudNimble.Text.Xml
         /// <value>
         /// The number of bytes written so far that have not yet been flushed to the output and committed.
         /// </value>
-        public int BytesPending => _buffered;
+        public int BytesPending => _declarationPrefix is null ? _buffered : _heldBuffered;
 
         /// <summary>
         /// Gets the depth of the current element.
@@ -328,6 +372,9 @@ namespace CloudNimble.Text.Xml
 
             try
             {
+                // A declaration that is still open was never written: what is collected for it is dropped.
+                ReleaseDeclarationAttribute();
+
                 // What has been written goes out first, so the caller has both the error and the output so far.
                 Flush();
                 if (!_options.SkipValidation && _depth > 0)
@@ -352,6 +399,7 @@ namespace CloudNimble.Text.Xml
 
             try
             {
+                ReleaseDeclarationAttribute();
                 await FlushAsync().ConfigureAwait(false);
                 if (!_options.SkipValidation && _depth > 0)
                 {
@@ -379,8 +427,26 @@ namespace CloudNimble.Text.Xml
         public void Flush()
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            FlushBuffer();
-            _stream?.Flush();
+
+            // A declaration written as an attribute is not written until it ends. What is before it goes out now.
+            var held = _declarationPrefix is not null;
+            if (held)
+            {
+                SwapHeldOutput();
+            }
+
+            try
+            {
+                FlushBuffer();
+                _stream?.Flush();
+            }
+            finally
+            {
+                if (held)
+                {
+                    SwapHeldOutput();
+                }
+            }
         }
 
         /// <summary>
@@ -401,26 +467,24 @@ namespace CloudNimble.Text.Xml
         public async Task FlushAsync(CancellationToken cancellationToken = default)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_buffered > 0)
-            {
-                TrackFlushedLine();
-                if (_stream is not null)
-                {
-                    await _stream.WriteAsync(_buffer.AsMemory(0, _buffered), cancellationToken).ConfigureAwait(false);
-                }
-                else
-                {
-                    _bufferWriter!.Advance(_buffered);
-                }
 
-                _committed += _buffered;
-                _buffered = 0;
-                _memory = _stream is not null ? _buffer : default;
+            // As Flush does: a declaration written as an attribute is not written until it ends.
+            var held = _declarationPrefix is not null;
+            if (held)
+            {
+                SwapHeldOutput();
             }
 
-            if (_stream is not null)
+            try
             {
-                await _stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+                await FlushPendingAsync(cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                if (held)
+                {
+                    SwapHeldOutput();
+                }
             }
         }
 
@@ -439,6 +503,7 @@ namespace CloudNimble.Text.Xml
         public void Reset()
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            ReleaseDeclarationAttribute();
 
             // What is pending belongs to a document that is being abandoned, so it does not reach the output.
             _buffered = 0;
@@ -453,6 +518,7 @@ namespace CloudNimble.Text.Xml
             _hasContent = false;
             _hasText = false;
             _inAttribute = false;
+            _tagInNoNamespace = false;
             _tagOpen = false;
             _nsCacheMask = 0;
             _nsCount = 0;
@@ -1049,13 +1115,19 @@ namespace CloudNimble.Text.Xml
         /// <paramref name="namespaceUri"/> is the <c>xml</c> or the <c>xmlns</c> namespace.
         /// -or-
         /// The element already declares a default namespace, or already has <see cref="XmlWriterOptions.MaxAttributeCount"/> attributes.
+        /// -or-
+        /// The element was written in a stated namespace, as the default namespace in scope or as no namespace, and the
+        /// declaration would change it.
         /// </exception>
         /// <exception cref="ObjectDisposedException">
         /// This instance has been disposed.
         /// </exception>
         /// <remarks>
         /// The binding is in scope for the element and its descendants. A declaration counts as an attribute
-        /// toward <see cref="XmlWriterOptions.MaxAttributeCount"/>.
+        /// toward <see cref="XmlWriterOptions.MaxAttributeCount"/>. An attribute named <c>xmlns</c> or <c>xmlns:prefix</c>, or
+        /// in the <c>xmlns</c> namespace, is the same declaration, checked the same way. A declaration applies to the whole
+        /// start tag, so it cannot change the namespace of a name the tag has already written with a binding it
+        /// inherited. An element written with no namespace stated takes the default namespace declared on its own tag.
         /// </remarks>
         public void WriteDefaultNamespace(string namespaceUri)
         {
@@ -1074,13 +1146,19 @@ namespace CloudNimble.Text.Xml
         /// <paramref name="utf8NamespaceUri"/> is the <c>xml</c> or the <c>xmlns</c> namespace.
         /// -or-
         /// The element already declares a default namespace, or already has <see cref="XmlWriterOptions.MaxAttributeCount"/> attributes.
+        /// -or-
+        /// The element was written in a stated namespace, as the default namespace in scope or as no namespace, and the
+        /// declaration would change it.
         /// </exception>
         /// <exception cref="ObjectDisposedException">
         /// This instance has been disposed.
         /// </exception>
         /// <remarks>
         /// The binding is in scope for the element and its descendants. A declaration counts as an attribute
-        /// toward <see cref="XmlWriterOptions.MaxAttributeCount"/>.
+        /// toward <see cref="XmlWriterOptions.MaxAttributeCount"/>. An attribute named <c>xmlns</c> or <c>xmlns:prefix</c>, or
+        /// in the <c>xmlns</c> namespace, is the same declaration, checked the same way. A declaration applies to the whole
+        /// start tag, so it cannot change the namespace of a name the tag has already written with a binding it
+        /// inherited. An element written with no namespace stated takes the default namespace declared on its own tag.
         /// </remarks>
         public void WriteDefaultNamespace(ReadOnlySpan<byte> utf8NamespaceUri)
         {
@@ -1959,7 +2037,7 @@ namespace CloudNimble.Text.Xml
         /// Writes an element with the local name and the namespace URI specified as strings and a string value as its content.
         /// </summary>
         /// <param name="localName">The local name of the element.</param>
-        /// <param name="namespaceUri">The namespace URI of the element. An empty string means no namespace. <see langword="null"/> leaves the namespace unstated, so the element is written as named and inherits the default namespace in scope.</param>
+        /// <param name="namespaceUri">The namespace URI of the element. An empty string means no namespace. <see langword="null"/> leaves the namespace unstated, so the element is written as named and inherits the default namespace in scope. It cannot be the <c>xmlns</c> namespace, which no element is in.</param>
         /// <param name="value">The text to write as the content of the element, escaped as needed, or <see langword="null"/> to write an empty element.</param>
         /// <exception cref="ArgumentNullException">
         /// <paramref name="localName"/> is <see langword="null"/>.
@@ -2588,7 +2666,7 @@ namespace CloudNimble.Text.Xml
         /// Writes an empty element with the local name and the namespace URI specified as strings.
         /// </summary>
         /// <param name="localName">The local name of the element.</param>
-        /// <param name="namespaceUri">The namespace URI of the element. An empty string means no namespace. <see langword="null"/> leaves the namespace unstated, so the element is written as named and inherits the default namespace in scope.</param>
+        /// <param name="namespaceUri">The namespace URI of the element. An empty string means no namespace. <see langword="null"/> leaves the namespace unstated, so the element is written as named and inherits the default namespace in scope. It cannot be the <c>xmlns</c> namespace, which no element is in.</param>
         /// <exception cref="ArgumentNullException">
         /// <paramref name="localName"/> is <see langword="null"/>.
         /// </exception>
@@ -2616,7 +2694,7 @@ namespace CloudNimble.Text.Xml
         /// </summary>
         /// <param name="prefix">The prefix of the element, or <see langword="null"/> or an empty string for none.</param>
         /// <param name="localName">The local name of the element.</param>
-        /// <param name="namespaceUri">The namespace URI of the element. An empty string means no namespace. <see langword="null"/> leaves the namespace unstated, so the element is written as named and inherits the default namespace in scope.</param>
+        /// <param name="namespaceUri">The namespace URI of the element. An empty string means no namespace. <see langword="null"/> leaves the namespace unstated, so the element is written as named and inherits the default namespace in scope. It cannot be the <c>xmlns</c> namespace, which no element is in.</param>
         /// <exception cref="ArgumentNullException">
         /// <paramref name="localName"/> is <see langword="null"/>.
         /// </exception>
@@ -2664,7 +2742,7 @@ namespace CloudNimble.Text.Xml
         /// Writes an empty element with the local name and the namespace URI specified as read-only spans of characters.
         /// </summary>
         /// <param name="localName">The local name of the element.</param>
-        /// <param name="namespaceUri">The namespace URI of the element. An empty span means no namespace.</param>
+        /// <param name="namespaceUri">The namespace URI of the element. An empty span means no namespace. It cannot be the <c>xmlns</c> namespace, which no element is in.</param>
         /// <exception cref="XmlException">
         /// <paramref name="localName"/> is not a valid XML name without a colon, or is longer than <see cref="XmlWriterOptions.MaxNameByteCount"/>.
         /// -or-
@@ -2706,7 +2784,7 @@ namespace CloudNimble.Text.Xml
         /// Writes an empty element with the local name and the namespace URI specified as read-only spans of UTF-8 bytes.
         /// </summary>
         /// <param name="utf8LocalName">The UTF-8 encoded local name of the element.</param>
-        /// <param name="utf8NamespaceUri">The UTF-8 encoded namespace URI of the element. An empty span means no namespace.</param>
+        /// <param name="utf8NamespaceUri">The UTF-8 encoded namespace URI of the element. An empty span means no namespace. It cannot be the <c>xmlns</c> namespace, which no element is in.</param>
         /// <exception cref="XmlException">
         /// <paramref name="utf8LocalName"/> is not a valid XML name without a colon, or is longer than <see cref="XmlWriterOptions.MaxNameByteCount"/>.
         /// -or-
@@ -2731,7 +2809,7 @@ namespace CloudNimble.Text.Xml
         /// </summary>
         /// <param name="utf8Prefix">The UTF-8 encoded prefix of the element, or an empty span for none.</param>
         /// <param name="utf8LocalName">The UTF-8 encoded local name of the element.</param>
-        /// <param name="utf8NamespaceUri">The UTF-8 encoded namespace URI of the element. An empty span means no namespace.</param>
+        /// <param name="utf8NamespaceUri">The UTF-8 encoded namespace URI of the element. An empty span means no namespace. It cannot be the <c>xmlns</c> namespace, which no element is in.</param>
         /// <exception cref="XmlException">
         /// <paramref name="utf8LocalName"/> or <paramref name="utf8Prefix"/> is not a valid XML name without a colon, or is longer than <see cref="XmlWriterOptions.MaxNameByteCount"/>.
         /// -or-
@@ -2786,6 +2864,12 @@ namespace CloudNimble.Text.Xml
             if (!_inAttribute)
             {
                 throw XmlException.Create("No attribute to end.");
+            }
+
+            if (_declarationPrefix is not null)
+            {
+                EndDeclarationAttribute();
+                return;
             }
 
             WriteRaw("\""u8);
@@ -2891,13 +2975,18 @@ namespace CloudNimble.Text.Xml
         /// The declaration is not allowed by Namespaces in XML: it binds the <c>xml</c> prefix to another namespace, declares the <c>xmlns</c> prefix, binds the <c>xml</c> or <c>xmlns</c> namespace to another prefix or as the default namespace, or removes the binding of a prefix in an XML 1.0 document.
         /// -or-
         /// The element already declares <paramref name="prefix"/>, or already has <see cref="XmlWriterOptions.MaxAttributeCount"/> attributes.
+        /// -or-
+        /// The element's name or one of its attributes already uses <paramref name="prefix"/>, bound by an ancestor to another namespace.
         /// </exception>
         /// <exception cref="ObjectDisposedException">
         /// This instance has been disposed.
         /// </exception>
         /// <remarks>
         /// The binding is in scope for the element and its descendants. A declaration counts as an attribute
-        /// toward <see cref="XmlWriterOptions.MaxAttributeCount"/>.
+        /// toward <see cref="XmlWriterOptions.MaxAttributeCount"/>. An attribute named <c>xmlns</c> or <c>xmlns:prefix</c>, or
+        /// in the <c>xmlns</c> namespace, is the same declaration, checked the same way. A declaration applies to the whole
+        /// start tag, so it cannot change the namespace of a name the tag has already written with a binding it
+        /// inherited. An element written with no namespace stated takes the default namespace declared on its own tag.
         /// </remarks>
         public void WriteNamespaceDeclaration(string prefix, string namespaceUri)
         {
@@ -2922,13 +3011,18 @@ namespace CloudNimble.Text.Xml
         /// The declaration is not allowed by Namespaces in XML: it binds the <c>xml</c> prefix to another namespace, declares the <c>xmlns</c> prefix, binds the <c>xml</c> or <c>xmlns</c> namespace to another prefix or as the default namespace, or removes the binding of a prefix in an XML 1.0 document.
         /// -or-
         /// The element already declares <paramref name="utf8Prefix"/>, or already has <see cref="XmlWriterOptions.MaxAttributeCount"/> attributes.
+        /// -or-
+        /// The element's name or one of its attributes already uses <paramref name="utf8Prefix"/>, bound by an ancestor to another namespace.
         /// </exception>
         /// <exception cref="ObjectDisposedException">
         /// This instance has been disposed.
         /// </exception>
         /// <remarks>
         /// The binding is in scope for the element and its descendants. A declaration counts as an attribute
-        /// toward <see cref="XmlWriterOptions.MaxAttributeCount"/>.
+        /// toward <see cref="XmlWriterOptions.MaxAttributeCount"/>. An attribute named <c>xmlns</c> or <c>xmlns:prefix</c>, or
+        /// in the <c>xmlns</c> namespace, is the same declaration, checked the same way. A declaration applies to the whole
+        /// start tag, so it cannot change the namespace of a name the tag has already written with a binding it
+        /// inherited. An element written with no namespace stated takes the default namespace declared on its own tag.
         /// </remarks>
         public void WriteNamespaceDeclaration(ReadOnlySpan<byte> utf8Prefix, ReadOnlySpan<byte> utf8NamespaceUri)
         {
@@ -2969,7 +3063,7 @@ namespace CloudNimble.Text.Xml
         /// namespace URI specified as strings.
         /// </summary>
         /// <param name="localName">The local name of the element.</param>
-        /// <param name="namespaceUri">The namespace URI of the element. An empty string means no namespace. <see langword="null"/> leaves the namespace unstated, so the element is written as named and inherits the default namespace in scope.</param>
+        /// <param name="namespaceUri">The namespace URI of the element. An empty string means no namespace. <see langword="null"/> leaves the namespace unstated, so the element is written as named and inherits the default namespace in scope. It cannot be the <c>xmlns</c> namespace, which no element is in.</param>
         /// <exception cref="ArgumentNullException">
         /// <paramref name="localName"/> is <see langword="null"/>.
         /// </exception>
@@ -3092,6 +3186,7 @@ namespace CloudNimble.Text.Xml
         {
             RequireOpenTag();
             EnsureXsi();
+            MarkBindingUsed(FindBinding("xsi"u8));
             TrackAttribute("nil"u8, XmlWriterName.From(XsiNamespace, XmlUtf8.Xsi.Length));
             WriteAttributeSeparator();
             WriteRaw("xsi:nil=\"true\""u8);
@@ -3390,7 +3485,8 @@ namespace CloudNimble.Text.Xml
         /// </exception>
         /// <remarks>
         /// Write the value with one or more calls to the value methods, such as <see cref="WriteStringValue(string)"/>,
-        /// and then call <see cref="WriteEndAttribute"/>.
+        /// and then call <see cref="WriteEndAttribute"/>. The name <c>xmlns</c> declares the default namespace, which is
+        /// checked and put in scope as <see cref="WriteDefaultNamespace(string)"/> does it, when the attribute ends.
         /// </remarks>
         public void WriteStartAttribute(string name)
         {
@@ -3414,7 +3510,8 @@ namespace CloudNimble.Text.Xml
         /// </exception>
         /// <remarks>
         /// Write the value with one or more calls to the value methods, such as <see cref="WriteStringValue(string)"/>,
-        /// and then call <see cref="WriteEndAttribute"/>.
+        /// and then call <see cref="WriteEndAttribute"/>. The name <c>xmlns</c> declares the default namespace, which is
+        /// checked and put in scope as <see cref="WriteDefaultNamespace(string)"/> does it, when the attribute ends.
         /// </remarks>
         public void WriteStartAttribute(ReadOnlySpan<char> name)
         {
@@ -3448,6 +3545,9 @@ namespace CloudNimble.Text.Xml
         /// already bound to <paramref name="namespaceUri"/>, or declares a generated prefix (<c>ns1</c>, <c>ns2</c>,
         /// and so on) on the element. Write the value with one or more calls to the value methods, such as
         /// <see cref="WriteStringValue(string)"/>, and then call <see cref="WriteEndAttribute"/>.
+        /// An attribute named <c>xmlns</c> or <c>xmlns:prefix</c>, or with no prefix in the <c>xmlns</c> namespace, is a
+        /// namespace declaration. It is checked and put in scope as <see cref="WriteNamespaceDeclaration(string, string)"/>
+        /// does it, when <see cref="WriteEndAttribute"/> ends it.
         /// </remarks>
         public void WriteStartAttribute(string? prefix, string localName, string? namespaceUri)
         {
@@ -3485,7 +3585,7 @@ namespace CloudNimble.Text.Xml
         /// Writes the start tag of an element with the local name and the namespace URI specified as strings.
         /// </summary>
         /// <param name="localName">The local name of the element.</param>
-        /// <param name="namespaceUri">The namespace URI of the element. An empty string means no namespace. <see langword="null"/> leaves the namespace unstated, so the element is written as named and inherits the default namespace in scope.</param>
+        /// <param name="namespaceUri">The namespace URI of the element. An empty string means no namespace. <see langword="null"/> leaves the namespace unstated, so the element is written as named and inherits the default namespace in scope. It cannot be the <c>xmlns</c> namespace, which no element is in.</param>
         /// <exception cref="ArgumentNullException">
         /// <paramref name="localName"/> is <see langword="null"/>.
         /// </exception>
@@ -3516,7 +3616,7 @@ namespace CloudNimble.Text.Xml
         /// </summary>
         /// <param name="prefix">The prefix of the element, or <see langword="null"/> or an empty string for none.</param>
         /// <param name="localName">The local name of the element.</param>
-        /// <param name="namespaceUri">The namespace URI of the element. An empty string means no namespace. <see langword="null"/> leaves the namespace unstated, so the element is written as named and inherits the default namespace in scope.</param>
+        /// <param name="namespaceUri">The namespace URI of the element. An empty string means no namespace. <see langword="null"/> leaves the namespace unstated, so the element is written as named and inherits the default namespace in scope. It cannot be the <c>xmlns</c> namespace, which no element is in.</param>
         /// <exception cref="ArgumentNullException">
         /// <paramref name="localName"/> is <see langword="null"/>.
         /// </exception>
@@ -3614,7 +3714,7 @@ namespace CloudNimble.Text.Xml
         /// spans of characters.
         /// </summary>
         /// <param name="localName">The local name of the element.</param>
-        /// <param name="namespaceUri">The namespace URI of the element. An empty span means no namespace.</param>
+        /// <param name="namespaceUri">The namespace URI of the element. An empty span means no namespace. It cannot be the <c>xmlns</c> namespace, which no element is in.</param>
         /// <exception cref="XmlException">
         /// <paramref name="localName"/> is not a valid XML name without a colon, or is longer than <see cref="XmlWriterOptions.MaxNameByteCount"/>.
         /// -or-
@@ -3638,7 +3738,7 @@ namespace CloudNimble.Text.Xml
         /// spans of UTF-8 bytes.
         /// </summary>
         /// <param name="utf8LocalName">The UTF-8 encoded local name of the element.</param>
-        /// <param name="utf8NamespaceUri">The UTF-8 encoded namespace URI of the element. An empty span means no namespace.</param>
+        /// <param name="utf8NamespaceUri">The UTF-8 encoded namespace URI of the element. An empty span means no namespace. It cannot be the <c>xmlns</c> namespace, which no element is in.</param>
         /// <exception cref="XmlException">
         /// <paramref name="utf8LocalName"/> is not a valid XML name without a colon, or is longer than <see cref="XmlWriterOptions.MaxNameByteCount"/>.
         /// -or-
@@ -3663,7 +3763,7 @@ namespace CloudNimble.Text.Xml
         /// </summary>
         /// <param name="utf8Prefix">The UTF-8 encoded prefix of the element, or an empty span for none.</param>
         /// <param name="utf8LocalName">The UTF-8 encoded local name of the element.</param>
-        /// <param name="utf8NamespaceUri">The UTF-8 encoded namespace URI of the element. An empty span means no namespace.</param>
+        /// <param name="utf8NamespaceUri">The UTF-8 encoded namespace URI of the element. An empty span means no namespace. It cannot be the <c>xmlns</c> namespace, which no element is in.</param>
         /// <exception cref="XmlException">
         /// <paramref name="utf8LocalName"/> or <paramref name="utf8Prefix"/> is not a valid XML name without a colon, or is longer than <see cref="XmlWriterOptions.MaxNameByteCount"/>.
         /// -or-
@@ -4232,9 +4332,14 @@ namespace CloudNimble.Text.Xml
         /// Returns the name an attribute's namespace is recorded under: the binding of <paramref name="prefix"/>, or one of
         /// the namespaces no binding declares.
         /// </summary>
-        /// <param name="prefix">The prefix the attribute is written with; it is bound to <paramref name="ns"/> by now, or is <c>xml</c> or <c>xmlns</c>.</param>
+        /// <param name="prefix">The prefix the attribute is written with; it is bound to <paramref name="ns"/> by now, or is <c>xml</c>. An attribute in the
+        /// <c>xmlns</c> namespace is a namespace declaration and never reaches here.</param>
         /// <param name="ns">The namespace URI; empty for none.</param>
         /// <returns>The name, whose <see cref="XmlWriterName.Length"/> is the length of the URI.</returns>
+        /// <remarks>
+        /// The binding is recorded as used by the open start tag (<see cref="MarkBindingUsed"/>), so a later declaration on the
+        /// tag cannot move the attribute to another namespace.
+        /// </remarks>
         internal XmlWriterName AttributeNamespaceName(ReadOnlySpan<byte> prefix, ReadOnlySpan<byte> ns)
         {
             if (ns.IsEmpty)
@@ -4245,10 +4350,11 @@ namespace CloudNimble.Text.Xml
             var index = FindBinding(prefix);
             if (index >= 0)
             {
+                MarkBindingUsed(index);
                 return XmlWriterName.From(FirstBindingNamespace + index, ns.Length);
             }
 
-            return XmlWriterName.From(ns.SequenceEqual(XmlUtf8.Xml) ? XmlNamespace : XmlnsNamespace, ns.Length);
+            return XmlWriterName.From(XmlNamespace, ns.Length);
         }
 
         /// <summary>
@@ -4304,6 +4410,43 @@ namespace CloudNimble.Text.Xml
             head.CopyTo(destination);
             _buffered += head.Length;
             return destination[head.Length..];
+        }
+
+        /// <summary>
+        /// Begins an attribute that is a namespace declaration (<see cref="IsDeclarationName"/>).
+        /// </summary>
+        /// <param name="prefix">The prefix it declares, or empty for the default namespace.</param>
+        /// <exception cref="XmlException">
+        /// <paramref name="prefix"/> is <c>xmlns</c>, or the start tag already declares <paramref name="prefix"/> or already has
+        /// <see cref="XmlWriterOptions.MaxAttributeCount"/> attributes.
+        /// </exception>
+        /// <remarks>
+        /// The declaration is checked and put in scope as <see cref="WriteNamespaceDeclaration(ReadOnlySpan{byte}, ReadOnlySpan{byte})"/>
+        /// puts one, so the attribute methods and the declaration methods share one record of the tag's declarations, and
+        /// the names written after it are resolved with it. The value is not known until <see cref="WriteEndAttribute"/>:
+        /// until then the value methods write to <see cref="_declarationBuffer"/> in place of the output
+        /// (<see cref="SwapHeldOutput"/>), and <see cref="EndDeclarationAttribute"/> writes the declaration. The name is
+        /// recorded now, so a duplicate is reported by the call that writes it.
+        /// </remarks>
+        internal void BeginDeclarationAttribute(ReadOnlySpan<byte> prefix)
+        {
+            if (!_options.SkipValidation && prefix.SequenceEqual("xmlns"u8))
+            {
+                throw XmlException.Create("The xmlns prefix cannot be declared.");
+            }
+
+            TrackDeclaration(prefix);
+            var buffer = _declarationBuffer ??= new Serialization.XmlPooledBufferWriter();
+            buffer.Rent(256);
+            _declarationPrefix = prefix.IsEmpty ? [] : prefix.ToArray();
+            _heldBufferWriter = buffer;
+            _heldStream = null;
+            _heldMemory = default;
+            _heldBuffered = 0;
+            _heldCommitted = 0;
+            _heldLineScanned = 0;
+            SwapHeldOutput();
+            _inAttribute = true;
         }
 
         /// <summary>
@@ -4668,6 +4811,40 @@ namespace CloudNimble.Text.Xml
         }
 
         /// <summary>
+        /// Ends an attribute begun with <see cref="BeginDeclarationAttribute"/>: checks the declaration, puts it in scope, and
+        /// writes it.
+        /// </summary>
+        /// <exception cref="XmlException">
+        /// The declaration is not allowed by Namespaces in XML, or would change a name the start tag already wrote
+        /// (<see cref="RequireUnusedPrefix"/>).
+        /// </exception>
+        /// <remarks>
+        /// The value methods escaped the value as attribute text, and that text is what is written, as it is for any other
+        /// attribute. It is read back as a reader reads the attribute, so the namespace put in scope is the one a reader of
+        /// the output finds.
+        /// </remarks>
+        internal void EndDeclarationAttribute()
+        {
+            var prefix = _declarationPrefix!;
+            var buffer = _declarationBuffer!;
+            buffer.Advance(_buffered);
+            RestoreHeldOutput();
+            try
+            {
+                var escapedLength = buffer.WrittenSpan.Length;
+                var value = buffer.WrittenSpan.IndexOfAny("&\t\n\r"u8) >= 0 ? ReadDeclarationValue(buffer) : buffer.WrittenSpan;
+                RegisterNamespace(prefix, value);
+                WriteDeclarationStart(prefix);
+                WriteRaw(buffer.WrittenSpan[..escapedLength]);
+                WriteRaw("\""u8);
+            }
+            finally
+            {
+                buffer.Return();
+            }
+        }
+
+        /// <summary>
         /// Writes the end tag of an element started with <see cref="BeginElementValue(ReadOnlySpan{byte}, int)"/>
         /// and counts the whole element as written.
         /// </summary>
@@ -4784,6 +4961,7 @@ namespace CloudNimble.Text.Xml
         {
             if (ns.Length > 0 && FindBinding(prefix) is >= 0 and var index && ReferenceEquals(NsAt(index).Owner, ns))
             {
+                MarkBindingUsed(index);
                 return;
             }
 
@@ -4815,12 +4993,23 @@ namespace CloudNimble.Text.Xml
                 return;
             }
 
-            if (IsBound(prefix, ns, owner, token))
+            if (!_options.SkipValidation && ns.SequenceEqual(XmlUtf8.Xmlns))
             {
-                return;
+                throw XmlException.Create("Element names must not be in the xmlns namespace.");
             }
 
-            DeclareNamespace(prefix, ns);
+            if (!IsBound(prefix, ns, owner, token))
+            {
+                DeclareNamespace(prefix, ns);
+            }
+            else if (prefix.IsEmpty && ns.IsEmpty)
+            {
+                MarkNoNamespaceElement();
+            }
+            else
+            {
+                MarkBindingUsed(FindBinding(prefix));
+            }
         }
 
         /// <summary>
@@ -4925,6 +5114,36 @@ namespace CloudNimble.Text.Xml
             _committed += _buffered;
             _buffered = 0;
             _memory = default;
+        }
+
+        /// <summary>
+        /// Writes buffered bytes to the destination asynchronously, and flushes a stream.
+        /// </summary>
+        /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+        /// <returns>A task representing the asynchronous flush operation.</returns>
+        internal async Task FlushPendingAsync(CancellationToken cancellationToken)
+        {
+            if (_buffered > 0)
+            {
+                TrackFlushedLine();
+                if (_stream is not null)
+                {
+                    await _stream.WriteAsync(_buffer.AsMemory(0, _buffered), cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    _bufferWriter!.Advance(_buffered);
+                }
+
+                _committed += _buffered;
+                _buffered = 0;
+                _memory = _stream is not null ? _buffer : default;
+            }
+
+            if (_stream is not null)
+            {
+                await _stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+            }
         }
 
         /// <summary>
@@ -5152,6 +5371,47 @@ namespace CloudNimble.Text.Xml
         }
 
         /// <summary>
+        /// Returns whether an attribute name is a namespace declaration, and which prefix it declares.
+        /// </summary>
+        /// <param name="local">The local name.</param>
+        /// <param name="prefix">The prefix, or empty.</param>
+        /// <param name="ns">The namespace URI, or empty.</param>
+        /// <param name="declared">When this method returns true, the prefix declared, or empty for the default namespace.</param>
+        /// <returns>
+        /// <see langword="true"/> for <c>xmlns</c> and <c>xmlns:p</c> in no stated namespace or in the xmlns namespace, and for
+        /// any name with no prefix in the xmlns namespace, as <c>System.Xml.XmlWriter</c> reads them.
+        /// </returns>
+        /// <remarks>
+        /// Namespaces in XML, section 3: every such attribute is a declaration, in the xmlns namespace. A prefix other than
+        /// <c>xmlns</c> with the xmlns namespace is not one: it binds that prefix to the xmlns namespace, which
+        /// <see cref="RegisterPrefixedNamespace"/> refuses.
+        /// </remarks>
+        internal static bool IsDeclarationName(ReadOnlySpan<byte> local, ReadOnlySpan<byte> prefix, ReadOnlySpan<byte> ns, out ReadOnlySpan<byte> declared)
+        {
+            var inXmlns = ns.SequenceEqual(XmlUtf8.Xmlns);
+            if (!ns.IsEmpty && !inXmlns)
+            {
+                declared = default;
+                return false;
+            }
+
+            if (!prefix.IsEmpty)
+            {
+                declared = local;
+                return prefix.SequenceEqual("xmlns"u8);
+            }
+
+            if (local.SequenceEqual("xmlns"u8))
+            {
+                declared = default;
+                return true;
+            }
+
+            declared = local;
+            return inXmlns;
+        }
+
+        /// <summary>
         /// Returns an in-scope non-empty prefix bound to <paramref name="uri"/>, or null.
         /// </summary>
         /// <param name="uri">The namespace URI.</param>
@@ -5209,6 +5469,23 @@ namespace CloudNimble.Text.Xml
         }
 
         /// <summary>
+        /// Records that the open start tag has written a name with binding <paramref name="index"/>, when the tag inherited it.
+        /// </summary>
+        /// <param name="index">The binding index, or -1 for none.</param>
+        /// <remarks>
+        /// <see cref="RequireUnusedPrefix"/> then refuses a declaration on the tag that would rebind the prefix. A binding
+        /// the tag declared itself needs no record: declaring its prefix again is a duplicate attribute.
+        /// </remarks>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal void MarkBindingUsed(int index)
+        {
+            if (index >= 0 && _nsHeap![index].Depth < _depth)
+            {
+                _nsUsedBy[index] = _tagSerial;
+            }
+        }
+
+        /// <summary>
         /// Marks the current element as having content.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -5227,6 +5504,27 @@ namespace CloudNimble.Text.Xml
         internal void MarkDeclarationWritten()
         {
             _wroteDeclaration = true;
+        }
+
+        /// <summary>
+        /// Records that the open start tag's element was written in no namespace because the caller asked for none.
+        /// </summary>
+        /// <remarks>
+        /// With a default namespace undeclared in scope (<c>xmlns=""</c>), that binding is what the element used. With none at
+        /// all, <see cref="_tagInNoNamespace"/> stands for it, so a declaration of a default namespace on the tag is refused.
+        /// An element written with no namespace stated is not held to one: a default namespace declared on its tag is its
+        /// namespace.
+        /// </remarks>
+        internal void MarkNoNamespaceElement()
+        {
+            var index = FindBinding([]);
+            if (index >= 0)
+            {
+                MarkBindingUsed(index);
+                return;
+            }
+
+            _tagInNoNamespace = true;
         }
 
         /// <summary>
@@ -5322,7 +5620,9 @@ namespace CloudNimble.Text.Xml
             _attributeIndexed = -1;
             _hasContent = false;
             _hasText = false;
+            _tagInNoNamespace = false;
             _tagOpen = true;
+            _tagSerial++;
         }
 
         /// <summary>
@@ -5512,12 +5812,15 @@ namespace CloudNimble.Text.Xml
             if (_nsHeap is null)
             {
                 _nsHeap = new XmlWriterNsBinding[8];
+                _nsUsedBy = new int[8];
             }
             else if (_nsCount == _nsHeap.Length)
             {
                 Array.Resize(ref _nsHeap, _nsHeap.Length * 2);
+                Array.Resize(ref _nsUsedBy, _nsHeap.Length);
             }
 
+            _nsUsedBy[_nsCount] = 0;
             var stale = _nsHeap[_nsCount];
             var ownedPrefix = stale.Prefix is { } stalePrefix && prefix.SequenceEqual(stalePrefix) ? stalePrefix : InternNamespaceBytes(prefix);
             var ownedUri = stale.Uri is { } staleUri && uri.SequenceEqual(staleUri) ? staleUri : InternNamespaceBytes(uri);
@@ -5572,6 +5875,50 @@ namespace CloudNimble.Text.Xml
         }
 
         /// <summary>
+        /// Reads the value of a declaration written as an attribute as a reader reads the attribute: references replaced
+        /// and white space normalized.
+        /// </summary>
+        /// <param name="buffer">The value as the value methods wrote it, escaped as attribute text. The result is appended to it.</param>
+        /// <returns>The value, in <paramref name="buffer"/> after the escaped text.</returns>
+        /// <exception cref="XmlException">The value is not well formed attribute text, which only a raw value written without validation can make.</exception>
+        internal ReadOnlySpan<byte> ReadDeclarationValue(Serialization.XmlPooledBufferWriter buffer)
+        {
+            var escapedLength = buffer.WrittenSpan.Length;
+            var document = _rawDocument ??= new Serialization.XmlPooledBufferWriter();
+            document.Rent(escapedLength + 32);
+            try
+            {
+                if (_version is XmlVersion.Version11)
+                {
+                    document.Write("<?xml version=\"1.1\"?>"u8);
+                }
+
+                document.Write("<r a=\""u8);
+                document.Write(buffer.WrittenSpan);
+                document.Write("\"/>"u8);
+                var reader = new Utf8XmlReader(document.WrittenSpan, new XmlReaderOptions { MaxTextByteCount = int.MaxValue });
+                reader.Read();
+                if (reader.TokenType is XmlTokenType.XmlDeclaration)
+                {
+                    reader.Read();
+                }
+
+                reader.MoveToNextAttribute();
+                buffer.Write(reader.ValueSpan);
+            }
+            catch (XmlException ex)
+            {
+                throw XmlException.Create("The namespace declaration is not well formed: " + ex.Message, ex);
+            }
+            finally
+            {
+                document.Return();
+            }
+
+            return buffer.WrittenSpan[escapedLength..];
+        }
+
+        /// <summary>
         /// Validates a namespace declaration for the open start tag and puts it in scope without writing it.
         /// </summary>
         /// <param name="prefix">The prefix, or empty for the default namespace.</param>
@@ -5586,6 +5933,11 @@ namespace CloudNimble.Text.Xml
         {
             ThrowIfDisposed();
             RequireOpenTag();
+            if (!_options.SkipValidation)
+            {
+                RequireUnusedPrefix(prefix, ns);
+            }
+
             if (prefix.IsEmpty)
             {
                 if (!_options.SkipValidation && Utf8XmlReader.IsReservedNamespace(ns))
@@ -5631,6 +5983,24 @@ namespace CloudNimble.Text.Xml
             }
 
             PushNs(_depth, utf8Prefix, utf8NamespaceUri);
+        }
+
+        /// <summary>
+        /// Drops a namespace declaration written as an attribute that is still open, and gives the destination back.
+        /// </summary>
+        /// <remarks>
+        /// <see cref="Reset()"/> and <see cref="Dispose"/> call this: the declaration was never written, so nothing collected
+        /// for it reaches the output.
+        /// </remarks>
+        internal void ReleaseDeclarationAttribute()
+        {
+            if (_declarationPrefix is null)
+            {
+                return;
+            }
+
+            RestoreHeldOutput();
+            _declarationBuffer!.Return();
         }
 
         /// <summary>
@@ -5742,6 +6112,55 @@ namespace CloudNimble.Text.Xml
         }
 
         /// <summary>
+        /// Throws when a declaration of <paramref name="prefix"/> on the open start tag would change the namespace of a name
+        /// that the tag has already written with the binding it inherited.
+        /// </summary>
+        /// <param name="prefix">The prefix being declared, or empty for the default namespace.</param>
+        /// <param name="ns">The namespace URI it is being bound to. Empty undeclares.</param>
+        /// <exception cref="XmlException">The tag's element or one of its attributes already uses the prefix for another namespace.</exception>
+        /// <remarks>
+        /// A declaration applies to the whole start tag, including the names written before it (Namespaces in XML,
+        /// section 6.1), so a later declaration would silently move them. Binding the prefix to the namespace it already
+        /// has changes nothing and is allowed. A binding declared on the tag itself is not inherited: declaring its prefix
+        /// again is a duplicate attribute, reported as one.
+        /// </remarks>
+        internal void RequireUnusedPrefix(ReadOnlySpan<byte> prefix, ReadOnlySpan<byte> ns)
+        {
+            var index = FindBinding(prefix);
+            if (index < 0)
+            {
+                if (prefix.IsEmpty && _tagInNoNamespace && !ns.IsEmpty)
+                {
+                    throw XmlException.Create("A namespace declaration cannot change the default namespace that this start tag already uses.");
+                }
+
+                return;
+            }
+
+            var binding = NsAt(index);
+            if (binding.Depth < _depth && _nsUsedBy[index] == _tagSerial && !ns.SequenceEqual(binding.Uri))
+            {
+                throw XmlException.Create(prefix.IsEmpty
+                    ? "A namespace declaration cannot change the default namespace that this start tag already uses."
+                    : "A namespace declaration cannot rebind a prefix that this start tag already uses.");
+            }
+        }
+
+        /// <summary>
+        /// Gives the destination back after a namespace declaration written as an attribute has been collected, and closes
+        /// the attribute.
+        /// </summary>
+        internal void RestoreHeldOutput()
+        {
+            SwapHeldOutput();
+            _heldBufferWriter = null;
+            _heldMemory = default;
+            _heldStream = null;
+            _declarationPrefix = null;
+            _inAttribute = false;
+        }
+
+        /// <summary>
         /// Returns the pending buffer to <see cref="ArrayPool{T}"/>.
         /// </summary>
         internal void ReturnBuffer()
@@ -5779,6 +6198,25 @@ namespace CloudNimble.Text.Xml
             _attributes[index] = storedLocal;
             _attributes[index + 1] = storedNs;
             IncrementAttributeCount();
+        }
+
+        /// <summary>
+        /// Exchanges the destination with the one held aside: the output and <see cref="_declarationBuffer"/>, while a namespace
+        /// declaration written as an attribute is open.
+        /// </summary>
+        /// <remarks>
+        /// Everything that writes goes through <see cref="_memory"/>, <see cref="_buffered"/> and the destination, so while
+        /// they are exchanged the value methods write the declaration's value, escaped as they always escape it, where it can
+        /// be read back, however it is written and whenever the buffer is handed on.
+        /// </remarks>
+        internal void SwapHeldOutput()
+        {
+            (_bufferWriter, _heldBufferWriter) = (_heldBufferWriter, _bufferWriter);
+            (_stream, _heldStream) = (_heldStream, _stream);
+            (_memory, _heldMemory) = (_heldMemory, _memory);
+            (_buffered, _heldBuffered) = (_heldBuffered, _buffered);
+            (_committed, _heldCommitted) = (_heldCommitted, _committed);
+            (_lineScanned, _heldLineScanned) = (_heldLineScanned, _lineScanned);
         }
 
         /// <summary>
@@ -5834,6 +6272,16 @@ namespace CloudNimble.Text.Xml
             }
 
             StoreAttribute(storedLocal, default);
+        }
+
+        /// <summary>
+        /// Records a namespace declaration on the open start tag as the attribute it is, so a second declaration of the same
+        /// prefix is a duplicate attribute, and the declaration counts toward <see cref="XmlWriterOptions.MaxAttributeCount"/>.
+        /// </summary>
+        /// <param name="prefix">The prefix declared, or empty for the default namespace.</param>
+        internal void TrackDeclaration(ReadOnlySpan<byte> prefix)
+        {
+            TrackAttribute(prefix.IsEmpty ? "xmlns"u8 : prefix, XmlWriterName.From(XmlnsNamespace, XmlUtf8.Xmlns.Length));
         }
 
         /// <summary>
@@ -6502,7 +6950,9 @@ namespace CloudNimble.Text.Xml
         internal void WriteAttributeNumberLiteral(string name, int value)
         {
             RequireOpenTag();
-            var head = TryWriteAttributeHead(name, valueRoom: 12, out var destination);
+            // A declaration of the default namespace takes the path that recognizes one.
+            var destination = Span<byte>.Empty;
+            var head = name is "xmlns" ? 0 : TryWriteAttributeHead(name, valueRoom: 12, out destination);
             if (head == 0)
             {
                 WriteStartAttributeLiteral(name);
@@ -6831,6 +7281,37 @@ namespace CloudNimble.Text.Xml
 
             value.TryFormat(destination, out var written, default, CultureInfo.InvariantCulture);
             EndElementValue(localName, destination, written);
+        }
+
+        /// <summary>
+        /// Writes what comes before the value of a namespace declaration that <see cref="TrackDeclaration"/> has recorded on
+        /// the open start tag: the separator, the name, and <c>="</c>.
+        /// </summary>
+        /// <param name="prefix">The prefix, or empty for the default namespace.</param>
+        internal void WriteDeclarationStart(ReadOnlySpan<byte> prefix)
+        {
+            WriteAttributeSeparator();
+            if (prefix.IsEmpty)
+            {
+                WriteRaw("xmlns=\""u8);
+                return;
+            }
+
+            WriteRaw("xmlns:"u8);
+            WriteRaw(prefix);
+            WriteRaw("=\""u8);
+        }
+
+        /// <summary>
+        /// Writes a namespace declaration that <see cref="TrackDeclaration"/> has recorded on the open start tag.
+        /// </summary>
+        /// <param name="prefix">The prefix, or empty for the default namespace.</param>
+        /// <param name="ns">The namespace URI.</param>
+        internal void WriteDeclarationText(ReadOnlySpan<byte> prefix, ReadOnlySpan<byte> ns)
+        {
+            WriteDeclarationStart(prefix);
+            WriteAttributeText(ns);
+            WriteRaw("\""u8);
         }
 
         /// <summary>
@@ -7282,23 +7763,8 @@ namespace CloudNimble.Text.Xml
         /// <param name="ns">The namespace URI.</param>
         internal void WriteRegisteredNamespace(ReadOnlySpan<byte> prefix, ReadOnlySpan<byte> ns)
         {
-            if (prefix.IsEmpty)
-            {
-                TrackAttribute("xmlns"u8, XmlWriterName.From(XmlnsNamespace, XmlUtf8.Xmlns.Length));
-                WriteAttributeSeparator();
-                WriteRaw("xmlns=\""u8);
-            }
-            else
-            {
-                TrackAttribute(prefix, XmlWriterName.From(XmlnsNamespace, XmlUtf8.Xmlns.Length));
-                WriteAttributeSeparator();
-                WriteRaw("xmlns:"u8);
-                WriteRaw(prefix);
-                WriteRaw("=\""u8);
-            }
-
-            WriteAttributeText(ns);
-            WriteRaw("\""u8);
+            TrackDeclaration(prefix);
+            WriteDeclarationText(prefix, ns);
         }
 
         /// <summary>
@@ -7339,6 +7805,13 @@ namespace CloudNimble.Text.Xml
         /// <param name="name">The attribute name.</param>
         internal void WriteStartAttributeLiteral(string name)
         {
+            if (name is "xmlns")
+            {
+                // A declaration of the default namespace, not an attribute (Namespaces in XML, section 3).
+                WriteStartAttributeUtf8("xmlns"u8, [], []);
+                return;
+            }
+
             RequireOpenTag();
             var head = TryWriteAttributeHead(name, valueRoom: 0, out _);
             if (head == 0)
@@ -7434,16 +7907,18 @@ namespace CloudNimble.Text.Xml
                 ValidateNcName(prefix);
             }
 
+            if (IsDeclarationName(local, prefix, ns, out var declared))
+            {
+                BeginDeclarationAttribute(declared);
+                return;
+            }
+
             var nsUri = ns;
             if (!prefix.IsEmpty && nsUri.IsEmpty)
             {
                 if (prefix.SequenceEqual("xml"u8))
                 {
                     nsUri = XmlUtf8.Xml;
-                }
-                else if (prefix.SequenceEqual("xmlns"u8))
-                {
-                    nsUri = XmlUtf8.Xmlns;
                 }
                 else if (!_options.SkipValidation)
                 {
@@ -7561,10 +8036,17 @@ namespace CloudNimble.Text.Xml
                 BeginStartElement();
                 WriteTagOpen(localName);
                 PushStoredFrame(localName.Length, empty);
-                return;
+            }
+            else
+            {
+                WriteStartElementChars(localName, prefix.AsSpan(), default, empty, explicitNamespace: false);
             }
 
-            WriteStartElementChars(localName, prefix.AsSpan(), default, empty, explicitNamespace: false);
+            if (namespaceUri is not null && _tagOpen)
+            {
+                // An empty string asked for no namespace, which needs no declaration here, but holds the element to it.
+                MarkNoNamespaceElement();
+            }
         }
 
         /// <summary>
@@ -7648,6 +8130,12 @@ namespace CloudNimble.Text.Xml
                 }
             }
 
+            if (!_options.SkipValidation && nsUri.SequenceEqual(XmlUtf8.Xmlns))
+            {
+                // Namespaces in XML, section 3: no element is in the namespace that declarations are in.
+                throw XmlException.Create("Element names must not be in the xmlns namespace.");
+            }
+
             BeginStartElement();
             byte[]? autoPrefix = null;
             var declarePrefixed = false;
@@ -7707,6 +8195,18 @@ namespace CloudNimble.Text.Xml
             else if (declareDefault)
             {
                 WriteDefaultNamespace(nsUri);
+            }
+            else if (!prefix.IsEmpty || autoPrefix is not null)
+            {
+                MarkBindingUsed(FindBinding(autoPrefix ?? prefix));
+            }
+            else if (!nsUri.IsEmpty)
+            {
+                MarkBindingUsed(FindBinding([]));
+            }
+            else if (explicitNamespace)
+            {
+                MarkNoNamespaceElement();
             }
         }
 
