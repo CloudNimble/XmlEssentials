@@ -1,23 +1,46 @@
-Create an `XmlElementNode` and add to it, or parse existing XML with `XmlNode.Parse`. `ToString` returns the markup.
+Parse existing XML with `XmlNode.Parse`, change it, and write it back, or create an `XmlElementNode` and add to it. The sample sets the version of a package in a project file and saves it in the layout it had.
 
 ```csharp
-var order = new XmlElementNode("Order");
-order.SetAttribute("id", "1042");
+var project = (XmlElementNode)XmlNode.Parse(File.ReadAllText(path));
+XmlElementNode packages = project.OfType<XmlElementNode>().First(group => group["PackageReference"] is not null);
+XmlElementNode? reference = packages.OfType<XmlElementNode>()
+    .FirstOrDefault(item => item.Attributes["Include"]?.Value == package);
 
-XmlElementNode customer = order.AddElement("Customer");
-customer.Add(new XmlTextNode("Ada Lovelace"));
+if (reference is null)
+{
+    // Copy the last reference, and the line break and indentation before it when the file has them, so that the new one looks like the rest.
+    XmlNodeList items = packages.Children;
+    int last = items.IndexOf(packages.OfType<XmlElementNode>().Last());
+    reference = (XmlElementNode)items[last].DeepClone();
+    reference.SetAttribute("Include", package);
+    items.Insert(last + 1, reference);
+    if (items.ElementAtOrDefault(last - 1) is XmlTextNode indentation)
+    {
+        items.Insert(last + 1, indentation.DeepClone());
+    }
+}
 
-order.AddElement("Item").InnerText = "Keyboard";
-order.AddElement("Item").InnerText = "Mouse & pad";
-order.AddElement("Notes");
+reference.SetAttribute("Version", version);
 
-output.WriteLine(order.ToString());
+using FileStream file = File.Create(path);
+using var writer = new Utf8XmlWriter(file, new XmlWriterOptions
+{
+    EmptyElementStyle = XmlEmptyElementStyle.SelfClosingWithSpace,
+    NewLine = "\n",
+    OmitXmlDeclaration = true,
+});
+project.WriteTo(writer);
 ```
 
-The code produces the following output:
+For a copy of `artifacts/build/Contoso.Inventory.Api.csproj`, `Serilog.AspNetCore`, and `9.0.1`, the version number is the only change. The file now has:
 
 ```xml
-<Order id="1042"><Customer>Ada Lovelace</Customer><Item>Keyboard</Item><Item>Mouse &amp; pad</Item><Notes/></Order>
+  <ItemGroup>
+    <PackageReference Update="Meziantou.Analyzer" Version="3.0.344" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.0" />
+    <PackageReference Include="Serilog.AspNetCore" Version="9.0.1" />
+    <PackageReference Include="XmlEssentials" Version="1.0.0" />
+  </ItemGroup>
 ```
 
 | Type | Represents |
@@ -33,4 +56,4 @@ The code produces the following output:
 
 For a walkthrough, see [How to build and change XML with XmlNode](/guides/use-xmlnode).
 
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/29_BuildWithXmlNode.cs)
+[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/30_ChangeWithXmlNode.cs)

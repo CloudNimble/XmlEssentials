@@ -1,6 +1,9 @@
-using System;
+using System.Buffers;
 using System.IO;
+using System.IO.Pipelines;
+using System.Text;
 using System.Threading.Tasks;
+using CloudNimble.Text.Xml;
 using CloudNimble.XmlEssentials.Samples;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -9,498 +12,299 @@ namespace CloudNimble.XmlEssentials.Tests.Samples
 {
 
     /// <summary>
-    /// Runs samples 20 to 25 and compares what each prints with the output the documentation shows.
+    /// Runs samples 20 to 25 on the artifacts and compares what each prints or writes with the output the reader and writer
+    /// guides show.
     /// </summary>
     [TestClass]
     public class ReaderWriterSampleTests
     {
+
+        #region Fields
+
+        private const string Declaration = "<?xml version=\"1.0\" encoding=\"utf-8\"?>";
+
+        #endregion
 
         #region Public Methods
 
         [TestMethod]
         public void Sample20_ReadTokensAndValues()
         {
-            SampleOutput.Capture(ReadTokensAndValues.Run).Should().Be(
-                "XmlDeclaration (depth 0)\n" +
-                "StartElement Order (depth 0)\n" +
-                "StartElement Item (depth 1)\n" +
-                "Text \"Keyboard\" (depth 2)\n" +
-                "EndElement Item (depth 1)\n" +
-                "StartElement Gift (depth 1)\n" +
-                "StartElement Note (depth 1)\n" +
-                "CData \"Leave at <door>\" (depth 2)\n" +
-                "EndElement Note (depth 1)\n" +
-                "EndElement Order (depth 0)");
+            SampleOutput.Capture(output => ReadTokensAndValues.Run(SampleArtifacts.GetPath("telemetry/boiler-readings.xml"), output)).Should().Be(
+                "47 readings, 1 missing\n" +
+                "Hottest: 87.25 C at 12:30");
         }
 
         [TestMethod]
-        public void Sample20_ReadTokensAndValues_ReadAttributes()
+        public void Sample20_ReadTokensAndValues_TruncatedExport()
         {
-            SampleOutput.Capture(ReadTokensAndValues.ReadAttributes).Should().Be(
-                "Item with 2 attribute(s)\n" +
-                "  Attribute sku = KB-01\n" +
-                "  Attribute quantity = 2\n" +
-                "  Back on StartElement Item\n" +
-                "Item with 1 attribute(s)\n" +
-                "  Attribute sku = MS-07\n" +
-                "  Back on StartElement Item");
+            var act = () => ReadTokensAndValues.Run(SampleArtifacts.GetPath("telemetry/boiler-readings-truncated.xml"), TextWriter.Null);
+
+            act.Should().ThrowExactly<XmlException>().Which.Message.Should().Be("Unexpected end of XML.");
         }
 
         [TestMethod]
-        public void Sample20_ReadTokensAndValues_ReadEmptyElements()
+        [DataRow("MN-340", "MN-340 costs 449.00")]
+        [DataRow("TB-900", "TB-900 is not in the catalog")]
+        public void Sample20_ReadTokensAndValues_FindPrice(string sku, string expected)
         {
-            SampleOutput.Capture(ReadTokensAndValues.ReadEmptyElements).Should().Be(
-                "StartElement Order: IsEmptyElement = False, open elements = 1\n" +
-                "StartElement Gift: IsEmptyElement = True, open elements = 1\n" +
-                "StartElement Note: IsEmptyElement = False, open elements = 2\n" +
-                "EndElement Note: open elements = 1\n" +
-                "EndElement Order: open elements = 0");
+            SampleOutput.Capture(output => ReadTokensAndValues.FindPrice(SampleArtifacts.GetPath("catalog/products.xml"), sku, output)).Should().Be(expected);
         }
 
         [TestMethod]
-        public void Sample20_ReadTokensAndValues_ReadTypedValues()
+        [DataRow("order-status-response.xml", "State: Shipped\nTrackingNumber: CF-88412-7Q")]
+        [DataRow("order-status-not-found.xml", "The service has no such order")]
+        public void Sample20_ReadTokensAndValues_ReadOrderStatus(string file, string expected)
         {
-            SampleOutput.Capture(ReadTokensAndValues.ReadTypedValues).Should().Be(
-                "id: 1042\n" +
-                "rush: True\n" +
-                "Placed: 2026-03-14T09:30:00.0000000+01:00\n" +
-                "Total: 129.90\n" +
-                "Quantity is not a number: three");
+            SampleOutput.Capture(output => ReadTokensAndValues.ReadOrderStatus(SampleArtifacts.GetPath($"soap/{file}"), output)).Should().Be(expected);
         }
 
         [TestMethod]
-        public void Sample20_ReadTokensAndValues_ReadValueBytes()
+        [DataRow("orders/purchase-order.xml", "Accepted purchase-order.xml: 39 elements")]
+        [DataRow("orders/purchase-order-mismatched-tag.xml", "Rejected purchase-order-mismatched-tag.xml, line 16, column 29: End tag does not match start tag.")]
+        [DataRow("orders/purchase-order-with-dtd.xml", "Rejected purchase-order-with-dtd.xml, line 2, column 1: DTD is not allowed.")]
+        [DataRow("orders/purchase-order-latin1.xml", "Rejected purchase-order-latin1.xml, line 1, column 44: XmlEssentials is UTF-8 only. Declared encoding 'iso-8859-1' is not supported.")]
+        [DataRow("feeds/release-notes-truncated.rss", "Rejected release-notes-truncated.rss, line 20, column 51: Unexpected end of XML.")]
+        public void Sample21_ReadMarkupAndHandleErrors(string file, string expected)
         {
-            SampleOutput.Capture(ReadTokensAndValues.ReadValueBytes).Should().Be(
-                "Keyboard: 8 bytes, escaped in the source = False, is Keyboard = True\n" +
-                "Mouse & pad: 11 bytes, escaped in the source = True, is Keyboard = False");
+            SampleOutput.Capture(output => ReadMarkupAndHandleErrors.Run(SampleArtifacts.GetPath(file), output)).Should().Be(expected);
         }
 
         [TestMethod]
-        public void Sample20_ReadTokensAndValues_ReadNamespaces()
+        public void Sample21_ReadMarkupAndHandleErrors_ReadMarkup()
         {
-            SampleOutput.Capture(ReadTokensAndValues.ReadNamespaces).Should().Be(
-                "Element prefix='' local='feed' namespace='http://www.w3.org/2005/Atom'\n" +
-                "  Attribute prefix='' local='xmlns' namespace='http://www.w3.org/2000/xmlns/'\n" +
-                "  Attribute prefix='xmlns' local='dc' namespace='http://www.w3.org/2000/xmlns/'\n" +
-                "Element prefix='' local='title' namespace='http://www.w3.org/2005/Atom'\n" +
-                "  Attribute prefix='' local='lang' namespace=''\n" +
-                "Element prefix='dc' local='creator' namespace='http://purl.org/dc/elements/1.1/'\n" +
-                "  This is the Dublin Core creator element.");
-        }
-
-        [TestMethod]
-        public void Sample21_ReadMarkupAndHandleErrors()
-        {
-            SampleOutput.Capture(ReadMarkupAndHandleErrors.Run).Should().Be(
-                "Default options:\n" +
-                "  ProcessingInstruction target=xml-stylesheet data=\"href=\"order.xsl\"\"\n" +
-                "  StartElement Order\n" +
-                "  Text \"\\n  \"\n" +
-                "  Comment \" rush \"\n" +
-                "  Text \"\\n  \"\n" +
-                "  StartElement Note\n" +
-                "  CData \"a < b\"\n" +
-                "  EndElement Note\n" +
-                "  Text \"\\n\"\n" +
-                "  EndElement Order\n" +
-                "Comments skipped and white space insignificant:\n" +
-                "  ProcessingInstruction target=xml-stylesheet data=\"href=\"order.xsl\"\"\n" +
-                "  StartElement Order\n" +
-                "  StartElement Note\n" +
-                "  CData \"a < b\"\n" +
-                "  EndElement Note\n" +
-                "  EndElement Order");
-        }
-
-        [TestMethod]
-        public void Sample21_ReadMarkupAndHandleErrors_ReadDeclaration()
-        {
-            SampleOutput.Capture(ReadMarkupAndHandleErrors.ReadDeclaration).Should().Be(
-                "Before the first read: Version10\n" +
-                "XmlDeclaration: Version11\n" +
-                "XML 1.1 text: one\\ntwo\n" +
-                "XML 1.0 text: one\\u0085two (Version10)");
-        }
-
-        [TestMethod]
-        public void Sample21_ReadMarkupAndHandleErrors_ReadDeclarationInfo()
-        {
-            SampleOutput.Capture(ReadMarkupAndHandleErrors.ReadDeclarationInfo).Should().Be(
-                "Version: 1.1\n" +
-                "Encoding: utf-8\n" +
-                "Standalone: True\n" +
-                "A document without a declaration has one: False");
-        }
-
-        [TestMethod]
-        public void Sample21_ReadMarkupAndHandleErrors_SkipElements()
-        {
-            SampleOutput.Capture(ReadMarkupAndHandleErrors.SkipElements).Should().Be(
-                "Read Order\n" +
-                "Skipped Customer. Now on EndElement Customer at depth 1.\n" +
-                "Read Total");
-        }
-
-        [TestMethod]
-        public void Sample21_ReadMarkupAndHandleErrors_ReadFragment()
-        {
-            SampleOutput.Capture(ReadMarkupAndHandleErrors.ReadFragment).Should().Be("Keyboard\nMouse");
-        }
-
-        [TestMethod]
-        public void Sample21_ReadMarkupAndHandleErrors_EnforceLimits()
-        {
-            SampleOutput.Capture(ReadMarkupAndHandleErrors.EnforceLimits).Should().Be(
-                "XmlException: MaxDepth exceeded (2).\n" +
-                "XmlException: MaxAttributeCount exceeded (1).\n" +
-                "XmlException: MaxNameByteCount exceeded (4).\n" +
-                "XmlException: MaxTextByteCount exceeded (8).\n" +
-                "XmlException: MaxDocumentByteCount exceeded (64).\n" +
-                "Read 7 tokens.");
-        }
-
-        [TestMethod]
-        public void Sample21_ReadMarkupAndHandleErrors_ReportErrors()
-        {
-            SampleOutput.Capture(ReadMarkupAndHandleErrors.ReportErrors).Should().Be(
-                "Message: End tag does not match start tag.\n" +
-                "Line 2, position 23 (byte 30 of the document)\n" +
-                "Path: (not set)");
-        }
-
-        [TestMethod]
-        public void Sample21_ReadMarkupAndHandleErrors_RejectUnsupported()
-        {
-            SampleOutput.Capture(ReadMarkupAndHandleErrors.RejectUnsupported).Should().Be(
-                "XmlException: DTD is not allowed.\n" +
-                "XmlException: XmlEssentials is UTF-8 only. Declared encoding 'iso-8859-1' is not supported.\n" +
-                "XmlException: Undefined entity.\n" +
-                "Read 3 tokens.");
+            SampleOutput.Capture(output => ReadMarkupAndHandleErrors.ReadMarkup(SampleArtifacts.GetPath("feeds/engineering-blog.rss"), output)).Should().Be(
+                "Stylesheet: href=\"/feed.xsl\" type=\"text/xsl\"\n" +
+                "Barcode scanning on every Android phone: 257 bytes of HTML\n" +
+                "The night stock valuation was off by one cent: 4,492 bytes of HTML\n" +
+                "Searching 100,000 bins in under 200 ms: 176 bytes of HTML\n" +
+                "Exporting empty bins: 158 bytes of HTML");
         }
 
         [TestMethod]
         public void Sample22_ReadFromSequencesAndStreams()
         {
-            SampleOutput.Capture(ReadFromSequencesAndStreams.Run).Should().Be(
-                "Item: Keyboard\n" +
-                "Item: Mouse\n" +
-                "Single segment: False\n" +
-                "Consumed 54 of 54 bytes");
+            SampleOutput.Capture(output => ReadFromSequencesAndStreams.Run(SampleArtifacts.GetPath("feeds/engineering-blog.rss"), output)).Should().Be(
+                "Contoso Engineering\n" +
+                "Barcode scanning on every Android phone\n" +
+                "The night stock valuation was off by one cent\n" +
+                "Searching 100,000 bins in under 200 ms\n" +
+                "Exporting empty bins\n" +
+                "Largest buffer needed: 8192 bytes");
         }
 
         [TestMethod]
-        public void Sample22_ReadFromSequencesAndStreams_ReadStream()
+        public void Sample22_ReadFromSequencesAndStreams_EveryTokenFitsTheBuffer()
         {
-            SampleOutput.Capture(ReadFromSequencesAndStreams.ReadStream).Should().Be(
-                "Order 1042\n" +
-                "  Item: Keyboard\n" +
-                "  Item: Mouse & pad\n" +
-                "Order 1043\n" +
-                "  Item: Monitor stand\n" +
-                "Read 142 bytes in 8 blocks. The buffer grew to 32 bytes.");
+            SampleOutput.Capture(output => ReadFromSequencesAndStreams.Run(SampleArtifacts.GetPath("feeds/release-notes.rss"), output)).Should().Be(
+                "Contoso Inventory release notes\n" +
+                "4.2.0: Barcode scanning on Android\n" +
+                "4.1.3: Fixes rounding in stock valuation\n" +
+                "4.1.2: Faster warehouse search\n" +
+                "4.1.1: Fixes the export of empty bins\n" +
+                "4.1.0: Cycle counts\n" +
+                "4.0.2: Fixes sign-in with single sign-on\n" +
+                "4.0.1: Fixes the date picker in Safari\n" +
+                "4.0.0: Multiple warehouses\n" +
+                "3.9.0: Supplier portal\n" +
+                "3.8.1: Fixes CSV import of quoted fields\n" +
+                "3.8.0: Reorder points\n" +
+                "3.7.0: Dark theme\n" +
+                "Largest buffer needed: 4096 bytes");
         }
 
         [TestMethod]
-        public void Sample22_ReadFromSequencesAndStreams_ReadWithScratch()
+        public void Sample22_ReadFromSequencesAndStreams_TruncatedFeed()
         {
-            SampleOutput.Capture(ReadFromSequencesAndStreams.ReadWithScratch).Should().Be(
-                "Escaped values found in two passes: 4\n" +
-                "Without a scratch buffer, the reader allocated: yes\n" +
-                "With a scratch buffer, the reader allocated: 0 bytes");
+            using var output = new StringWriter { NewLine = "\n" };
+
+            var act = () => ReadFromSequencesAndStreams.Run(SampleArtifacts.GetPath("feeds/release-notes-truncated.rss"), output);
+
+            act.Should().ThrowExactly<XmlException>().Which.Message.Should().Be("Unexpected end of XML.");
+            output.ToString().Should().Be(
+                "Contoso Inventory release notes\n" +
+                "4.2.0: Barcode scanning on Android\n" +
+                "4.1.3: Fixes rounding in stock valuation\n",
+                "the reader hands over every token before the point where the feed breaks off");
+        }
+
+        [TestMethod]
+        public async Task Sample22_ReadFromSequencesAndStreams_ReadRequestBody()
+        {
+            await using FileStream file = File.OpenRead(SampleArtifacts.GetPath("telemetry/boiler-readings.xml"));
+            PipeReader body = PipeReader.Create(file, new StreamPipeReaderOptions(bufferSize: 1024, minimumReadSize: 512));
+
+            (await SampleOutput.CaptureAsync(output => ReadFromSequencesAndStreams.ReadRequestBody(body, output))).Should().Be("Received 48 readings");
+        }
+
+        [TestMethod]
+        public async Task Sample22_ReadFromSequencesAndStreams_ReadRequestBody_Disconnected()
+        {
+            await using FileStream file = File.OpenRead(SampleArtifacts.GetPath("telemetry/boiler-readings-truncated.xml"));
+            PipeReader body = PipeReader.Create(file, new StreamPipeReaderOptions(bufferSize: 1024, minimumReadSize: 512));
+
+            var act = () => ReadFromSequencesAndStreams.ReadRequestBody(body, TextWriter.Null);
+
+            (await act.Should().ThrowExactlyAsync<XmlException>()).Which.Message.Should().Be("Unexpected end of XML.");
         }
 
         [TestMethod]
         public void Sample23_WriteElementsAndValues()
         {
-            SampleOutput.Capture(WriteElementsAndValues.Run).Should().Be(
-                "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" +
-                "<Order id=\"1042\">\n" +
-                "  <Customer>Ada Lovelace</Customer>\n" +
-                "  <Total currency=\"EUR\">129.90</Total>\n" +
-                "  <Notes/>\n" +
-                "</Order>");
-        }
+            using var folder = new SampleFolder();
 
-        [TestMethod]
-        public void Sample23_WriteElementsAndValues_WriteToStream()
-        {
-            SampleOutput.Capture(WriteElementsAndValues.WriteToStream).Should().Be(
-                "84 bytes\n" +
-                "<?xml version=\"1.0\" encoding=\"utf-8\"?><Order id=\"1042\"><Item>Keyboard</Item></Order>");
-        }
+            WriteElementsAndValues.Run(folder.GetPath("shipment-1042.xml"));
 
-        [TestMethod]
-        public void Sample23_WriteElementsAndValues_WriteTypedValues()
-        {
-            SampleOutput.Capture(WriteElementsAndValues.WriteTypedValues).Should().Be(
-                "<Shipment boxes=\"3\" insured=\"true\">\n" +
-                "  <Id>3f2504e0-4f89-11d3-9a0c-0305e82c3301</Id>\n" +
-                "  <Sent>2026-03-14T09:30:00+01:00</Sent>\n" +
-                "  <Due>2026-03-17</Due>\n" +
-                "  <Cutoff>17:00:00</Cutoff>\n" +
-                "  <Transit>P1DT12H</Transit>\n" +
-                "  <WeightKg>2.5</WeightKg>\n" +
-                "  <MaxWeightKg>INF</MaxWeightKg>\n" +
-                "  <Fragile>false</Fragile>\n" +
-                "  <Signature>WE1MIQ==</Signature>\n" +
+            folder.ReadAllText("shipment-1042.xml").Should().Be(
+                Declaration + "\n" +
+                "<Shipment order=\"1042\">\n" +
+                "  <Id>6f1c2e0a-8d3b-4a57-9e21-0c4b7d5f9a13</Id>\n" +
+                "  <Shipped>2026-03-16T09:42:00+00:00</Shipped>\n" +
+                "  <Carrier>Contoso Freight</Carrier>\n" +
+                "  <Parcels>3</Parcels>\n" +
+                "  <WeightKg>18.4</WeightKg>\n" +
+                "  <Insured>true</Insured>\n" +
+                "  <Handling>Monitors &amp; docks: keep upright, &lt;= 2 high</Handling>\n" +
+                "  <SignedBy xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:nil=\"true\"/>\n" +
                 "</Shipment>");
         }
 
         [TestMethod]
-        public void Sample23_WriteElementsAndValues_WriteCompleteElements()
+        public void Sample23_WriteElementsAndValues_WriteResponseBody()
         {
-            SampleOutput.Capture(WriteElementsAndValues.WriteCompleteElements).Should().Be(
-                "<Order>\n" +
-                "  <Item>Keyboard</Item>\n" +
-                "  <Quantity>2</Quantity>\n" +
-                "  <Total>129.90</Total>\n" +
-                "  <Rush>true</Rush>\n" +
-                "  <Placed>2026-03-14T09:30:00Z</Placed>\n" +
-                "  <Signature>WE1MIQ==</Signature>\n" +
-                "  <Comment/>\n" +
-                "  <Gift/>\n" +
-                "  <Discount xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:nil=\"true\"/>\n" +
-                "  <Notes></Notes>\n" +
-                "</Order>");
+            var body = new ArrayBufferWriter<byte>();
+
+            WriteElementsAndValues.WriteResponseBody(body);
+
+            Encoding.UTF8.GetString(body.WrittenSpan).Should().Be(
+                Declaration + "<OrderStatus><OrderId>1042</OrderId><State>Shipped</State><Shipped>2026-03-16T09:42:00+00:00</Shipped></OrderStatus>");
         }
 
         [TestMethod]
-        public void Sample23_WriteElementsAndValues_WriteCompleteElementsWithOtherNames()
+        public void Sample23_WriteElementsAndValues_WritePackageVersions()
         {
-            SampleOutput.Capture(WriteElementsAndValues.WriteCompleteElementsWithOtherNames).Should().Be(
-                "<Order>\n" +
-                "  <Item>Keyboard</Item>\n" +
-                "  <Quantity>2</Quantity>\n" +
-                "  <Total>129.90</Total>\n" +
-                "  <Placed>2026-03-14T09:30:00Z</Placed>\n" +
-                "  <Rush>true</Rush>\n" +
-                "  <Total/>\n" +
-                "</Order>");
-        }
+            using var folder = new SampleFolder();
 
-        [TestMethod]
-        public void Sample23_WriteElementsAndValues_ControlLayout()
-        {
-            SampleOutput.Capture(WriteElementsAndValues.ControlLayout).Should().Be(
-                "<Order id=\"1042\" status=\"open\" region=\"EU\">\n" +
-                "  <Customer>Ada Lovelace</Customer>\n" +
-                "  <Notes />\n" +
-                "</Order>\n" +
-                "<Order id=\"1042\"\n" +
-                "       status=\"open\"\n" +
-                "       region=\"EU\">\n" +
-                "  <Customer>Ada Lovelace</Customer>\n" +
-                "  <Notes />\n" +
-                "</Order>\n" +
-                "<Order id=\"1042\" status=\"open\"\n" +
-                "       region=\"EU\">\n" +
-                "  <Customer>Ada Lovelace</Customer>\n" +
-                "  <Notes></Notes>\n" +
-                "</Order>");
-        }
+            WriteElementsAndValues.WritePackageVersions(folder.GetPath("Directory.Packages.props"));
 
-        [TestMethod]
-        public void Sample23_WriteElementsAndValues_ChooseEmptyElementForm()
-        {
-            SampleOutput.Capture(WriteElementsAndValues.ChooseEmptyElementForm).Should().Be(
-                "<a>\n" +
-                "  <b></b>\n" +
-                "  <c></c>\n" +
-                "</a>");
-        }
-
-        [TestMethod]
-        public void Sample23_WriteElementsAndValues_ChooseLineEnding()
-        {
-            SampleOutput.Capture(WriteElementsAndValues.ChooseLineEnding).Should().Be(
-                "<r>a\\r\n" +
-                "b</r>");
-        }
-
-        [TestMethod]
-        public void Sample23_WriteElementsAndValues_PutAttributesOnLines()
-        {
-            SampleOutput.Capture(WriteElementsAndValues.PutAttributesOnLines).Should().Be(
-                "<order a=\"1\"\n" +
-                "       b=\"2\"\n" +
-                "       c=\"3\">\n" +
-                "  <line x=\"1\"\n" +
-                "        y=\"2\"/>\n" +
-                "</order>\n" +
-                "<order a=\"1\" b=\"2\"\n" +
-                "       c=\"3\">\n" +
-                "  <line x=\"1\" y=\"2\"/>\n" +
-                "</order>");
-        }
-
-        [TestMethod]
-        public void Sample23_WriteElementsAndValues_EscapeValues()
-        {
-            SampleOutput.Capture(WriteElementsAndValues.EscapeValues).Should().Be(
-                "<Note title=\"Tom &amp; &quot;Jerry&quot; &lt;draft>&#x9;line one&#xA;line two\">if (a &lt; b &amp;&amp; b > c) { x = \"y\"; } ]]&gt; done&#xD;\n" +
-                "</Note>\n" +
-                "Attribute read back unchanged: True\n" +
-                "Text read back unchanged: True");
+            folder.ReadAllText("Directory.Packages.props").Should().Be(
+                "<Project>\r\n" +
+                "  <PropertyGroup>\r\n" +
+                "    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>\r\n" +
+                "  </PropertyGroup>\r\n" +
+                "  <ItemGroup>\r\n" +
+                "    <PackageVersion Include=\"FluentAssertions\" Version=\"8.1.0\" />\r\n" +
+                "    <PackageVersion Include=\"MSTest\" Version=\"4.0.2\" />\r\n" +
+                "    <PackageVersion Include=\"XmlEssentials\" Version=\"1.0.0\" />\r\n" +
+                "  </ItemGroup>\r\n" +
+                "</Project>");
         }
 
         [TestMethod]
         public void Sample24_WriteNamespacesAndMarkup()
         {
-            SampleOutput.Capture(WriteNamespacesAndMarkup.Run).Should().Be(
-                "<feed xmlns=\"http://www.w3.org/2005/Atom\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n" +
-                "  <title>Orders</title>\n" +
-                "  <dc:creator>Ada</dc:creator>\n" +
-                "  <s:order xmlns:s=\"urn:example:shop\" s:id=\"1042\"/>\n" +
-                "  <entry xmlns:ns1=\"urn:example:shop\" ns1:priority=\"high\" lang=\"en\"/>\n" +
-                "</feed>");
+            using var body = new MemoryStream();
+
+            WriteNamespacesAndMarkup.Run(body, 1042);
+
+            Encoding.UTF8.GetString(body.ToArray()).Should().Be(
+                Declaration + "\n" +
+                "<soap:Envelope xmlns:soap=\"http://schemas.xmlsoap.org/soap/envelope/\">\n" +
+                "  <soap:Body>\n" +
+                "    <GetOrderStatus xmlns=\"urn:contoso:orders:v1\">\n" +
+                "      <OrderId>1042</OrderId>\n" +
+                "    </GetOrderStatus>\n" +
+                "  </soap:Body>\n" +
+                "</soap:Envelope>");
         }
 
         [TestMethod]
-        public void Sample24_WriteNamespacesAndMarkup_WriteDeclaration()
+        public void Sample24_WriteNamespacesAndMarkup_WriteFeed()
         {
-            SampleOutput.Capture(WriteNamespacesAndMarkup.WriteDeclaration).Should().Be(
-                "<?xml version=\"1.0\" encoding=\"utf-8\"?><Order/>\n" +
-                "<Order/>\n" +
-                "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?><Order/>\n" +
-                "<?xml version=\"1.1\" encoding=\"utf-8\"?><Order/>\n" +
-                "With a byte order mark, the output starts with: EFBBBF");
+            using var folder = new SampleFolder();
+
+            WriteNamespacesAndMarkup.WriteFeed(folder.GetPath("feed.rss"));
+
+            folder.ReadAllText("feed.rss").Should().Be(
+                Declaration + "\n" +
+                "<?xml-stylesheet href=\"/feed.xsl\" type=\"text/xsl\"?>\n" +
+                "<rss version=\"2.0\" xmlns:atom=\"http://www.w3.org/2005/Atom\">\n" +
+                "  <channel>\n" +
+                "    <title>Contoso Engineering</title>\n" +
+                "    <atom:link href=\"https://engineering.contoso.example/feed.rss\" rel=\"self\"/>\n" +
+                "    <!-- Newest first -->\n" +
+                "    <item>\n" +
+                "      <title>Barcode scanning on every Android phone</title>\n" +
+                "      <link>https://engineering.contoso.example/posts/barcode-scanning</link>\n" +
+                "      <description><![CDATA[<p>Scan EAN-13 & Code 128 barcodes with the camera.</p>]]></description>\n" +
+                "    </item>\n" +
+                "    <item>\n" +
+                "      <title>Searching 100,000 bins in under 200 ms</title>\n" +
+                "      <link>https://engineering.contoso.example/posts/faster-search</link>\n" +
+                "      <description><![CDATA[<p>Search now uses an index of bin labels & SKUs.</p>]]></description>\n" +
+                "    </item>\n" +
+                "  </channel>\n" +
+                "</rss>");
         }
 
         [TestMethod]
-        public void Sample24_WriteNamespacesAndMarkup_WriteIndented()
+        public async Task Sample25_ManageWriterLifetime()
         {
-            SampleOutput.Capture(WriteNamespacesAndMarkup.WriteIndented).Should().Be(
-                "Not indented:\n" +
-                "<Order><Item><Name>Keyboard</Name></Item><Note>Leave with <b>Ada</b> only.</Note></Order>\n" +
-                "Indented:\n" +
-                "<Order>\n" +
-                "  <Item>\n" +
-                "    <Name>Keyboard</Name>\n" +
-                "  </Item>\n" +
-                "  <Note>Leave with <b>Ada</b> only.</Note>\n" +
-                "</Order>\n" +
-                "Indented with four spaces:\n" +
-                "<Order>\n" +
-                "    <Item>\n" +
-                "        <Name>Keyboard</Name>\n" +
-                "    </Item>\n" +
-                "    <Note>Leave with <b>Ada</b> only.</Note>\n" +
-                "</Order>");
+            using var body = new MemoryStream();
+
+            await ManageWriterLifetime.Run(SampleArtifacts.GetPath("telemetry/boiler-readings.xml"), body);
+
+            Encoding.UTF8.GetString(body.ToArray()).Should().Be(
+                Declaration + "\n" +
+                "<Alarms>\n" +
+                "  <Alarm sensor=\"boiler-1\">\n" +
+                "    <Time>2026-03-14T12:00:00+00:00</Time>\n" +
+                "    <Celsius>85.5</Celsius>\n" +
+                "  </Alarm>\n" +
+                "  <Alarm sensor=\"boiler-1\">\n" +
+                "    <Time>2026-03-14T12:30:00+00:00</Time>\n" +
+                "    <Celsius>87.25</Celsius>\n" +
+                "  </Alarm>\n" +
+                "  <Alarm sensor=\"boiler-1\">\n" +
+                "    <Time>2026-03-14T13:30:00+00:00</Time>\n" +
+                "    <Celsius>86</Celsius>\n" +
+                "  </Alarm>\n" +
+                "</Alarms>");
         }
 
         [TestMethod]
-        public void Sample24_WriteNamespacesAndMarkup_WriteMarkup()
+        public async Task Sample25_ManageWriterLifetime_TruncatedExport()
         {
-            SampleOutput.Capture(WriteNamespacesAndMarkup.WriteMarkup).Should().Be(
-                "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" +
-                "<?xml-stylesheet href=\"order.xsl\" type=\"text/xsl\"?>\n" +
-                "<!-- Exported by the order service -->\n" +
-                "<Order>\n" +
-                "  <!-- One line per item -->\n" +
-                "  <Script><![CDATA[if (a < b && b > c) { ship(); }]]></Script>\n" +
-                "  <Address><City>London</City><Country>UK</Country></Address>\n" +
-                "</Order>");
+            using var body = new MemoryStream();
+
+            await ManageWriterLifetime.Run(SampleArtifacts.GetPath("telemetry/boiler-readings-truncated.xml"), body);
+
+            Encoding.UTF8.GetString(body.ToArray()).Should().Be(
+                Declaration + "\n" +
+                "<Alarms>\n" +
+                "  <Incomplete>Unexpected end of XML. Path: /Reading | LineNumber: 17 | BytePositionInLine: 74.</Incomplete>\n" +
+                "</Alarms>",
+                "the client gets a complete document that says why the alarms stop, not a body cut off in the middle");
         }
 
         [TestMethod]
-        public void Sample24_WriteNamespacesAndMarkup_WriteVersion11()
+        public void Sample25_ManageWriterLifetime_WriteMessages()
         {
-            SampleOutput.Capture(WriteNamespacesAndMarkup.WriteVersion11).Should().Be(
-                "<?xml version=\"1.1\" encoding=\"utf-8\"?><Note>bell&#x7; next line&#x85;end</Note>\n" +
-                "XML 1.0: Illegal character in XML value.");
+            SampleOutput.Capture(output => ManageWriterLifetime.WriteMessages(SampleArtifacts.GetPath("orders/purchase-order.xml"), output)).Should().Be(
+                "<PickRequest order=\"1042\" sku=\"KB-101\" quantity=\"4\"/>\n" +
+                "<PickRequest order=\"1042\" sku=\"MS-220\" quantity=\"4\"/>\n" +
+                "<PickRequest order=\"1042\" sku=\"MN-270\" quantity=\"2\"/>\n" +
+                "<PickRequest order=\"1042\" sku=\"DK-310\" quantity=\"2\"/>\n" +
+                "<PickRequest order=\"1042\" sku=\"HS-115\" quantity=\"3\"/>\n" +
+                "<PickRequest order=\"1042\" sku=\"CB-005\" quantity=\"6\"/>");
         }
 
         [TestMethod]
-        public void Sample25_ManageWriterLifetime()
+        public void Sample25_ManageWriterLifetime_WriteMessages_NilOrder()
         {
-            SampleOutput.Capture(ManageWriterLifetime.Run).Should().Be(
-                "Before Flush: pending = 28, committed = 0, in the buffer = 0\n" +
-                "After Flush: pending = 0, committed = 28, in the buffer = 28\n" +
-                "The buffer holds: <Order><Item>Keyboard</Item>\n" +
-                "After the end tag: pending = 0, committed = 36, depth = 0\n" +
-                "The buffer holds: <Order><Item>Keyboard</Item></Order>");
-        }
+            var act = () => ManageWriterLifetime.WriteMessages(SampleArtifacts.GetPath("orders/nil-order.xml"), TextWriter.Null);
 
-        [TestMethod]
-        public void Sample25_ManageWriterLifetime_FlushToStreamAsync()
-        {
-            CaptureAsync(ManageWriterLifetime.FlushToStreamAsync).Should().Be(
-                "Order 1042 flushed: the stream holds 26 bytes\n" +
-                "Order 1043 flushed: the stream holds 44 bytes\n" +
-                "Order 1044 flushed: the stream holds 62 bytes\n" +
-                "<Orders><Order id=\"1042\"/><Order id=\"1043\"/><Order id=\"1044\"/></Orders>");
-        }
-
-        [TestMethod]
-        public void Sample25_ManageWriterLifetime_ReuseWriter()
-        {
-            SampleOutput.Capture(ManageWriterLifetime.ReuseWriter).Should().Be(
-                "<Item>Keyboard</Item> (21 bytes)\n" +
-                "<Item>Mouse</Item> (18 bytes)\n" +
-                "<Item>Monitor</Item> (20 bytes)\n" +
-                "Second buffer: <Done/>");
-        }
-
-        [TestMethod]
-        public void Sample25_ManageWriterLifetime_WriteEncodedNames()
-        {
-            SampleOutput.Capture(ManageWriterLifetime.WriteEncodedNames).Should().Be(
-                "<Items><Item>Keyboard</Item><Item>Mouse</Item><SoldOut/></Items>\n" +
-                "Item is 4 bytes");
-        }
-
-        [TestMethod]
-        public void Sample25_ManageWriterLifetime_ValidateOutput()
-        {
-            SampleOutput.Capture(ManageWriterLifetime.ValidateOutput).Should().Be(
-                "XmlException: Invalid XML name.\n" +
-                "XmlException: Duplicate attribute.\n" +
-                "XmlException: Multiple root elements are not allowed.\n" +
-                "XmlException: Text is not allowed at the document level.\n" +
-                "XmlException: Attributes must be written on an open start tag.\n" +
-                "XmlException: Comments must not contain '--' or end with '-'.\n" +
-                "XmlException: CDATA must not contain ']]>'.\n" +
-                "XmlException: Illegal character in XML value.\n" +
-                "XmlException: No element to end.\n" +
-                "XmlException: The document has unclosed elements.");
-        }
-
-        [TestMethod]
-        public void Sample25_ManageWriterLifetime_DisposeAfterAnError()
-        {
-            SampleOutput.Capture(ManageWriterLifetime.DisposeAfterAnError).Should().Be("Caught: The document has unclosed elements.");
-        }
-
-        [TestMethod]
-        public void Sample25_ManageWriterLifetime_SkipValidation()
-        {
-            SampleOutput.Capture(ManageWriterLifetime.SkipValidation).Should().Be(
-                "<Order id=\"1042\" id=\"1043\"><2nd item>Fish &amp; chips</2nd item></Order>\n" +
-                "Reading it back: Duplicate attribute.");
-        }
-
-        [TestMethod]
-        public void Sample25_ManageWriterLifetime_EnforceLimits()
-        {
-            SampleOutput.Capture(ManageWriterLifetime.EnforceLimits).Should().Be(
-                "XmlException: MaxDepth exceeded (2).\n" +
-                "XmlException: MaxAttributeCount exceeded (1).\n" +
-                "XmlException: MaxNameByteCount exceeded (4).");
-        }
-
-        #endregion
-
-        #region Private Methods
-
-        /// <summary>
-        /// Runs an asynchronous sample to its end and returns what it printed.
-        /// </summary>
-        /// <param name="sample">The sample's entry point.</param>
-        /// <returns>Everything the sample printed, without the final line end.</returns>
-        private static string CaptureAsync(Func<TextWriter, Task> sample)
-        {
-            return SampleOutput.Capture(output => sample(output).GetAwaiter().GetResult());
+            act.Should().ThrowExactly<InvalidDataException>().Which.Message.Should().Be("The file holds a nil order.");
         }
 
         #endregion

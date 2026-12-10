@@ -29,7 +29,7 @@ namespace CloudNimble.XmlEssentials.Tests
         [Timeout(600000)]
         public void Package_ConsumedByAnApplicationWithAGeneratedContext_BuildsAndWritesTheExactXml()
         {
-            var src = XmlAotPublishTests.FindSrc();
+            var src = TestSrc.Find();
             var configuration = typeof(XmlPackageTests).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration
                 ?? "Release";
             var version = "0.0.0-packagetest." + Guid.NewGuid().ToString("N");
@@ -41,7 +41,7 @@ namespace CloudNimble.XmlEssentials.Tests
             try
             {
                 var library = Path.Combine(src, "CloudNimble.XmlEssentials", "CloudNimble.XmlEssentials.csproj");
-                var pack = XmlAotPublishTests.Run(
+                var pack = CoverageChildProcess.Run(
                     "dotnet",
                     "pack \"" + library + "\" -c " + configuration + " --no-build --disable-build-servers --output \"" + feed + "\" -p:PackageVersion=" + version,
                     src,
@@ -90,10 +90,10 @@ namespace CloudNimble.XmlEssentials.Tests
                     + "{\n"
                     + "}\n");
 
-                var build = XmlAotPublishTests.Run("dotnet", "build -c Release --disable-build-servers", app, 300000);
+                var build = CoverageChildProcess.Run("dotnet", "build -c Release --disable-build-servers", app, 300000);
                 build.ExitCode.Should().Be(0, build.StandardOutput + Environment.NewLine + build.StandardError);
 
-                var run = XmlAotPublishTests.Run("dotnet", "\"" + Path.Combine(app, "bin", "Release", "net11.0", "app.dll") + "\"", app, 60000);
+                var run = CoverageChildProcess.Run("dotnet", "\"" + Path.Combine(app, "bin", "Release", "net11.0", "app.dll") + "\"", app, 60000);
                 run.ExitCode.Should().Be(0, run.StandardOutput + Environment.NewLine + run.StandardError);
                 run.StandardError.Should().Be("");
                 run.StandardOutput.Should().Be("<Person><Age>36</Age><Name>Ada</Name></Person>" + Environment.NewLine);

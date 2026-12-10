@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<delivery id="1042">
+  <carrier>Contoso Freight</carrier>
+  <recipient>
+    <name>Contoso Pharmacy</name>
+    <phone>+1 206 555 0142</phone>
+  </recipient>
+  <!-- The driver scanned all three parcels at the door. -->
+  <item>Keyboard</item>
+  <item>Mouse</item>
+  <item>Monitor stand</item>
+  <signed>true</signed>
+  <weight>4.75</weight>
+  <instructions lang="en"><![CDATA[Leave at <b>dock 4</b>]]></instructions>
+  <photo/>
+</delivery>

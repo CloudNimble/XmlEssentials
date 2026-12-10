@@ -72,7 +72,15 @@ To write every simple member as an attribute without annotating each one, set `X
 ## Remarks
 
 The member must have a simple type: a type with a built-in value converter, an enumeration, or the nullable form of
-either. A member of any other type cannot be serialized as an XML attribute.
+either. A member of any other type cannot be serialized as an XML attribute. A member with this attribute and an
+[XmlElementAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlElementAttribute), [XmlTextAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlTextAttribute), [XmlCDataAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlCDataAttribute),
+[XmlArrayAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlArrayAttribute), [XmlArrayItemAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlArrayItemAttribute) or [XmlMixedAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlMixedAttribute) makes the
+serializer throw a [NotSupportedException](https://learn.microsoft.com/dotnet/api/system.notsupportedexception) when the type is first used.
+
+The name cannot be a namespace declaration: `xmlns` in no namespace, or any name in the
+`http://www.w3.org/2000/xmlns/` namespace. Such an attribute declares a namespace and holds no value, so the
+serializer throws a [NotSupportedException](https://learn.microsoft.com/dotnet/api/system.notsupportedexception) when the type is first used, and the source generator
+reports XMLESS3001. To declare a namespace on the document, use [XmlNamespaceDeclarationAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlNamespaceDeclarationAttribute).
 
 ## Considerations
 
@@ -80,7 +88,7 @@ either. A member of any other type cannot be serialized as an XML attribute.
 - A `null` value is left out. An attribute can't be marked nil.
 - Attributes are written before element text and child elements. Among themselves they follow declaration order, or `[XmlPropertyOrder]` when it is set.
 - `[XmlPropertyName]` on the same member takes precedence over `AttributeName`. When neither is set, the member name is converted by `AttributeNamingPolicy`, or by `PropertyNamingPolicy` when that is `null`.
-- `[XmlAttribute]` can't be combined with `[XmlElement]`, `[XmlText]`, or `[XmlCData]` on one member.
+- `[XmlAttribute]` can't be combined with `[XmlElement]`, `[XmlElement<T>]`, `[XmlText]`, `[XmlCData]`, `[XmlArray]`, `[XmlArrayItem]`, `[XmlMixed]`, or `[XmlExtensionData]` on one member. The serializer throws a `NotSupportedException` the first time the type is used.
 - Characters that aren't allowed in an attribute value, such as `"`, `<`, and `&`, are escaped when written and restored when read.
 
 ## Constructors

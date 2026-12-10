@@ -15,19 +15,24 @@ namespace CloudNimble.XmlEssentials.Samples
         #region Public Methods
 
         /// <summary>
-        /// Serializes a <see cref="CatalogItem"/>, whose attributes name the root element, an XML attribute, and two child elements.
+        /// Reads a supplier's product feed, whose names the supplier chose, into <see cref="CatalogItem"/> objects whose attributes map those names.
         /// </summary>
+        /// <param name="path">The path of a product feed, such as <c>artifacts/catalog/products.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void Run(TextWriter output)
+        /// <exception cref="InvalidDataException">The file holds a nil catalog.</exception>
+        public static void Run(string path, TextWriter output)
         {
-            var item = new CatalogItem { Sku = "KB-101", Name = "Keyboard", UnitPrice = 49.95m };
+            using FileStream file = File.OpenRead(path);
+            ProductCatalog catalog = XmlSerializer.Deserialize<ProductCatalog>(file)
+                ?? throw new InvalidDataException("The file holds a nil catalog.");
+
+            foreach (CatalogItem item in catalog.Products)
+            {
+                output.WriteLine($"{item.Sku}: {item.Name} at {item.UnitPrice}");
+            }
+
             var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-
-            string xml = XmlSerializer.Serialize(item, options);
-            output.WriteLine(xml);
-
-            CatalogItem? copy = XmlSerializer.Deserialize<CatalogItem>(xml, options);
-            output.WriteLine($"{copy!.Sku}: {copy.Name}");
+            output.WriteLine(XmlSerializer.Serialize(catalog.Products[0], options));
         }
 
         /// <summary>
@@ -77,9 +82,6 @@ namespace CloudNimble.XmlEssentials.Samples
 
             string xml = XmlSerializer.Serialize(warehouse, options);
             output.WriteLine(xml);
-
-            Warehouse? copy = XmlSerializer.Deserialize<Warehouse>(xml, options);
-            output.WriteLine($"{copy!.WarehouseCode}: {copy.LoadingDocks} docks");
         }
 
         /// <summary>
@@ -99,22 +101,6 @@ namespace CloudNimble.XmlEssentials.Samples
 
             string xml = XmlSerializer.Serialize(warehouse, options);
             output.WriteLine(xml);
-        }
-
-        /// <summary>
-        /// Converts one name with each built-in naming policy.
-        /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void BuiltInPolicies(TextWriter output)
-        {
-            const string name = "StreetAddress";
-
-            output.WriteLine($"CamelCase:      {XmlNamingPolicy.CamelCase.ConvertName(name)}");
-            output.WriteLine($"PascalCase:     {XmlNamingPolicy.PascalCase.ConvertName("streetAddress")}");
-            output.WriteLine($"SnakeCaseLower: {XmlNamingPolicy.SnakeCaseLower.ConvertName(name)}");
-            output.WriteLine($"SnakeCaseUpper: {XmlNamingPolicy.SnakeCaseUpper.ConvertName(name)}");
-            output.WriteLine($"KebabCaseLower: {XmlNamingPolicy.KebabCaseLower.ConvertName(name)}");
-            output.WriteLine($"KebabCaseUpper: {XmlNamingPolicy.KebabCaseUpper.ConvertName(name)}");
         }
 
         /// <summary>
@@ -160,22 +146,17 @@ namespace CloudNimble.XmlEssentials.Samples
         }
 
         /// <summary>
-        /// Serializes an enumeration value by name and as a number, and reads both forms.
+        /// Serializes an enumeration value by name and as a number.
         /// </summary>
         /// <param name="output">The writer that receives what the sample prints.</param>
         public static void EnumValues(TextWriter output)
         {
             var parcel = new Parcel { TrackingNumber = "1Z999", Status = ParcelStatus.InTransit };
 
-            var byName = new XmlSerializerOptions { OmitXmlDeclaration = true, PropertyNamingPolicy = XmlNamingPolicy.CamelCase };
-            output.WriteLine(XmlSerializer.Serialize(parcel, byName));
+            output.WriteLine(XmlSerializer.Serialize(parcel, XmlSerializerOptions.Web));
 
             var byNumber = new XmlSerializerOptions { OmitXmlDeclaration = true, EnumHandling = XmlEnumHandling.Integer };
             output.WriteLine(XmlSerializer.Serialize(parcel, byNumber));
-
-            Parcel? fromName = XmlSerializer.Deserialize<Parcel>("<Parcel><Status>Delivered</Status></Parcel>");
-            Parcel? fromNumber = XmlSerializer.Deserialize<Parcel>("<Parcel><Status>2</Status></Parcel>");
-            output.WriteLine($"{fromName!.Status}, {fromNumber!.Status}");
         }
 
         /// <summary>

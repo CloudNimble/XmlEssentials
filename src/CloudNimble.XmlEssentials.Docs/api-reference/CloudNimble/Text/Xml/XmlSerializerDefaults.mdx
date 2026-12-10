@@ -49,44 +49,32 @@ When you need a set of defaults exactly as it is, use the ready-made instance in
 
 The following example shows what the strict defaults add to the general ones.
 
-### Compare the general and the strict defaults when reading
+### Read files with the strict defaults
 
-The strict defaults change reading, apart from refusing to write a `null` that a nullable annotation forbids. The following example reads a document with a repeated element, one with a comment, and one with an unknown element, first with the general defaults and then with the strict ones.
+The strict defaults change reading, apart from refusing to write a `null` that a nullable annotation forbids. The following example reads purchase orders from the samples' *artifacts/orders* folder with `XmlSerializerOptions.Strict`.
 
 ```csharp
-string[] documents =
-[
-    "<InvoiceLine><Sku>KB-101</Sku><Sku>MS-220</Sku></InvoiceLine>",
-    "<InvoiceLine><!-- checked --><Sku>KB-101</Sku></InvoiceLine>",
-    "<InvoiceLine><Sku>KB-101</Sku><Colour>black</Colour></InvoiceLine>",
-];
-
-foreach (string xml in documents)
+try
 {
-    InvoiceLine? line = XmlSerializer.Deserialize<InvoiceLine>(xml);
-    output.WriteLine($"General: {line!.Sku}");
-
-    try
-    {
-        XmlSerializer.Deserialize<InvoiceLine>(xml, XmlSerializerOptions.Strict);
-    }
-    catch (XmlException ex)
-    {
-        output.WriteLine($"Strict: {ex.Message}");
-    }
+    using FileStream file = File.OpenRead(path);
+    XmlSerializer.Deserialize<PurchaseOrder>(file, XmlSerializerOptions.Strict);
+    output.WriteLine($"Accepted {Path.GetFileName(path)}");
+}
+catch (XmlException ex)
+{
+    output.WriteLine($"Rejected {Path.GetFileName(path)}: {ex.Message}");
 }
 ```
 
-The code produces the following output:
+Run on three files, the code produces the following output:
 
 ```text
-General: MS-220
-Strict: Duplicate property 'Sku'. Path: /InvoiceLine | LineNumber: 1 | BytePositionInLine: 36.
-General: KB-101
-Strict: Comments are not allowed. Path: /InvoiceLine | LineNumber: 1 | BytePositionInLine: 30.
-General: KB-101
-Strict: Unknown element 'Colour'. Path: /InvoiceLine | LineNumber: 1 | BytePositionInLine: 39.
+Accepted purchase-order.xml
+Rejected purchase-order-duplicate-customer.xml: Duplicate property 'Customer'. Path: /PurchaseOrder | LineNumber: 6 | BytePositionInLine: 13.
+Rejected purchase-order-partner-v2.xml: Comments are not allowed. Path: /PurchaseOrder | LineNumber: 2 | BytePositionInLine: 77.
 ```
+
+The general defaults read all three: the second `Customer` overwrites the first, and the comment and the unknown members are skipped.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/13_ConfigureOptions.cs)
 

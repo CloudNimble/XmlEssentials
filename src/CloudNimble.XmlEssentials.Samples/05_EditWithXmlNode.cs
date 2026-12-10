@@ -5,7 +5,7 @@ namespace CloudNimble.XmlEssentials.Samples
 {
 
     /// <summary>
-    /// Sample 5: changes a document in memory with the mutable <see cref="XmlNode"/> tree.
+    /// Sample 5: changes a file in memory with the mutable <see cref="XmlNode"/> tree and saves it.
     /// </summary>
     public static class EditWithXmlNode
     {
@@ -13,17 +13,17 @@ namespace CloudNimble.XmlEssentials.Samples
         #region Public Methods
 
         /// <summary>
-        /// Parses an order, sets an attribute, adds an item, and writes the result.
+        /// Approves a purchase order: sets two attributes on its root element and saves the file.
         /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void Run(TextWriter output)
+        /// <param name="path">The path of a purchase order file to change, such as a copy of <c>artifacts/orders/purchase-order.xml</c>.</param>
+        public static void Run(string path)
         {
-            var order = (XmlElementNode)XmlNode.Parse("""<Order id="1042"><Item>Keyboard</Item></Order>""")!;
+            var order = (XmlElementNode)XmlNode.Parse(File.ReadAllText(path));
 
-            order.SetAttribute("status", "shipped");
-            order.AddElement("Item").Add(new XmlTextNode("Mouse"));
+            order.SetAttribute("status", "approved");
+            order.SetAttribute("approvedBy", "j.alvarez");
 
-            output.WriteLine(order.ToString());
+            File.WriteAllText(path, order.ToString());
         }
 
         #endregion

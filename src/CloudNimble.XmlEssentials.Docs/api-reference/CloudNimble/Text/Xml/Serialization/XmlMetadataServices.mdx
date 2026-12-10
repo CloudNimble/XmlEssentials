@@ -675,8 +675,8 @@ not supported.
 
 ### <Icon icon="thumbtack" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> RegisterClosedDerivedType
 
-Tells the serializer that a generic derived type of a closed type takes the type arguments of that closed
-type. Source-generated code calls this method.
+Tells the serializer which construction of a generic derived type of a closed type derives from that
+closed type. Source-generated code calls this method.
 
 #### Syntax
 
@@ -687,13 +687,15 @@ public static void RegisterClosedDerivedType<TClosed, TDerived>() where TDerived
 #### Type Parameters
 
 - `TClosed` - The closed type, with its type arguments.
-- `TDerived` - The derived type, with the same type arguments.
+- `TDerived` - The derived type, with the type arguments it passes to *TClosed*.
 
 #### Remarks
 
-The compiler lists a generic derived type of a closed type without its type arguments. A generic type
-cannot be given its arguments at run time under Native AOT, so the context names the constructed type.
-A closed type needs .NET 11, so the method exists only there.
+The compiler lists a generic derived type of a closed type without its type arguments. The arguments
+are the ones it passes to the closed type, in whatever order and shape: for
+`class Flip<A, B> : Duo<B, A>` and `Duo<int, string>` they are
+`Flip<string, int>`. A generic type cannot be given its arguments at run time under Native
+AOT, so the context names the constructed type. A closed type needs .NET 11, so the method exists only there.
 
 ### <Icon icon="thumbtack" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> RegisterCollection
 
@@ -829,6 +831,44 @@ public static void WriteCData(CloudNimble.Text.Xml.Utf8XmlWriter writer, System.
 A CDATA section ends at the first `]]>`, so text that holds one is cut between the brackets and the angle
 bracket and written as adjacent sections, which read back as one value. This method is for the write fast path of a
 source-generated context only.
+
+### <Icon icon="thumbtack" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> WriteCData
+
+Writes the specified value as CDATA: the text the converter of the specified metadata writes for it as the
+content of an element, in as many sections as it takes.
+
+#### Syntax
+
+```csharp
+public static void WriteCData<T>(CloudNimble.Text.Xml.Utf8XmlWriter writer, T value, CloudNimble.Text.Xml.Serialization.XmlTypeInfo<T> typeInfo)
+```
+
+#### Parameters
+
+| Name | Type | Description |
+|------|------|-------------|
+| `writer` | `CloudNimble.Text.Xml.Utf8XmlWriter` | The writer to write to, inside an element. |
+| `value` | `T` | The value to write. |
+| `typeInfo` | `CloudNimble.Text.Xml.Serialization.XmlTypeInfo<T>` | The metadata for type *T*. |
+
+#### Type Parameters
+
+- `T` - The type of the value to write.
+
+#### Exceptions
+
+| Exception | Description |
+|-----------|-------------|
+| `ArgumentNullException` | *writer* or *typeInfo* is [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null). |
+| `XmlException` | The converter writes markup, which a CDATA section cannot hold, or text that holds a character a CDATA
+section cannot hold. |
+
+#### Remarks
+
+The text is the text [XmlMetadataServices.Write](/api-reference/CloudNimble/Text/Xml/Serialization/XmlMetadataServices#write) writes, such as `1.5`
+for a [Double](https://learn.microsoft.com/dotnet/api/system.double) in any culture, so it reads back as the same value. A `]]>` in it is cut
+as [XmlMetadataServices.WriteCData](/api-reference/CloudNimble/Text/Xml/Serialization/XmlMetadataServices#writecdata) cuts it. This method is for the write fast
+path of a source-generated context only.
 
 ### <Icon icon="thumbtack" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> WriteLeafEnd
 

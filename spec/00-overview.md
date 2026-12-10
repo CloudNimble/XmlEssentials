@@ -59,7 +59,7 @@ XmlEssentials does not share code, attributes, namespace, or package id with tha
 
 - Ship the STJ-parallel product: `Utf8XmlReader`, `Utf8XmlWriter`, DOM, `XmlSerializer`, converters, source generator (generated metadata read by the one runtime engine, with a write fast path; `Default`, `Metadata` and `Serialization` modes as System.Text.Json has them), options (including `Default` / `Web` / `Strict`), naming policies, dictionaries, `IAsyncEnumerable` / `DeserializeAsyncEnumerable` / `SerializeAsyncEnumerable`, `PipeReader`/`PipeWriter`, `ReferenceHandler`, interceptors.
 - Direct public-surface parallel of STJ: same type roles, same method shapes, same options/context/converter/source-gen pattern, `Xml*` names. Authoritative overload list: [07](07-api-serializer.md).
-- Zero dependency on `System.Xml`, `System.Xml.Linq`, `System.Xml.Serialization`, `System.Xml.XDocument`, `System.Private.Xml`. Not even internally.
+- Zero dependency on `System.Xml`, `System.Xml.Linq`, `System.Xml.Serialization`, `System.Xml.XDocument`, `System.Private.Xml`. Not even internally. The one exception is the source generator, which has to run on netstandard2.0 for Visual Studio compatibility and reads `.xsd` files with `System.Xml.Linq` ([K3](01-identity-and-decisions.md#key-decisions)).
 - UTF-8, spans, `ReadOnlySequence<byte>`, `IBufferWriter<byte>`, `ref struct` reader.
 - Own attribute family in `CloudNimble.Text.Xml.Serialization`.
 - Source generation as the first-class AOT path; reflection optional and gated like STJ (`IsReflectionEnabledByDefault`).
@@ -67,7 +67,7 @@ XmlEssentials does not share code, attributes, namespace, or package id with tha
 - Internal types serializable via source-gen (improvement over BCL `XmlSerializer`, which requires public types).
 - Deterministic, documented XML subset ([XML fidelity](02-xml-fidelity.md)).
 - `net10.0` and `net11.0` TFMs; `IsAotCompatible=true`; `EnableTrimAnalyzer=true`.
-- **100% line** on `CloudNimble.XmlEssentials.dll` as a **CI fail gate**: MTP `Microsoft.Testing.Extensions.CodeCoverage` **collects** (`dotnet test --coverage`); `coverage-gate.cs` **fails** the build if line-rate or branch-rate &lt; 1.00 ([K21](01-identity-and-decisions.md#key-decisions)). Not coverlet.runsettings. Breakdance public API baselines.
+- **Coverage fail gate** on each test library's production source: Tests **100% line and 100% branch** on `CloudNimble.XmlEssentials`, Tests.SourceGeneration **100% line and 100% branch** on `CloudNimble.XmlEssentials.SourceGeneration`, Samples **99.5% line and 97.5% branch** on `CloudNimble.XmlEssentials.Samples`. MTP `Microsoft.Testing.Extensions.CodeCoverage` **collects** named Cobertura files; **DotCov.Tool** (`dotnet dotcov check` on each file) **fails** the build below that file's floor ([K21](01-identity-and-decisions.md#key-decisions)). Windows, Linux, and macOS in CI. Not coverlet.runsettings. Breakdance public API baselines.
 - Fair BenchmarkDotNet comparison vs cached BCL `XmlSerializer` and vs STJ on the same object graph.
 
 ### Non-goals

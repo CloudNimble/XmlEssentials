@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE PurchaseOrder [
+  <!ENTITY secret SYSTEM "file:///etc/passwd">
+]>
+<PurchaseOrder>
+  <Id>1050</Id>
+  <Customer>&secret;</Customer>
+</PurchaseOrder>

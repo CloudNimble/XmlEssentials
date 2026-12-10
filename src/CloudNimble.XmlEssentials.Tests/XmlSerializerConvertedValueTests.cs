@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using CloudNimble.Text.Xml;
 using CloudNimble.Text.Xml.Serialization;
+using CloudNimble.XmlEssentials.Tests.Converters;
 using CloudNimble.XmlEssentials.Tests.POCOs;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -52,7 +53,7 @@ namespace CloudNimble.XmlEssentials.Tests
             // Without the converter the type is an object with members, which cannot be one value.
             FluentActions.Invoking(() => XmlSerializer.Serialize(new Parcel(), Bare))
                 .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.Parcel.Tare' is mapped as an XML attribute. Complex types cannot be attributes.");
+                    "Member 'CloudNimble.XmlEssentials.Tests.POCOs.Parcel.Tare' has a complex type and is mapped as an XML attribute. Map it with [XmlElementAttribute].");
         }
 
         [TestMethod]
@@ -60,7 +61,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => XmlSerializer.Serialize(new EnvelopeAttribute { Letter = new Envelope { Content = 1 } }, Bare))
                 .Should().ThrowExactly<InvalidOperationException>().Which.Message.Should().Be(
-                    "Converter 'CloudNimble.XmlEssentials.Tests.EnvelopeConverter' does not support attributes.");
+                    "Converter 'CloudNimble.XmlEssentials.Tests.Converters.EnvelopeConverter' does not support attributes.");
         }
 
         [TestMethod]
@@ -100,7 +101,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => XmlSerializer.Serialize(new WrongMemberConverter { Name = "n" }, Bare))
                 .Should().ThrowExactly<InvalidOperationException>().Which.Message.Should().Be(
-                    "The converter 'CloudNimble.XmlEssentials.Tests.HexInt32Converter' is not compatible with the type 'System.String'.");
+                    "The converter 'CloudNimble.XmlEssentials.Tests.Converters.HexInt32Converter' is not compatible with the type 'System.String'.");
         }
 
         #endregion

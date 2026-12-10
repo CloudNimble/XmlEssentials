@@ -36,21 +36,12 @@ var tyler = new Employee { Name = "Tyler Stein" };
 var adrian = new Employee { Name = "Adrian King", Manager = tyler };
 tyler.DirectReports.Add(adrian);
 
-try
-{
-    XmlSerializer.Serialize(tyler);
-}
-catch (Exception ex)
-{
-    output.WriteLine(ex.GetType().Name);
-    output.WriteLine(ex.Message);
-}
+XmlSerializer.Serialize(tyler);
 ```
 
-The code produces the following output:
+The call throws an `XmlException` with the following message:
 
 ```text
-XmlException
 MaxDepth exceeded (64). Path: /Employee/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager.
 ```
 
@@ -62,55 +53,58 @@ The limit is `XmlSerializerOptions.MaxDepth`, which is 64 unless you change it. 
 
 Set `ReferenceHandler` to `XmlReferenceHandler.Preserve` to keep object identity. The serializer gives each object an identifier the first time it writes it. When a member holds an object that was already written, the serializer writes a reference to that identifier instead of the object.
 
+A team exported this way, [*artifacts/org/team.xml*](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/artifacts/org/team.xml), writes the lead once and has each report point back to it:
+
+```xml team.xml
+<Employee xmlns:r="urn:CloudNimble.Text.Xml:refs" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" r:id="tyler">
+  <Name>Tyler Stein</Name>
+  <Manager xsi:nil="true" />
+  <DirectReports>
+    <Employee r:id="adrian">
+      <Name>Adrian King</Name>
+      <Manager r:ref="tyler" />
+      <DirectReports />
+    </Employee>
+    <!-- Noor Haddad and Mateo Silva, the same way -->
+  </DirectReports>
+</Employee>
+```
+
+Read it with the same handler, and every `Manager` is the one object at the root:
+
 ```csharp Program.cs
-var tyler = new Employee { Name = "Tyler Stein" };
-var adrian = new Employee { Name = "Adrian King", Manager = tyler };
-tyler.DirectReports.Add(adrian);
+var options = new XmlSerializerOptions { ReferenceHandler = XmlReferenceHandler.Preserve };
 
-var options = new XmlSerializerOptions
+using FileStream file = File.OpenRead(path);
+Employee lead = XmlSerializer.Deserialize<Employee>(file, options)
+    ?? throw new InvalidDataException("The file holds a nil employee.");
+
+foreach (Employee report in lead.DirectReports)
 {
-    ReferenceHandler = XmlReferenceHandler.Preserve,
-    WriteIndented = true,
-    NewLine = "\n",
-};
-
-string xml = XmlSerializer.Serialize(tyler, options);
-output.WriteLine(xml);
-
-Employee? copy = XmlSerializer.Deserialize<Employee>(xml, options);
-output.WriteLine(ReferenceEquals(copy, copy!.DirectReports[0].Manager));
+    output.WriteLine($"{report.Name} reports to {lead.Name}: {ReferenceEquals(report.Manager, lead)}");
+}
 ```
 
 The code produces the following output:
 
-```xml
-<?xml version="1.0" encoding="utf-8"?>
-<Employee xmlns:ns1="urn:CloudNimble.Text.Xml:refs" ns1:id="1">
-  <Name>Tyler Stein</Name>
-  <Manager xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:nil="true"/>
-  <DirectReports>
-    <Employee ns1:id="2">
-      <Name>Adrian King</Name>
-      <Manager ns1:ref="1"/>
-      <DirectReports/>
-    </Employee>
-  </DirectReports>
-</Employee>
-True
+```text
+Adrian King reports to Tyler Stein: True
+Noor Haddad reports to Tyler Stein: True
+Mateo Silva reports to Tyler Stein: True
 ```
 
-The last line shows that the cycle is restored: the report's manager is the same instance as the root.
+The cycle is restored: the graph in memory is the graph that was written.
 
 ### What the markup looks like
 
 | Markup | Meaning |
 | --- | --- |
-| `ns1:id="1"` | This element is the first appearance of an object. The value is its identifier. |
-| `ns1:ref="1"` | This element stands for the object with that identifier. The element is empty. |
-| `xmlns:ns1="urn:CloudNimble.Text.Xml:refs"` | The namespace of both attributes. The constant is [`XmlNamespaces.Refs`](/api-reference/CloudNimble/Text/Xml/XmlNamespaces). |
+| `r:id="tyler"` | This element is the first appearance of an object. The value is its identifier. |
+| `r:ref="tyler"` | This element stands for the object with that identifier. The element is empty. |
+| `xmlns:r="urn:CloudNimble.Text.Xml:refs"` | The namespace of both attributes. The constant is [`XmlNamespaces.Refs`](/api-reference/CloudNimble/Text/Xml/XmlNamespaces). |
 
-- The built-in identifiers are the numbers 1, 2, 3, and so on, in the order the objects are written. Numbering starts again for every call to `Serialize`.
-- The writer generates the prefix. When the serializer reads, only the namespace URI matters, so a document can bind the namespace to any prefix.
+- An identifier can be any text. The ones the serializer writes are the numbers 1, 2, 3, and so on, in the order the objects are written, as the next example shows. Numbering starts again for every call to `Serialize`.
+- When the serializer writes, it generates the prefix, `ns1`. When it reads, only the namespace URI matters, so a document can bind the namespace to any prefix, as *team.xml* binds it to `r`.
 - The attributes are in a namespace of their own so that they can't collide with an `id` or `ref` attribute that belongs to your type.
 - Only objects with members get an identifier. Strings, numbers, other simple values, and the collections themselves do not.
 
@@ -129,18 +123,10 @@ var preserve = new XmlSerializerOptions
     DefaultIgnoreCondition = XmlIgnoreCondition.WhenWritingNull,
 };
 
-string xml = XmlSerializer.Serialize(project, preserve);
-output.WriteLine(xml);
-
-Project? shared = XmlSerializer.Deserialize<Project>(xml, preserve);
-output.WriteLine(ReferenceEquals(shared!.Owner, shared.Reviewer));
+output.WriteLine(XmlSerializer.Serialize(project, preserve));
 
 var plain = new XmlSerializerOptions { OmitXmlDeclaration = true, DefaultIgnoreCondition = XmlIgnoreCondition.WhenWritingNull };
-xml = XmlSerializer.Serialize(project, plain);
-output.WriteLine(xml);
-
-Project? copied = XmlSerializer.Deserialize<Project>(xml, plain);
-output.WriteLine(ReferenceEquals(copied!.Owner, copied.Reviewer));
+output.WriteLine(XmlSerializer.Serialize(project, plain));
 ```
 
 ```csharp Project.cs
@@ -158,10 +144,10 @@ The code produces the following output:
 
 ```text
 <Project xmlns:ns1="urn:CloudNimble.Text.Xml:refs" ns1:id="1"><Name>Atlas</Name><Owner ns1:id="2"><Name>Dana Birkby</Name><DirectReports/></Owner><Reviewer ns1:ref="2"/></Project>
-True
 <Project><Name>Atlas</Name><Owner><Name>Dana Birkby</Name><DirectReports/></Owner><Reviewer><Name>Dana Birkby</Name><DirectReports/></Reviewer></Project>
-False
 ```
+
+Read with `Preserve`, the first document gives one `Employee` held by both members. The second document has no identifiers, so it reads back as two separate employees that happen to have the same name.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/17_PreserveReferences.cs)
 
@@ -180,7 +166,7 @@ Value types and the collections themselves have no identifier. A list that two m
 
 ## Ignore cycles
 
-`XmlReferenceHandler.IgnoreCycles` writes no identifiers. When the serializer reaches an object from inside that same object, it writes nil in its place and goes no deeper.
+`XmlReferenceHandler.IgnoreCycles` writes no identifiers. When the serializer reaches an object from inside that same object, it writes a `null` in its place and goes no deeper.
 
 ```csharp Program.cs
 var tyler = new Employee { Name = "Tyler Stein" };
@@ -196,9 +182,6 @@ var options = new XmlSerializerOptions
 
 string xml = XmlSerializer.Serialize(tyler, options);
 output.WriteLine(xml);
-
-Employee? copy = XmlSerializer.Deserialize<Employee>(xml, options);
-output.WriteLine(copy!.DirectReports[0].Manager is null);
 ```
 
 The code produces the following output:
@@ -216,12 +199,13 @@ The code produces the following output:
     </Employee>
   </DirectReports>
 </Employee>
-True
 ```
 
 The document is plain XML that any consumer can read, and it is no longer the same graph: the report's `Manager` is `null` after a round trip.
 
-Only a cycle is written as nil. An object that two members share, or that is in a list twice, is written in full each time, as System.Text.Json writes it. In the `Project` example above, `Owner` and `Reviewer` would both hold the whole employee, and the document would read back as two separate objects. To keep them as one object, use `Preserve`.
+The dropped object is written exactly as a `null` in the same place would be, as System.Text.Json does. With `DefaultIgnoreCondition = XmlIgnoreCondition.WhenWritingNull`, the report's `Manager` element is left out instead of marked nil, and so is a member marked `[XmlElement(IsNullable = false)]`. With `RespectNullableAnnotations = true`, a member declared as `Employee` rather than `Employee?` throws `XmlException`, because the cycle would leave it `null`. An item of a list and a value of a dictionary are always marked nil.
+
+Only a cycle is written as null. An object that two members share, or that is in a list twice, is written in full each time, as System.Text.Json writes it. In the `Project` example above, `Owner` and `Reviewer` would both hold the whole employee, and the document would read back as two separate objects. To keep them as one object, use `Preserve`.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/17_PreserveReferences.cs)
 
@@ -229,10 +213,10 @@ Only a cycle is written as nil. An object that two members share, or that is in 
 
 | | No handler (default) | `Preserve` | `IgnoreCycles` |
 | --- | --- | --- | --- |
-| A cycle | `XmlException` at `MaxDepth` | Written once, then referenced | The object that closes the cycle is written as nil |
+| A cycle | `XmlException` at `MaxDepth` | Written once, then referenced | The object that closes the cycle is written as null |
 | A shared object in two members or two list items | Written twice | Written once, then referenced | Written twice |
 | Round trip gives back the same graph | No | Yes | No |
-| Extra markup | None | `id` and `ref` attributes | `xsi:nil` where a cycle closes |
+| Extra markup | None | `id` and `ref` attributes | `xsi:nil` where a cycle closes, unless the member leaves a null out |
 | Readable by a consumer that doesn't know XmlEssentials | Yes | Only if it resolves `id` and `ref` itself | Yes |
 
 ## Use a custom resolver
@@ -289,46 +273,45 @@ private sealed class DirectoryReferenceResolver(Dictionary<string, object> direc
 }
 ```
 
-```csharp Program.cs
-string xml = """
-    <Project xmlns:r="urn:CloudNimble.Text.Xml:refs" r:id="atlas">
-      <Name>Atlas</Name>
-      <Owner r:id="dana">
-        <Name>Dana Birkby</Name>
-      </Owner>
-      <Reviewer r:ref="dana" />
-    </Project>
-    """;
+The sample reads [*artifacts/org/project-atlas.xml*](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/artifacts/org/project-atlas.xml), whose reviewer is `<Reviewer r:ref="dana" />`, and then writes the project with identifiers the resolver makes:
 
+```csharp Program.cs
 var handler = new DirectoryReferenceHandler();
 var options = new XmlSerializerOptions { ReferenceHandler = handler };
 
-Project? project = XmlSerializer.Deserialize<Project>(xml, options);
-output.WriteLine(ReferenceEquals(project!.Owner, project.Reviewer));
-
-var dana = (Employee)handler.Directory["dana"];
-output.WriteLine(dana.Name);
-output.WriteLine(string.Join(", ", handler.Directory.Keys));
-
-var writeOptions = new XmlSerializerOptions
+try
 {
-    ReferenceHandler = new DirectoryReferenceHandler(),
-    OmitXmlDeclaration = true,
-};
+    using FileStream file = File.OpenRead(path);
+    Project project = XmlSerializer.Deserialize<Project>(file, options)
+        ?? throw new XmlException("The project is nil.");
 
-output.WriteLine(XmlSerializer.Serialize(project, writeOptions));
+    output.WriteLine($"{project.Name}: owner and reviewer are one object: {ReferenceEquals(project.Owner, project.Reviewer)}");
+    output.WriteLine($"Directory: {string.Join(", ", handler.Directory.Keys)}");
+
+    var writeOptions = new XmlSerializerOptions { ReferenceHandler = new DirectoryReferenceHandler(), OmitXmlDeclaration = true };
+    output.WriteLine(XmlSerializer.Serialize(project, writeOptions));
+}
+catch (XmlException ex)
+{
+    output.WriteLine($"Rejected {Path.GetFileName(path)}: {ex.Message}");
+}
 ```
 
 The code produces the following output:
 
 ```text
-True
-Dana Birkby
-atlas, dana
+Atlas: owner and reviewer are one object: True
+Directory: atlas, dana
 <Project xmlns:ns1="urn:CloudNimble.Text.Xml:refs" ns1:id="object-1"><Name>Atlas</Name><Owner ns1:id="object-2"><Name>Dana Birkby</Name><Manager xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:nil="true"/><DirectReports/></Owner><Reviewer ns1:ref="object-2"/></Project>
 ```
 
-The first three lines show the custom resolver at work while reading: identifiers don't have to be numbers, and the handler's dictionary holds both objects afterward. The last line shows it at work while writing: the serializer writes the identifiers that `GetReference` returns as `id` attributes, and writes `ref` for an object the resolver says it has already seen.
+The first two lines show the custom resolver at work while reading: identifiers don't have to be numbers, and the handler's dictionary holds both objects afterward. The last line shows it at work while writing: the serializer writes the identifiers that `GetReference` returns as `id` attributes, and writes `ref` for an object the resolver says it has already seen.
+
+When a file refers to an identifier it never defines, as *project-dangling-reference.xml* does with `<Reviewer r:ref="kai" />`, `ResolveReference` returns `null` and the serializer rejects the file:
+
+```text
+Rejected project-dangling-reference.xml: Unknown reference 'kai'. Path: /Project/Reviewer | LineNumber: 8 | BytePositionInLine: 27.
+```
 
 <Note>
 If `GetReference` returns an empty string, the serializer writes no `id`. For an object that the resolver reports as already seen, an empty string makes the serializer write nil in its place.

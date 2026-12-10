@@ -23,17 +23,31 @@ For the better part of a decade, .NET developers have asked for XML that works t
   </Card>
 </Columns>
 
+Read a purchase order file into your own class, with one call:
+
 ```csharp
-using CloudNimble.Text.Xml;
+using FileStream file = File.OpenRead(path);
+PurchaseOrder order = XmlSerializer.Deserialize<PurchaseOrder>(file)
+    ?? throw new InvalidDataException("The file holds a nil order.");
 
-var person = new Person { Name = "Ada", Age = 36 };
+output.WriteLine($"Order {order.Id} from {order.Customer}");
+foreach (OrderLine line in order.Lines)
+{
+    output.WriteLine($"  {line.Quantity} x {line.Description} at {line.UnitPrice}");
+}
 
-string xml = XmlSerializer.Serialize(person);
-Person? copy = XmlSerializer.Deserialize<Person>(xml);
+output.WriteLine($"Total: {order.Lines.Sum(line => line.Quantity * line.UnitPrice)}");
 ```
 
-```xml
-<?xml version="1.0" encoding="utf-8"?><Person><Name>Ada</Name><Age>36</Age></Person>
+```text
+Order 1042 from Contoso Pharmacy
+  4 x Wireless keyboard at 49.95
+  4 x Ergonomic mouse at 34.50
+  2 x 27-inch monitor at 289.00
+  2 x USB-C dock at 129.99
+  3 x Noise-cancelling headset at 79.00
+  6 x HDMI cable, 2 m at 8.75
+Total: 1465.28
 ```
 
 <Columns cols={2}>

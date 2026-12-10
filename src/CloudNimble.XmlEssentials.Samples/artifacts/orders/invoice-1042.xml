@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Invoice>
+  <Number>INV-2026-0311</Number>
+  <Order>1042</Order>
+  <Issued>2026-03-16</Issued>
+  <Due>2026-04-15</Due>
+  <BillTo>Contoso Pharmacy</BillTo>
+  <Amount>1465.28</Amount>
+  <Currency>USD</Currency>
+</Invoice>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <soap:Header>
+    <RequestId xmlns="urn:contoso:orders:v1">0b8e44d1-93a7-4c2f-8d61-5f0a7e2c9b33</RequestId>
+  </soap:Header>
+  <soap:Body>
+    <GetOrderStatusResponse xmlns="urn:contoso:orders:v1">
+      <OrderStatus xsi:nil="true" />
+    </GetOrderStatusResponse>
+  </soap:Body>
+</soap:Envelope>

@@ -1,8 +1,7 @@
-Create the options, set the properties you need, and pass the value to a `Utf8XmlWriter` constructor, as in `new Utf8XmlWriter(buffer, options)`. A writer keeps its options for its whole life, including across `Reset`.
+Set the properties you need and pass the value to a `Utf8XmlWriter` constructor. A writer keeps its options for its whole life, including across `Reset`.
 
 ```csharp
-var buffer = new ArrayBufferWriter<byte>();
-var options = new XmlWriterOptions { Indented = true, NewLine = "\n" };
+using var writer = new Utf8XmlWriter(stream, new XmlWriterOptions { Indented = true, NewLine = "\n" });
 ```
 
 The properties fall into four groups:

@@ -9,6 +9,10 @@ namespace CloudNimble.Text.Xml.Serialization
     /// <remarks>
     /// A collection in a wrapper that carries more than one <see cref="XmlArrayItemAttribute{T}"/> holds a choice
     /// of items: each element name stands for a type, and each item is written under the element of its own type.
+    /// The attribute goes with <see cref="XmlArrayAttribute"/> and with <see cref="XmlElementAttribute"/>. A member with
+    /// this attribute and an <see cref="XmlAttributeAttribute"/>, <see cref="XmlTextAttribute"/>,
+    /// <see cref="XmlCDataAttribute"/> or <see cref="XmlMixedAttribute"/> makes the serializer throw a
+    /// <see cref="NotSupportedException"/> when the type is first used.
     /// </remarks>
     [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field, AllowMultiple = true)]
     public class XmlArrayItemAttribute : Attribute

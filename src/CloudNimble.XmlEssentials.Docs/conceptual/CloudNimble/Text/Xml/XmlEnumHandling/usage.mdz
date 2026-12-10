@@ -7,11 +7,7 @@ var byName = new XmlSerializerOptions { OmitXmlDeclaration = true };
 output.WriteLine(XmlSerializer.Serialize(ticket, byName));
 
 var byNumber = new XmlSerializerOptions { OmitXmlDeclaration = true, EnumHandling = XmlEnumHandling.Integer };
-string xml = XmlSerializer.Serialize(ticket, byNumber);
-output.WriteLine(xml);
-
-Ticket? copy = XmlSerializer.Deserialize<Ticket>(xml);
-output.WriteLine(copy!.Priority);
+output.WriteLine(XmlSerializer.Serialize(ticket, byNumber));
 ```
 
 The code produces the following output:
@@ -19,9 +15,8 @@ The code produces the following output:
 ```text
 <Ticket><Id>311</Id><Priority>High</Priority></Ticket>
 <Ticket><Id>311</Id><Priority>2</Priority></Ticket>
-High
 ```
 
-The last call reads the numeric document with the default options, which shows that a number is accepted when reading even though `EnumHandling` is `Name`.
+Reading accepts both forms whatever `EnumHandling` is set to: the second document reads back as `TicketPriority.High` with the default options.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/15_NullAndNil.cs)

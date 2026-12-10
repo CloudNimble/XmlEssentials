@@ -72,6 +72,21 @@ namespace CloudNimble.Text.Xml
         internal const int InlineSlots = 8;
 
         /// <summary>
+        /// How many namespace names the reader keeps before it looks them up through a hash index instead of comparing each.
+        /// </summary>
+        internal const int InternIndexThreshold = 8;
+
+        /// <summary>
+        /// How many bindings in scope make the reader look prefixes up through a hash index instead of searching the stack.
+        /// </summary>
+        /// <remarks>
+        /// Real documents declare up to a few dozen prefixes (an OpenDocument file declares 36 on one tag), and searching
+        /// them is faster than hashing a prefix and needs no memory for an index. A document with thousands of bindings in
+        /// scope would make each search cost thousands of comparisons; below this count a search costs at most this many.
+        /// </remarks>
+        internal const int NamespaceIndexThreshold = 64;
+
+        /// <summary>
         /// <c>_nsDefaultIndex</c> value meaning the default-namespace binding has not been looked up since the bindings last changed.
         /// </summary>
         internal const int NsIndexUnknown = -2;
@@ -163,9 +178,7 @@ namespace CloudNimble.Text.Xml
 
         private bool _incomplete;
 
-        private int _internedUriCount;
-
-        private byte[][]? _internedUris;
+        private XmlInternTable? _interned;
 
         private bool _isEmptyElement;
 
@@ -198,6 +211,12 @@ namespace CloudNimble.Text.Xml
         private int _nsCount;
 
         private int _nsDefaultIndex;
+
+        private Span<int> _nsIndexBuckets;
+
+        private Span<int> _nsIndexHashes;
+
+        private Span<int> _nsIndexNext;
 
         private Int8Buffer _nsPrefixCacheIndexes;
 
@@ -765,8 +784,7 @@ namespace CloudNimble.Text.Xml
             _hasSequence = hasSequence;
             _inAttribute = false;
             _incomplete = false;
-            _internedUriCount = 0;
-            _internedUris = null;
+            _interned = null;
             _isEmptyElement = false;
             _isOnOpenStartTag = false;
             _isFinalBlock = isFinalBlock;
@@ -783,6 +801,9 @@ namespace CloudNimble.Text.Xml
             Unsafe.SkipInit(out _nsBindingsInline);
             _nsCount = 0;
             _nsDefaultIndex = NsIndexUnknown;
+            _nsIndexBuckets = default;
+            _nsIndexHashes = default;
+            _nsIndexNext = default;
             Unsafe.SkipInit(out _nsPrefixCacheIndexes);
             Unsafe.SkipInit(out _nsPrefixCacheLengths);
             _nsPrefixCacheMask = 0;

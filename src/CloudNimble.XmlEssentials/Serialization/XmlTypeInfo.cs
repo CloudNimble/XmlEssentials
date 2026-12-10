@@ -126,18 +126,63 @@ namespace CloudNimble.Text.Xml.Serialization
         /// <param name="options">The serializer options.</param>
         /// <returns>
         /// The local name from <see cref="XmlRootAttribute.ElementName"/>, or the XML name of the type under the
-        /// element naming policy when the attribute gives none; in the namespace from
-        /// <see cref="XmlRootAttribute.Namespace"/>, or <see cref="XmlSerializerOptions.DefaultNamespace"/> when
-        /// the attribute gives none.
+        /// element naming policy when the attribute gives none; in the namespace <see cref="RootNamespace"/> gives.
+        /// Only the attribute on <paramref name="type"/> itself names it, not one on a base type.
         /// </returns>
+        /// <exception cref="InvalidOperationException">
+        /// The <see cref="XmlRootAttribute"/> of <paramref name="type"/>, or of a base type it inherits the namespace
+        /// from, sets <see cref="XmlRootAttribute.InheritNamespace"/> where it cannot.
+        /// </exception>
         /// <remarks>
         /// Every kind of type info uses this one rule, so a type has the same document element whether the
         /// reflection resolver, a generated context, or a converter of the caller's reads and writes it.
         /// </remarks>
         internal static XmlName CreateRootName(Type type, XmlSerializerOptions options)
         {
-            var root = (XmlRootAttribute?)Attribute.GetCustomAttribute(type, typeof(XmlRootAttribute), inherit: true);
-            return new XmlName(XmlTypeNames.ElementName(type, options), root?.Namespace ?? options.DefaultNamespace);
+            return new XmlName(XmlTypeNames.ElementName(type, options), RootNamespace(type, options));
+        }
+
+        /// <summary>
+        /// Returns the namespace of the document element of <paramref name="type"/>.
+        /// </summary>
+        /// <param name="type">The CLR type.</param>
+        /// <param name="options">The serializer options.</param>
+        /// <returns>
+        /// The <see cref="XmlRootAttribute.Namespace"/> of the type's own attribute when it is not <see langword="null"/>;
+        /// the namespace of the base type's document element, by this same rule, when the attribute sets
+        /// <see cref="XmlRootAttribute.InheritNamespace"/>; and otherwise <see cref="XmlSerializerOptions.DefaultNamespace"/>.
+        /// </returns>
+        /// <exception cref="InvalidOperationException">
+        /// An attribute met on the way sets <see cref="XmlRootAttribute.InheritNamespace"/> together with a
+        /// <see cref="XmlRootAttribute.Namespace"/>, or on a type that has no base class to inherit from.
+        /// </exception>
+        /// <remarks>
+        /// A namespace is specified when it is not <see langword="null"/>, so an empty string, no namespace, is one. The
+        /// analyzers of the source generator package report the two refusals by the same rule (XMLESS3100 and XMLESS3101).
+        /// </remarks>
+        internal static string? RootNamespace(Type type, XmlSerializerOptions options)
+        {
+            var current = type;
+            while (true)
+            {
+                var root = (XmlRootAttribute?)Attribute.GetCustomAttribute(current, typeof(XmlRootAttribute), inherit: false);
+                if (root is not { InheritNamespace: true })
+                {
+                    return root?.Namespace ?? options.DefaultNamespace;
+                }
+
+                if (root.Namespace is not null)
+                {
+                    throw new InvalidOperationException($"The type '{current}' sets both {nameof(XmlRootAttribute)}.{nameof(XmlRootAttribute.Namespace)} and {nameof(XmlRootAttribute.InheritNamespace)}. Remove {nameof(XmlRootAttribute.InheritNamespace)}.");
+                }
+
+                if (current.IsValueType || current.BaseType is not { } baseType || baseType == typeof(object))
+                {
+                    throw new InvalidOperationException($"The type '{current}' sets {nameof(XmlRootAttribute)}.{nameof(XmlRootAttribute.InheritNamespace)} and has no base class. Remove {nameof(XmlRootAttribute.InheritNamespace)}.");
+                }
+
+                current = baseType;
+            }
         }
 
         /// <summary>

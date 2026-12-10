@@ -44,21 +44,15 @@ var card = new ContactCard
 
 string xml = XmlSerializer.Serialize(card, options);
 output.WriteLine(xml);
-
-ContactCard read = XmlSerializer.Deserialize<ContactCard>(xml, options)!;
-foreach (XmlNamedValue phone in read.Phones)
-{
-    output.WriteLine($"{phone.Name}: {phone.Value}");
-}
 ```
 
 The code produces the following output:
 
 ```text
 <ContactCard><Work>555-0100</Work><Home>555-0199</Home></ContactCard>
-Work: 555-0100
-Home: 555-0199
 ```
+
+Reading the document back gives each value the name of its element: `Work` with `555-0100`, then `Home` with `555-0199`.
 
 Declare the member as `XmlNamedValue` for one value, or as a collection of it for a sequence. `Name` must be the name of one of the member's elements, and `Value` must be of the type that element holds; anything else throws a `NotSupportedException` when it is written. A `Value` that is `null` is written as an element marked `xsi:nil="true"`. Set `Namespace` only when two of the member's elements have one local name in two namespaces. A value that was read has the namespace its element was declared with.
 

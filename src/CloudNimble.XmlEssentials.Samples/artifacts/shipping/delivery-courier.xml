@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Delivery>
+  <Carrier xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="courier">
+    <Name>Swift Couriers</Name>
+    <Vehicle>Cargo bike</Vehicle>
+  </Carrier>
+  <OrderId>1042</OrderId>
+</Delivery>

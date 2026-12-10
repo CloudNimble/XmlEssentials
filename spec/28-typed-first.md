@@ -126,4 +126,4 @@ Add a dated line here whenever a task finishes or a decision changes.
 
 ---
 
-[Index](README.md) · [Previous: Contract modifiers](27-modifiers.md)
+[Index](README.md) · [Previous: Contract modifiers](27-modifiers.md) · [Next: Diagnostic ids](29-diagnostic-ids.md)

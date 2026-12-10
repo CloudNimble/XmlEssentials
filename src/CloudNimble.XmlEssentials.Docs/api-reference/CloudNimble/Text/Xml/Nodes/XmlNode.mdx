@@ -34,42 +34,7 @@ XML declaration.
 - `DeepClone` copies the node and everything inside it.
 - `ValueKind`, `Parent`, and `NamespaceUri` are available on every node.
 
-```csharp
-const string xml = """
-    <?xml version="1.0" encoding="utf-8"?>
-    <!-- exported nightly -->
-    <Order>
-      <!-- rush -->
-      <Item> Keyboard </Item>
-      <Notes></Notes>
-    </Order>
-    """;
-
-XmlNode order = XmlNode.Parse(xml);
-output.WriteLine(order.ToString());
-
-try
-{
-    XmlNode.Parse("<Order><Item>Keyboard</Order>");
-}
-catch (XmlException ex)
-{
-    output.WriteLine(ex.Message);
-}
-```
-
-The code produces the following output:
-
-```text
-<Order>
-  <!-- rush -->
-  <Item> Keyboard </Item>
-  <Notes></Notes>
-</Order>
-End tag does not match start tag.
-```
-
-The tree keeps the root element with its comments and indentation, and `<Notes></Notes>` keeps its end tag. The declaration and the comment before the root aren't part of it.
+The tree that `Parse` returns keeps the root element with its comments and indentation, and an element written as `<Notes></Notes>` keeps its end tag. The declaration and anything before or after the root aren't part of it. That's what lets the [project file sample](/guides/use-xmlnode#change-a-file-and-save-it) change one version number and write the file back with every other line as it was. Input that isn't well formed throws an `XmlException`, such as `End tag does not match start tag.`
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/30_ChangeWithXmlNode.cs)
 
@@ -82,103 +47,67 @@ synchronized: while one thread changes a tree, no other thread can use it.
 
 ## Examples
 
-### Parse one element from a reader
+### Remove a node with the line it was on
 
-`ParseValue` leaves the reader on the end tag of the element it read, so the loop continues with the next one.
+The sample removes a package reference from a project file. In a tree parsed from an indented file, the line break and indentation before an element are a text node of their own, so the sample removes that node too, when there is one.
 
 ```csharp
-ReadOnlySpan<byte> feed = """<Feed><Entry id="1"><Title>First post</Title></Entry><Entry id="2"><Title>Second post</Title></Entry></Feed>"""u8;
+var project = (XmlElementNode)XmlNode.Parse(File.ReadAllText(path));
 
-var reader = new Utf8XmlReader(feed);
-while (reader.Read())
+foreach (XmlElementNode group in project.OfType<XmlElementNode>())
 {
-    if (reader.TokenType is XmlTokenType.StartElement && reader.LocalNameEquals("Entry"u8))
+    XmlElementNode? reference = group.OfType<XmlElementNode>()
+        .FirstOrDefault(item => item.Attributes["Include"]?.Value == package);
+
+    if (reference is null)
     {
-        var entry = (XmlElementNode)XmlNode.ParseValue(ref reader);
-        entry.SetAttribute("read", "true");
-        output.WriteLine(entry.ToString());
+        continue;
+    }
+
+    // Remove the line break and indentation that start the reference's line too, when the file has them.
+    int index = group.Children.IndexOf(reference);
+    group.Children.RemoveAt(index);
+    if (group.Children.ElementAtOrDefault(index - 1) is XmlTextNode indentation)
+    {
+        group.Children.Remove(indentation);
     }
 }
+
+using FileStream file = File.Create(path);
+using var writer = new Utf8XmlWriter(file, new XmlWriterOptions
+{
+    EmptyElementStyle = XmlEmptyElementStyle.SelfClosingWithSpace,
+    NewLine = "\n",
+    OmitXmlDeclaration = true,
+});
+project.WriteTo(writer);
 ```
 
-The code produces the following output:
+For a copy of `artifacts/build/Contoso.Inventory.Api.csproj` and `Serilog.AspNetCore`, the file now has:
 
 ```xml
-<Entry id="1" read="true"><Title>First post</Title></Entry>
-<Entry id="2" read="true"><Title>Second post</Title></Entry>
-```
-
-### Copy a node with DeepClone
-
-```csharp
-var order = (XmlElementNode)XmlNode.Parse("""<Order><Item sku="KB-1">Keyboard</Item></Order>""");
-XmlElementNode item = order["Item"]!;
-var backorder = new XmlElementNode("Backorder");
-
-try
-{
-    backorder.Add(item);
-}
-catch (XmlException ex)
-{
-    output.WriteLine(ex.Message);
-}
-
-var copy = (XmlElementNode)item.DeepClone();
-copy.SetAttribute("sku", "KB-1B");
-backorder.Add(copy);
-
-output.WriteLine(order.ToString());
-output.WriteLine(backorder.ToString());
-```
-
-The code produces the following output:
-
-```text
-The node already has a parent.
-<Order><Item sku="KB-1">Keyboard</Item></Order>
-<Backorder><Item sku="KB-1B">Keyboard</Item></Backorder>
+  <ItemGroup>
+    <PackageReference Update="Meziantou.Analyzer" Version="3.0.344" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.0" />
+    <PackageReference Include="XmlEssentials" Version="1.0.0" />
+  </ItemGroup>
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/30_ChangeWithXmlNode.cs)
 
+### Copy a node with DeepClone
+
+A node has at most one parent. Adding a node that already has one throws an `XmlException` with the message `The node already has a parent.` To put the same content in two places, add a copy: `DeepClone` copies a node with its attributes and descendants, and the copy has no parent. The [project file sample](/guides/use-xmlnode#change-a-file-and-save-it) adds a package reference that way, as a copy of the last one.
+
 ### Call ToString on nodes that aren't elements
 
-```csharp
-output.WriteLine(new XmlCommentNode(" reviewed ").ToString());
-output.WriteLine(new XmlProcessingInstructionNode("print", "copies=\"2\"").ToString());
-output.WriteLine(new XmlDeclarationNode { Version = "1.1" }.ToString());
-
-try
-{
-    new XmlTextNode("Keyboard").ToString();
-}
-catch (XmlException ex)
-{
-    output.WriteLine($"Text: {ex.Message}");
-}
-
-try
-{
-    new XmlAttributeNode("id", "1042").ToString();
-}
-catch (XmlException ex)
-{
-    output.WriteLine($"Attribute: {ex.Message}");
-}
-```
-
-The code produces the following output:
-
-```text
-<!-- reviewed -->
-<?print copies="2"?>
-<?xml version="1.1" encoding="utf-8"?>
-Text: Text is not allowed at the document level.
-Attribute: Attributes must be written on an open start tag.
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/29_BuildWithXmlNode.cs)
+| Node | `ToString()` |
+| --- | --- |
+| `new XmlCommentNode(" reviewed ")` | `<!-- reviewed -->` |
+| `new XmlProcessingInstructionNode("print", "copies=\"2\"")` | `<?print copies="2"?>` |
+| `new XmlDeclarationNode { Version = "1.1" }` | `<?xml version="1.1" encoding="utf-8"?>` |
+| `new XmlTextNode("Keyboard")` | Throws `XmlException`: `Text is not allowed at the document level.` |
+| `new XmlAttributeNode("id", "1042")` | Throws `XmlException`: `Attributes must be written on an open start tag.` |
 
 ## Best Practices
 

@@ -52,6 +52,10 @@ namespace CloudNimble.Text.Xml
         private bool _disposed;
         private byte[] _extra;
         private int _extraLength;
+        private int _extraNamespaceCount;
+        private Int8Buffer _extraNamespaceInline;
+        private XmlInternTable? _extraNamespaces;
+        private int[] _extraNamespaceStarts = [];
         private bool _isPooled = true;
         private int _nsCacheLength;
         private int _nsCacheStart;
@@ -287,6 +291,9 @@ namespace CloudNimble.Text.Xml
             _rows = [];
             _sourceLength = 0;
             _extraLength = 0;
+            _extraNamespaces = null;
+            _extraNamespaceStarts = [];
+            _extraNamespaceCount = 0;
             _rowCount = 0;
         }
 
@@ -552,7 +559,7 @@ namespace CloudNimble.Text.Xml
         /// This method returns <see langword="false"/> in every case where
         /// <see cref="Parse(ReadOnlySpan{byte}, XmlDocumentOptions)"/> throws an <see cref="XmlException"/>.
         /// </remarks>
-        public static bool TryParse(ReadOnlySpan<byte> xml, XmlDocumentOptions options, out XmlDocument? document)
+        public static bool TryParse(ReadOnlySpan<byte> xml, XmlDocumentOptions options, [NotNullWhen(true)] out XmlDocument? document)
         {
             try
             {
@@ -822,14 +829,14 @@ namespace CloudNimble.Text.Xml
         /// Deep-clones row <paramref name="index"/> into a mutable node.
         /// </summary>
         /// <param name="index">The row index.</param>
-        /// <param name="names">A table of 64 places for the name strings made so far, shared by the whole tree (<see cref="NameString"/>).</param>
+        /// <param name="names">The name strings made so far, shared by the whole tree.</param>
         /// <param name="source">The source of a tree that keeps this document, or null for a copy that does not depend on it.</param>
         /// <returns>The mutable node.</returns>
         /// <remarks>
         /// With a source, an element is made with its name alone and keeps the document: its attributes and
         /// children are made when they are first asked for. With none, everything under it is made now.
         /// </remarks>
-        internal XmlNode CloneRow(int index, string?[] names, XmlNodeSource? source)
+        internal XmlNode CloneRow(int index, XmlNameStrings names, XmlNodeSource? source)
         {
             ref var row = ref _rows[index];
             switch (row.Kind)
@@ -842,31 +849,31 @@ namespace CloudNimble.Text.Xml
                     return new XmlCommentNode(Encoding.UTF8.GetString(Value(in row)));
                 case XmlValueKind.ProcessingInstruction:
                     return new XmlProcessingInstructionNode(
-                        NameString(LocalName(in row), names),
+                        names.Get(LocalName(in row)),
                         Encoding.UTF8.GetString(Value(in row)));
                 case XmlValueKind.Attribute:
                     return new XmlAttributeNode(
-                        NameString(LocalName(in row), names),
+                        names.Get(LocalName(in row)),
                         Encoding.UTF8.GetString(Value(in row)),
-                        NameString(NamespaceUri(in row), names),
-                        NameString(Prefix(in row), names));
+                        names.Get(NamespaceUri(in row)),
+                        names.Get(Prefix(in row)));
                 default:
                     if (source is not null)
                     {
                         // The element keeps the document, and makes its attributes and children when asked.
                         return new XmlElementNode(
-                            NameString(LocalName(in row), names),
-                            NameString(NamespaceUri(in row), names),
-                            NameString(Prefix(in row), names),
+                            names.Get(LocalName(in row)),
+                            names.Get(NamespaceUri(in row)),
+                            names.Get(Prefix(in row)),
                             row.IsEmpty,
                             source,
                             index);
                     }
 
                     var element = new XmlElementNode(
-                        NameString(LocalName(in row), names),
-                        NameString(NamespaceUri(in row), names),
-                        NameString(Prefix(in row), names))
+                        names.Get(LocalName(in row)),
+                        names.Get(NamespaceUri(in row)),
+                        names.Get(Prefix(in row)))
                     {
                         IsEmptyElement = row.IsEmpty,
                     };
@@ -887,7 +894,7 @@ namespace CloudNimble.Text.Xml
         /// never finds one half made (<see cref="XmlElementNode.SetContent"/>). An element with no attributes or
         /// no children is given no list for them, and makes an empty one if it is asked.
         /// </remarks>
-        internal void FillElement(XmlElementNode element, int index, string?[] names, XmlNodeSource? source)
+        internal void FillElement(XmlElementNode element, int index, XmlNameStrings names, XmlNodeSource? source)
         {
             ref var row = ref _rows[index];
             var end = row.EndIndex;
@@ -1129,12 +1136,76 @@ namespace CloudNimble.Text.Xml
         }
 
         /// <summary>
+        /// Returns the document offset of a namespace URI that is not in the owned payload, copying it to the extra
+        /// buffer only the first time it is seen.
+        /// </summary>
+        /// <param name="utf8">The namespace URI, which is not empty.</param>
+        /// <returns>An offset for <see cref="Slice"/>.</returns>
+        /// <remarks>
+        /// Most documents have one or two such URIs: the namespace of <c>xmlns</c> declarations and of <c>xml:</c>
+        /// attributes, which the reader reports from arrays of its own. The first two copies are found by comparing them,
+        /// and a table (<see cref="XmlInternTable"/>) is made only for a third, so those documents allocate nothing for it.
+        /// </remarks>
+        internal int LocateExtraNamespace(ReadOnlySpan<byte> utf8)
+        {
+            if (_extraNamespaces is null)
+            {
+                for (var i = 0; i < _extraNamespaceCount; i++)
+                {
+                    if (utf8.SequenceEqual(Slice(_extraNamespaceInline[i], _extraNamespaceInline[i + 2])))
+                    {
+                        return _extraNamespaceInline[i];
+                    }
+                }
+
+                if (_extraNamespaceCount < 2)
+                {
+                    var start = _sourceLength + AppendExtra(utf8);
+                    _extraNamespaceInline[_extraNamespaceCount] = start;
+                    _extraNamespaceInline[_extraNamespaceCount + 2] = utf8.Length;
+                    _extraNamespaceCount++;
+                    return start;
+                }
+
+                _extraNamespaces = new XmlInternTable();
+                _extraNamespaceStarts = new int[4];
+                for (var i = 0; i < 2; i++)
+                {
+                    _extraNamespaces.Intern(Slice(_extraNamespaceInline[i], _extraNamespaceInline[i + 2]), owned: null);
+                    _extraNamespaceStarts[i] = _extraNamespaceInline[i];
+                }
+            }
+
+            var count = _extraNamespaces.Count;
+            var index = _extraNamespaces.Intern(utf8, owned: null);
+            if (index == count)
+            {
+                if (index == _extraNamespaceStarts.Length)
+                {
+                    Array.Resize(ref _extraNamespaceStarts, Math.Max(4, index * 2));
+                }
+
+                _extraNamespaceStarts[index] = _sourceLength + AppendExtra(utf8);
+            }
+
+            return _extraNamespaceStarts[index];
+        }
+
+        /// <summary>
         /// Returns the document offset of a namespace URI, reusing the previous copy when it repeats.
         /// </summary>
         /// <param name="utf8">The namespace URI reported by the tokenizer.</param>
         /// <returns>An offset for <see cref="Slice"/>.</returns>
         /// <remarks>
-        /// Sibling elements almost always share a namespace, so one cached copy removes a per-element append.
+        /// <para>
+        /// Sibling elements almost always share a namespace, so the last URI is checked first.
+        /// </para>
+        /// <para>
+        /// A URI that is not in the owned payload, because references in it were expanded or the document was read
+        /// from a reader, is copied to the extra buffer once and found again by its bytes
+        /// (<see cref="LocateExtraNamespace"/>). An element names its namespace with a prefix of a few bytes, so a
+        /// copy for each element would let a small document that declares long URIs hold far more memory than its size.
+        /// </para>
         /// </remarks>
         internal int LocateNamespace(ReadOnlySpan<byte> utf8)
         {
@@ -1148,45 +1219,12 @@ namespace CloudNimble.Text.Xml
                 return _nsCacheStart;
             }
 
-            _nsCacheStart = Locate(utf8);
+            var offset = Unsafe.ByteOffset(
+                ref MemoryMarshal.GetArrayDataReference(_source),
+                ref MemoryMarshal.GetReference(utf8));
+            _nsCacheStart = (nuint)offset < (nuint)_sourceLength ? (int)offset : LocateExtraNamespace(utf8);
             _nsCacheLength = utf8.Length;
             return _nsCacheStart;
-        }
-
-        /// <summary>
-        /// Returns a name, a prefix or a namespace URI as a string, giving the same string for the same bytes.
-        /// </summary>
-        /// <param name="utf8">The UTF-8 bytes.</param>
-        /// <param name="names">The table of 64 places that holds the strings made so far.</param>
-        /// <returns>The string.</returns>
-        /// <remarks>
-        /// A document repeats a small set of names, and a tree made from it would otherwise hold one string for
-        /// every element. The strings are kept by a hash of their bytes, where a new name takes the place of the
-        /// one that was there. A name outside ASCII is not kept. The table belongs to the tree that is being
-        /// made, not to the document, so a document that no tree is made from carries nothing for it.
-        /// </remarks>
-        internal static string NameString(ReadOnlySpan<byte> utf8, string?[] names)
-        {
-            if (utf8.IsEmpty)
-            {
-                return string.Empty;
-            }
-
-            var hash = 2166136261u;
-            foreach (var value in utf8)
-            {
-                hash = (hash ^ value) * 16777619u;
-            }
-
-            ref var place = ref names[hash & 63];
-            if (place is { } kept && Ascii.Equals(utf8, kept))
-            {
-                return kept;
-            }
-
-            var name = Encoding.UTF8.GetString(utf8);
-            place = name;
-            return name;
         }
 
         /// <summary>
@@ -1507,7 +1545,7 @@ namespace CloudNimble.Text.Xml
             var attributeEnd = index + 1 + row.AttributeCount;
             if (row.AttributeCount == 0 && end - attributeEnd == 1 && _rows[attributeEnd].Kind is XmlValueKind.Text)
             {
-                writer.WriteCompleteElementUtf8(LocalName(in row), Prefix(in row), NamespaceUri(in row), Value(in _rows[attributeEnd]));
+                writer.WriteCompleteElementUtf8(LocalName(in row), Prefix(in row), NamespaceUri(in row), Value(in _rows[attributeEnd]), this, row.NsStart);
                 return;
             }
 
@@ -1533,7 +1571,7 @@ namespace CloudNimble.Text.Xml
 
             if (!declared)
             {
-                writer.EnsureElementNamespace(elementPrefix, elementNs);
+                writer.EnsureElementNamespace(elementPrefix, elementNs, this, row.NsStart);
             }
 
             WriteAttributesAndChildren(index, writer, true);
@@ -1617,7 +1655,7 @@ namespace CloudNimble.Text.Xml
                     continue;
                 }
 
-                writer.WriteStartAttributeUtf8(LocalName(in attribute), Prefix(in attribute), NamespaceUri(in attribute));
+                writer.WriteStartAttributeUtf8(LocalName(in attribute), Prefix(in attribute), NamespaceUri(in attribute), this, attribute.NsStart);
                 writer.WriteStringValue(Value(in attribute));
                 writer.WriteEndAttribute();
             }

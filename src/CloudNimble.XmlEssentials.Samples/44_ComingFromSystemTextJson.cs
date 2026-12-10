@@ -12,80 +12,79 @@ namespace CloudNimble.XmlEssentials.Samples
     public static class ComingFromSystemTextJson
     {
 
+        #region Fields
+
+        /// <summary>
+        /// The options of the catalog API, set the way <c>JsonSerializerOptions</c> is set, created once and reused.
+        /// </summary>
+        private static readonly XmlSerializerOptions s_api = new()
+        {
+            DefaultIgnoreCondition = XmlIgnoreCondition.WhenWritingNull,
+            NewLine = "\n",
+            PropertyNamingPolicy = XmlNamingPolicy.CamelCase,
+            WriteIndented = true,
+        };
+
+        #endregion
+
         #region Public Methods
 
         /// <summary>
-        /// Serializes a <see langword="null"/> string and an empty string, which XML writes differently, and reads both back.
+        /// Changes the price of a catalog item stored in the API's camel-case format.
         /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void NullAndEmpty(TextWriter output)
+        /// <param name="path">The path of the item, such as a copy of <c>artifacts/catalog/catalog-item-7.xml</c>.</param>
+        /// <param name="price">The new price.</param>
+        /// <exception cref="InvalidDataException">The file holds a nil item.</exception>
+        public static void Run(string path, decimal price)
         {
-            var item = new CatalogItem { Id = 7, Description = null, DisplayName = "" };
+            CatalogItem item = XmlSerializer.Deserialize<CatalogItem>(File.ReadAllBytes(path), s_api)
+                ?? throw new InvalidDataException("The file holds a nil item.");
 
-            var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" };
-            string xml = XmlSerializer.Serialize(item, options);
-            output.WriteLine(xml);
+            item.UnitPrice = price;
 
-            CatalogItem? copy = XmlSerializer.Deserialize<CatalogItem>(xml, options);
-            output.WriteLine($"Description is null: {copy!.Description is null}");
-            output.WriteLine($"DisplayName is empty: {copy.DisplayName == ""}");
+            using FileStream file = File.Create(path);
+            XmlSerializer.Serialize(file, item, s_api);
         }
 
         /// <summary>
-        /// Serializes and deserializes with options set the way <c>JsonSerializerOptions</c> is set.
+        /// Reads a catalog item with no class, from a document, where the type of each value comes from the method that reads it.
         /// </summary>
+        /// <param name="path">The path of the item, such as <c>artifacts/catalog/catalog-item-7.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void Run(TextWriter output)
+        public static void CheckStock(string path, TextWriter output)
         {
-            var item = new CatalogItem
-            {
-                Id = 7,
-                DisplayName = "Desk lamp",
-                UnitPrice = 34.95m,
-                InStock = true,
-                Description = null,
-                Tags = ["office", "lighting"],
-            };
+            using FileStream file = File.OpenRead(path);
+            using XmlDocument document = XmlDocument.Parse(file);
+            XmlElement unitPrice = document.RootElement.GetChild("unitPrice");
+            XmlElement inStock = document.RootElement.GetChild("inStock");
 
-            var options = new XmlSerializerOptions
-            {
-                DefaultIgnoreCondition = XmlIgnoreCondition.WhenWritingNull,
-                NewLine = "\n",
-                PropertyNamingPolicy = XmlNamingPolicy.CamelCase,
-                WriteIndented = true,
-            };
-
-            string xml = XmlSerializer.Serialize(item, options);
-            output.WriteLine(xml);
-
-            CatalogItem? copy = XmlSerializer.Deserialize<CatalogItem>(xml, options);
-            output.WriteLine($"{copy!.DisplayName}: {copy.Tags.Count} tags");
+            output.WriteLine($"unitPrice holds the text '{unitPrice.GetString()}', and GetDecimal reads {unitPrice.GetDecimal()}");
+            output.WriteLine($"inStock holds the text '{inStock.GetString()}', and GetBoolean reads {inStock.GetBoolean()}");
+            output.WriteLine($"Ten cost {unitPrice.GetDecimal() * 10}");
         }
 
         /// <summary>
-        /// Reads numbers and Booleans from a document. XML stores both as text, so the type comes from the method you call.
+        /// Reads a draft item whose description is nil and whose display name is empty, which XML tells apart.
         /// </summary>
+        /// <param name="path">The path of the item, such as <c>artifacts/catalog/catalog-item-draft.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void TextValues(TextWriter output)
+        /// <exception cref="InvalidDataException">The file holds a nil item.</exception>
+        public static void ReadDraft(string path, TextWriter output)
         {
-            using XmlDocument document = XmlDocument.Parse("""<Reading sensor="A7"><Count>3</Count><Active>true</Active></Reading>""");
-            XmlElement reading = document.RootElement;
+            CatalogItem item = XmlSerializer.Deserialize<CatalogItem>(File.ReadAllBytes(path), s_api)
+                ?? throw new InvalidDataException("The file holds a nil item.");
 
-            XmlElement count = reading.GetChild("Count");
-            output.WriteLine($"Count is {count.ValueKind}: text '{count.GetString()}', number {count.GetInt32() + 1}");
-
-            XmlElement active = reading.GetChild("Active");
-            output.WriteLine($"Active is {active.ValueKind}: text '{active.GetString()}', Boolean {active.GetBoolean()}");
-
-            XmlElement sensor = reading.GetAttribute("sensor");
-            output.WriteLine($"sensor is {sensor.ValueKind}: text '{sensor.GetString()}'");
+            output.WriteLine($"Item {item.Id}");
+            output.WriteLine($"Description is null: {item.Description is null}");
+            output.WriteLine($"DisplayName is empty: {item.DisplayName == ""}");
         }
 
         /// <summary>
-        /// Serializes an <see cref="Article"/> whose attributes choose a root name, a namespace, an XML attribute, element text, and a wrapped list.
+        /// Writes an <see cref="Article"/> whose attributes choose a root name, a namespace, an XML attribute, element text, and
+        /// a wrapped list.
         /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void XmlShapes(TextWriter output)
+        /// <param name="path">The path of the file to write.</param>
+        public static void WriteArticle(string path)
         {
             var article = new Article
             {
@@ -95,8 +94,8 @@ namespace CloudNimble.XmlEssentials.Samples
                 Tags = ["xml", "dotnet"],
             };
 
-            var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" };
-            output.WriteLine(XmlSerializer.Serialize(article, options));
+            using FileStream file = File.Create(path);
+            XmlSerializer.Serialize(file, article, new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" });
         }
 
         #endregion

@@ -16,7 +16,8 @@ namespace CloudNimble.Text.Xml.Serialization
         Never = 0,
 
         /// <summary>
-        /// A member that is always ignored, on both serialization and deserialization.
+        /// A member that is always ignored, on both serialization and deserialization. A constructor parameter of the
+        /// same name is given the default of its type. On a required member it is refused when the type is first used.
         /// </summary>
         Always = 1,
 
@@ -26,7 +27,9 @@ namespace CloudNimble.Text.Xml.Serialization
         WhenWritingDefault = 2,
 
         /// <summary>
-        /// A member that is not written when its value is <see langword="null"/>.
+        /// A member that is not written when its value is <see langword="null"/>. A member that is required and whose element
+        /// is never nil (<c>IsNullable = false</c>) refuses a null instead, because a document may neither leave it out nor
+        /// mark it nil.
         /// </summary>
         WhenWritingNull = 3,
 
@@ -37,7 +40,8 @@ namespace CloudNimble.Text.Xml.Serialization
 
         /// <summary>
         /// A member that is never read and is still written. A document that gives it is accepted, and what it gives is
-        /// skipped. A constructor parameter of the same name is still filled.
+        /// skipped. A constructor parameter of the same name is still filled. On a required member that no constructor
+        /// parameter fills it is refused when the type is first used.
         /// </summary>
         WhenReading = 5,
 

@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using CloudNimble.Text.Xml;
 using CloudNimble.Text.Xml.Serialization;
+using CloudNimble.XmlEssentials.Tests.Converters;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 

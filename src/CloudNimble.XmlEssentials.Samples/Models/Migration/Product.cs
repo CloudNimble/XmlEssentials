@@ -7,7 +7,7 @@ namespace CloudNimble.XmlEssentials.Samples.Models.Migration
     /// The <c>Product</c> type of the <c>System.Text.Xml</c> proposal's polymorphism example. The element name tells the derived types apart.
     /// </summary>
     [XmlPolymorphic]
-    [XmlDerivedType<Book>("Book")]
+    [XmlDerivedType<Book>]
     [XmlDerivedType<Dvd>("DVD")]
     public class Product
     {

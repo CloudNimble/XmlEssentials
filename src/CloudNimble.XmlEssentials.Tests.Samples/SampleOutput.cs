@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading.Tasks;
 
 namespace CloudNimble.XmlEssentials.Tests.Samples
 {
@@ -21,7 +22,27 @@ namespace CloudNimble.XmlEssentials.Tests.Samples
         {
             using var writer = new StringWriter { NewLine = "\n" };
             sample(writer);
-            var text = writer.ToString();
+            return Trim(writer.ToString());
+        }
+
+        /// <summary>
+        /// Runs an asynchronous <paramref name="sample"/> against a writer that ends lines with a line feed.
+        /// </summary>
+        /// <param name="sample">The sample's entry point.</param>
+        /// <returns>A task that, when awaited, produces everything the sample printed, without the final line end.</returns>
+        public static async Task<string> CaptureAsync(Func<TextWriter, Task> sample)
+        {
+            using var writer = new StringWriter { NewLine = "\n" };
+            await sample(writer);
+            return Trim(writer.ToString());
+        }
+
+        #endregion
+
+        #region Private Methods
+
+        private static string Trim(string text)
+        {
             return text.EndsWith('\n') ? text[..^1] : text;
         }
 

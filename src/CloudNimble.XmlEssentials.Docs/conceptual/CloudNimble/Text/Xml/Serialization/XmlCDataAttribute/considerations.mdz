@@ -1,5 +1,7 @@
 - `[XmlCData]` follows the rules of `[XmlText]`. A type can have one member with either attribute, and it can't also have members mapped to child elements. The serializer throws `NotSupportedException` otherwise.
 - The member must have a simple type: a type with a built-in value converter, an enumeration, or the nullable form of either.
+- The section holds the text the member would hold with `[XmlText]`: what its converter writes, in the schema form of the value. A `double` of 1.5 is `<![CDATA[1.5]]>` and a `DateTime` is `<![CDATA[2026-03-14T09:30:00Z]]>` whatever the culture of the thread, so the value reads back. A converter on the member or in `XmlSerializerOptions.Converters` is used as it is for text. A converter that writes an element, an attribute, a comment, or a processing instruction makes the serializer throw `XmlException`, because a CDATA section can hold only text.
+- A character that XML allows only as a character reference, such as U+0001 in XML 1.1, can't be written in a CDATA section, and the serializer throws `XmlException`.
 - The attribute affects writing only. When reading, escaped text and CDATA sections are accepted alike, so `<Script>a &lt; b</Script>` gives the same value as the CDATA form.
 - A value that contains `]]>` is split at each `]]>` and written as several sections: `a]]>b` is written as `<![CDATA[a]]]]><![CDATA[>b]]>`. A reader joins them again, and the value reads back as it was.
 - A `null` value writes no content, which leaves the element empty.

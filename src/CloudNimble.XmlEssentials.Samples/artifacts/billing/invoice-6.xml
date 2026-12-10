@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Invoice xmlns="urn:example:billing" xmlns:a="urn:example:audit" number="6" a:revision="1">
+  <Customer>Fabrikam</Customer>
+  <s:Note xmlns:s="urn:example:shipping">Ring the bell</s:Note>
+</Invoice>

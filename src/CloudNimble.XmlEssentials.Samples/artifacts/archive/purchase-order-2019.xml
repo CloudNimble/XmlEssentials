@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<purchaseOrder xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" id="1042">
+  <customer>Contoso Pharmacy</customer>
+  <items>
+    <item sku="KB-101">Wireless keyboard</item>
+    <item sku="MS-220">Ergonomic mouse</item>
+    <item sku="MN-270">27-inch monitor</item>
+  </items>
+</purchaseOrder>

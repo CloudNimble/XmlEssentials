@@ -27,30 +27,45 @@ The serializer is built to be called from many threads with shared options, as `
 
 Call the static `XmlSerializer` methods from any thread. Create one `XmlSerializerOptions` instance, keep it in a static field or register it as a singleton, and pass it to every call. The converters and type metadata that the options resolve are cached on the instance, so a new instance for each call repeats that work. This is the same guidance as for `JsonSerializerOptions`.
 
-```csharp
-var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-var results = new string[4];
+The following sample keeps its options in a static field:
 
-Parallel.For(0, results.Length, i =>
+```csharp
+private static readonly XmlSerializerOptions s_orders = new();
+```
+
+It totals several purchase orders at once, each file on its own thread, all with that one instance:
+
+```csharp
+var totals = new decimal[paths.Length];
+
+Parallel.For(0, paths.Length, i =>
 {
-    var person = new Person { Name = $"Worker {i}", Age = 30 + i };
-    results[i] = XmlSerializer.Serialize(person, options);
+    using FileStream file = File.OpenRead(paths[i]);
+    PurchaseOrder order = XmlSerializer.Deserialize<PurchaseOrder>(file, s_orders)
+        ?? throw new InvalidDataException($"{Path.GetFileName(paths[i])} holds a nil order.");
+
+    totals[i] = order.Lines.Sum(line => line.Quantity * line.UnitPrice);
 });
 
-foreach (string xml in results)
+for (int i = 0; i < paths.Length; i++)
 {
-    output.WriteLine(xml);
+    output.WriteLine($"{Path.GetFileName(paths[i])}: {totals[i]}");
 }
+
+output.WriteLine($"All orders: {totals.Sum()}");
 ```
 
-The code produces the following output:
+For four files in `artifacts/orders/`, one of them an order of 150 lines, the code produces the following output:
 
-```xml
-<Person><Name>Worker 0</Name><Age>30</Age></Person>
-<Person><Name>Worker 1</Name><Age>31</Age></Person>
-<Person><Name>Worker 2</Name><Age>32</Age></Person>
-<Person><Name>Worker 3</Name><Age>33</Age></Person>
+```text
+purchase-order.xml: 1465.28
+purchase-order-partner-v2.xml: 1053.00
+purchase-order-duplicate-customer.xml: 479.60
+purchase-order-large.xml: 112635.69
+All orders: 115633.57
 ```
+
+Each thread writes only its own slot of `totals`, so the output is in the order of the files, whichever thread finishes first. A file that holds a nil order fails the whole batch: `Parallel.For` throws an `AggregateException` whose one inner exception is the `InvalidDataException`.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/39_SecurityAndThreadSafety.cs)
 
@@ -66,44 +81,9 @@ An `XmlSerializerOptions` instance can be changed until it is used. The first ca
 
 This "freezing" is what makes sharing safe: the cached metadata was built from the settings, so the settings can't change underneath it.
 
-To get options that differ from a read-only instance, copy it. The copy can be changed, and it shares no cached state with the original.
+After the sample above has read its first order, `s_orders.IsReadOnly` is `true`, and `s_orders.WriteIndented = true` throws `InvalidOperationException` with the message `This XmlSerializerOptions instance is read-only.`
 
-```csharp
-var person = new Person { Name = "Ada", Age = 36 };
-var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-output.WriteLine($"Before first use: IsReadOnly = {options.IsReadOnly}");
-
-XmlSerializer.Serialize(person, options);
-output.WriteLine($"After first use:  IsReadOnly = {options.IsReadOnly}");
-
-try
-{
-    options.WriteIndented = true;
-}
-catch (InvalidOperationException ex)
-{
-    output.WriteLine(ex.Message);
-}
-
-var indented = new XmlSerializerOptions(options) { WriteIndented = true, NewLine = "\n" };
-output.WriteLine($"The copy:         IsReadOnly = {indented.IsReadOnly}");
-output.WriteLine(XmlSerializer.Serialize(person, indented));
-```
-
-The code produces the following output:
-
-```text
-Before first use: IsReadOnly = False
-After first use:  IsReadOnly = True
-This XmlSerializerOptions instance is read-only.
-The copy:         IsReadOnly = False
-<Person>
-  <Name>Ada</Name>
-  <Age>36</Age>
-</Person>
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/39_SecurityAndThreadSafety.cs)
+To get options that differ from a read-only instance, copy it: `new XmlSerializerOptions(s_orders) { WriteIndented = true }`. The copy can be changed, and it shares no cached state with the original.
 
 <Warning>
 Setting properties isn't synchronized. Finish configuring an options instance on one thread before another thread can see it. Assign it to a static field or register it only after the last property is set.

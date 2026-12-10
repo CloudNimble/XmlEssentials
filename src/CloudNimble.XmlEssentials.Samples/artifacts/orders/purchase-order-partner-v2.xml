@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sent by a partner whose system is on version 2 of the order format. -->
+<PurchaseOrder schemaVersion="2">
+  <Customer>Wingtip Toys</Customer>
+  <Id>2210</Id>
+  <Priority>Rush</Priority>
+  <Line>
+    <Sku>HS-115</Sku>
+    <Description>Noise-cancelling headset</Description>
+    <Quantity>12</Quantity>
+    <UnitPrice>79.00</UnitPrice>
+    <GiftWrap>true</GiftWrap>
+  </Line>
+  <Line>
+    <Sku>CB-005</Sku>
+    <Description>HDMI cable, 2 m</Description>
+    <Quantity>12</Quantity>
+    <UnitPrice>8.75</UnitPrice>
+  </Line>
+  <Warehouse>SEA-2</Warehouse>
+</PurchaseOrder>

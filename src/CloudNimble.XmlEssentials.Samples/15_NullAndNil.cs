@@ -1,4 +1,3 @@
-using System;
 using System.IO;
 using CloudNimble.Text.Xml;
 using CloudNimble.Text.Xml.Serialization;
@@ -26,10 +25,6 @@ namespace CloudNimble.XmlEssentials.Samples
 
             string xml = XmlSerializer.Serialize(contact, options);
             output.WriteLine(xml);
-
-            Contact? copy = XmlSerializer.Deserialize<Contact>(xml, options);
-            output.WriteLine($"Nickname is null: {copy!.Nickname is null}");
-            output.WriteLine($"Age is null: {copy.Age is null}");
         }
 
         /// <summary>
@@ -44,11 +39,7 @@ namespace CloudNimble.XmlEssentials.Samples
             output.WriteLine(XmlSerializer.Serialize(ticket, byName));
 
             var byNumber = new XmlSerializerOptions { OmitXmlDeclaration = true, EnumHandling = XmlEnumHandling.Integer };
-            string xml = XmlSerializer.Serialize(ticket, byNumber);
-            output.WriteLine(xml);
-
-            Ticket? copy = XmlSerializer.Deserialize<Ticket>(xml);
-            output.WriteLine(copy!.Priority);
+            output.WriteLine(XmlSerializer.Serialize(ticket, byNumber));
         }
 
         /// <summary>
@@ -69,30 +60,26 @@ namespace CloudNimble.XmlEssentials.Samples
         }
 
         /// <summary>
-        /// Reads the three shapes a document can give a member: left out, empty, and nil.
+        /// Reads a CRM export whose contacts give a member each of the shapes a document can: present, left out, empty, and nil.
         /// </summary>
+        /// <param name="path">The path of the export, such as <c>artifacts/crm/contacts.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void ReadShapes(TextWriter output)
+        public static void ReadShapes(string path, TextWriter output)
         {
-            Contact? omitted = XmlSerializer.Deserialize<Contact>(
-                "<Contact><Name>Ada</Name></Contact>");
-            output.WriteLine($"Omitted: {Describe(omitted!.Nickname)}");
-
-            Contact? empty = XmlSerializer.Deserialize<Contact>(
-                "<Contact><Name>Ada</Name><Nickname /></Contact>");
-            output.WriteLine($"Empty: {Describe(empty!.Nickname)}");
-
-            Contact? nil = XmlSerializer.Deserialize<Contact>(
-                """<Contact xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><Name>Ada</Name><Nickname xsi:nil="true" /></Contact>""");
-            output.WriteLine($"Nil: {Describe(nil!.Nickname)}");
-
             try
             {
-                XmlSerializer.Deserialize<Contact>("<Contact><Name>Ada</Name><Age /></Contact>");
+                using FileStream file = File.OpenRead(path);
+                ContactList export = XmlSerializer.Deserialize<ContactList>(file)
+                    ?? throw new XmlException("The contact list is nil.");
+
+                foreach (Contact contact in export.Contacts)
+                {
+                    output.WriteLine($"{contact.Name}: nickname {Describe(contact.Nickname)}, age {contact.Age?.ToString() ?? "unknown"}");
+                }
             }
             catch (XmlException ex)
             {
-                output.WriteLine($"Empty number: {ex.Message}");
+                output.WriteLine($"Rejected {Path.GetFileName(path)}: {ex.Message}");
             }
         }
 

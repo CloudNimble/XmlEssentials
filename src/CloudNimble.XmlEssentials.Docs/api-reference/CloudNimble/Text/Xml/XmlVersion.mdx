@@ -28,52 +28,18 @@ Specifies the version of the XML recommendation that is in force for a document.
 
 `XmlVersion` names the version of XML whose rules apply to a document. You meet it in two places.
 
-**When you read,** you don't set it. `Utf8XmlReader` takes the version from the XML declaration, reports it in `Utf8XmlReader.Version`, and applies that version's rules to the rest of the document. A document with no declaration is XML 1.0.
+**When you read,** you don't set it. `Utf8XmlReader` takes the version from the XML declaration, reports it in `Utf8XmlReader.Version`, and applies that version's rules to the rest of the document. A document with no declaration is XML 1.0. The same bytes can read differently: U+0085 (next line) in text is an ordinary character in XML 1.0, and a line end, read as a line feed, in XML 1.1.
 
-```csharp
-var reader = new Utf8XmlReader("<?xml version=\"1.1\" encoding=\"utf-8\" standalone=\"yes\"?><Note>one\u0085two</Note>"u8);
-output.WriteLine($"Before the first read: {reader.Version}");
+| | XML 1.0 | XML 1.1 |
+| --- | --- | --- |
+| U+0085 and U+2028 in text | Ordinary characters. | Line ends, read as a line feed. |
+| Control characters U+0001 to U+001F (other than tab, line feed, and carriage return) | Not allowed, even as a character reference. | Allowed only as a character reference such as `&#x1;`. |
+| Control characters U+007F to U+009F (other than U+0085) | Allowed. | Allowed only as a character reference such as `&#x7F;`. |
+| `xmlns:p=""` | An error. | Removes the binding of the prefix `p`. |
 
-reader.Read();
-output.WriteLine($"{reader.TokenType}: {reader.Version}");
+**When you write,** you choose it with `XmlWriterOptions.Version`. The writer puts the version in the declaration and applies that version's character rules to what you write. With `XmlVersion.Version11`, the text `"bell\u0007 next line\u0085end"` is written as `<?xml version="1.1" encoding="utf-8"?><Note>bell&#x7; next line&#x85;end</Note>`. With the default, `XmlVersion.Version10`, writing U+0007 throws `Illegal character in XML value.`
 
-reader.Read();
-reader.Read();
-output.WriteLine($"XML 1.1 text: {Escape(reader.GetString())}");
-
-reader = new Utf8XmlReader("<Note>one\u0085two</Note>"u8);
-reader.Read();
-reader.Read();
-output.WriteLine($"XML 1.0 text: {Escape(reader.GetString())} ({reader.Version})");
-```
-
-```text
-Before the first read: Version10
-XmlDeclaration: Version11
-XML 1.1 text: one\ntwo
-XML 1.0 text: one\u0085two (Version10)
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/21_ReadMarkupAndHandleErrors.cs)
-
-**When you write,** you choose it with `XmlWriterOptions.Version`. The writer puts the version in the declaration and applies that version's character rules to what you write.
-
-```csharp
-var buffer = new ArrayBufferWriter<byte>();
-
-using (var writer = new Utf8XmlWriter(buffer, new XmlWriterOptions { Version = XmlVersion.Version11 }))
-{
-    writer.WriteElementString("Note", "bell\u0007 next line\u0085end");
-}
-
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
-```
-
-```text
-<?xml version="1.1" encoding="utf-8"?><Note>bell&#x7; next line&#x85;end</Note>
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/24_WriteNamespacesAndMarkup.cs)
+See [The XML declaration and XML 1.0 or 1.1](/guides/use-utf8xmlreader#the-xml-declaration-and-xml-10-or-11) and [Write XML 1.1](/guides/use-utf8xmlwriter#write-xml-11).
 
 ## Remarks
 

@@ -13,6 +13,7 @@ namespace CloudNimble.Text.Xml.Serialization
     /// <remarks>
     /// Source-generated contexts call these methods. This class is analogous to <c>JsonMetadataServices</c> in <c>System.Text.Json</c>.
     /// </remarks>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public static class XmlMetadataServices
     {
 
@@ -309,6 +310,7 @@ namespace CloudNimble.Text.Xml.Serialization
         /// was given. Generated code uses this method so that an error reads the same whether a write fast path
         /// or the serializer found it.
         /// </remarks>
+        [EditorBrowsable(EditorBrowsableState.Never)]
         public static XmlException CreateException(string message)
         {
             ArgumentNullException.ThrowIfNull(message);
@@ -502,6 +504,7 @@ namespace CloudNimble.Text.Xml.Serialization
         /// <exception cref="ArgumentNullException">
         /// <paramref name="options"/> or <paramref name="converter"/> is <see langword="null"/>.
         /// </exception>
+        [EditorBrowsable(EditorBrowsableState.Never)]
         public static XmlTypeInfo<T> CreateValueInfo<T>(XmlSerializerOptions options, XmlConverter<T> converter)
         {
             ArgumentNullException.ThrowIfNull(options);
@@ -576,15 +579,17 @@ namespace CloudNimble.Text.Xml.Serialization
 
 #if NET11_0_OR_GREATER
         /// <summary>
-        /// Tells the serializer that a generic derived type of a closed type takes the type arguments of that closed
-        /// type. Source-generated code calls this method.
+        /// Tells the serializer which construction of a generic derived type of a closed type derives from that
+        /// closed type. Source-generated code calls this method.
         /// </summary>
         /// <typeparam name="TClosed">The closed type, with its type arguments.</typeparam>
-        /// <typeparam name="TDerived">The derived type, with the same type arguments.</typeparam>
+        /// <typeparam name="TDerived">The derived type, with the type arguments it passes to <typeparamref name="TClosed"/>.</typeparam>
         /// <remarks>
-        /// The compiler lists a generic derived type of a closed type without its type arguments. A generic type
-        /// cannot be given its arguments at run time under Native AOT, so the context names the constructed type.
-        /// A closed type needs .NET 11, so the method exists only there.
+        /// The compiler lists a generic derived type of a closed type without its type arguments. The arguments
+        /// are the ones it passes to the closed type, in whatever order and shape: for
+        /// <c>class Flip&lt;A, B&gt; : Duo&lt;B, A&gt;</c> and <c>Duo&lt;int, string&gt;</c> they are
+        /// <c>Flip&lt;string, int&gt;</c>. A generic type cannot be given its arguments at run time under Native
+        /// AOT, so the context names the constructed type. A closed type needs .NET 11, so the method exists only there.
         /// </remarks>
         [EditorBrowsable(EditorBrowsableState.Never)]
         public static void RegisterClosedDerivedType<TClosed, TDerived>()
@@ -643,6 +648,7 @@ namespace CloudNimble.Text.Xml.Serialization
         /// <remarks>
         /// The method calls <see cref="XmlConverter{T}.Write"/> on the converter of <paramref name="typeInfo"/>. It does not write the start tag or the end tag.
         /// </remarks>
+        [EditorBrowsable(EditorBrowsableState.Never)]
         public static void Write<T>(Utf8XmlWriter writer, T value, XmlTypeInfo<T> typeInfo)
         {
             ArgumentNullException.ThrowIfNull(writer);
@@ -663,6 +669,7 @@ namespace CloudNimble.Text.Xml.Serialization
         /// <exception cref="ArgumentNullException">
         /// <paramref name="writer"/> or <paramref name="typeInfo"/> is <see langword="null"/>.
         /// </exception>
+        [EditorBrowsable(EditorBrowsableState.Never)]
         public static void WriteAttribute<T>(Utf8XmlWriter writer, XmlName name, T value, XmlTypeInfo<T> typeInfo)
         {
             ArgumentNullException.ThrowIfNull(writer);
@@ -691,6 +698,37 @@ namespace CloudNimble.Text.Xml.Serialization
         {
             ArgumentNullException.ThrowIfNull(writer);
             XmlConverterHelpers.WriteCDataSections(writer, text);
+        }
+
+        /// <summary>
+        /// Writes the specified value as CDATA: the text the converter of the specified metadata writes for it as the
+        /// content of an element, in as many sections as it takes.
+        /// </summary>
+        /// <typeparam name="T">
+        /// The type of the value to write.
+        /// </typeparam>
+        /// <param name="writer">The writer to write to, inside an element.</param>
+        /// <param name="value">The value to write.</param>
+        /// <param name="typeInfo">The metadata for type <typeparamref name="T"/>.</param>
+        /// <exception cref="ArgumentNullException">
+        /// <paramref name="writer"/> or <paramref name="typeInfo"/> is <see langword="null"/>.
+        /// </exception>
+        /// <exception cref="XmlException">
+        /// The converter writes markup, which a CDATA section cannot hold, or text that holds a character a CDATA
+        /// section cannot hold.
+        /// </exception>
+        /// <remarks>
+        /// The text is the text <see cref="Write{T}(Utf8XmlWriter, T, XmlTypeInfo{T})"/> writes, such as <c>1.5</c>
+        /// for a <see cref="double"/> in any culture, so it reads back as the same value. A <c>]]&gt;</c> in it is cut
+        /// as <see cref="WriteCData(Utf8XmlWriter, ReadOnlySpan{char})"/> cuts it. This method is for the write fast
+        /// path of a source-generated context only.
+        /// </remarks>
+        [EditorBrowsable(EditorBrowsableState.Never)]
+        public static void WriteCData<T>(Utf8XmlWriter writer, T value, XmlTypeInfo<T> typeInfo)
+        {
+            ArgumentNullException.ThrowIfNull(writer);
+            ArgumentNullException.ThrowIfNull(typeInfo);
+            XmlConverterHelpers.WriteCData(writer, typeInfo.Converter, value, typeInfo.Options);
         }
 
         /// <summary>

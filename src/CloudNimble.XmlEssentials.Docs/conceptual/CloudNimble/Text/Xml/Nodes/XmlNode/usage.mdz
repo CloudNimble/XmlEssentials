@@ -6,41 +6,6 @@
 - `DeepClone` copies the node and everything inside it.
 - `ValueKind`, `Parent`, and `NamespaceUri` are available on every node.
 
-```csharp
-const string xml = """
-    <?xml version="1.0" encoding="utf-8"?>
-    <!-- exported nightly -->
-    <Order>
-      <!-- rush -->
-      <Item> Keyboard </Item>
-      <Notes></Notes>
-    </Order>
-    """;
-
-XmlNode order = XmlNode.Parse(xml);
-output.WriteLine(order.ToString());
-
-try
-{
-    XmlNode.Parse("<Order><Item>Keyboard</Order>");
-}
-catch (XmlException ex)
-{
-    output.WriteLine(ex.Message);
-}
-```
-
-The code produces the following output:
-
-```text
-<Order>
-  <!-- rush -->
-  <Item> Keyboard </Item>
-  <Notes></Notes>
-</Order>
-End tag does not match start tag.
-```
-
-The tree keeps the root element with its comments and indentation, and `<Notes></Notes>` keeps its end tag. The declaration and the comment before the root aren't part of it.
+The tree that `Parse` returns keeps the root element with its comments and indentation, and an element written as `<Notes></Notes>` keeps its end tag. The declaration and anything before or after the root aren't part of it. That's what lets the [project file sample](/guides/use-xmlnode#change-a-file-and-save-it) change one version number and write the file back with every other line as it was. Input that isn't well formed throws an `XmlException`, such as `End tag does not match start tag.`
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/30_ChangeWithXmlNode.cs)

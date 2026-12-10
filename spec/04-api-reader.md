@@ -292,6 +292,7 @@ Lookups:
 - Default xmlns is prefix `""`.
 - `xmlns=""` sets default URI to `""` (unbound) for this element and descendants until rebound.
 - Unprefixed attributes are in **no namespace** (XML NS spec), not the default xmlns. Unprefixed elements **are** in the default xmlns. This is a frequent mapper bug; tests must cover it.
+- A lookup costs about the same however many bindings are in scope: an 8-slot prefix cache, then a search of the stack up to 64 bindings, then a hash index of prefixes. Attributes are checked for duplicates by the hash of their namespace names. See [Algorithmic complexity](18-security.md#algorithmic-complexity).
 
 On resume, this stack is the snapshot inside `XmlReaderState`, not offsets into the previous buffer.
 

@@ -28,30 +28,15 @@ Represents the XML declaration captured when an [XmlDocument](/api-reference/Clo
 
 `XmlDeclarationInfo` is what `XmlDocument` keeps of a document's XML declaration: the version, the encoding, and the `standalone` flag. Read it from `XmlDocument.Declaration`, which is `null` when the document has no declaration.
 
-```csharp
-using var document = XmlDocument.Parse("<?xml version=\"1.1\" encoding=\"UTF-8\" standalone=\"yes\"?><Order/>"u8);
+| The document starts with | `Version` | `Encoding` | `Standalone` |
+| --- | --- | --- | --- |
+| `<?xml version="1.1" encoding="UTF-8" standalone="yes"?>` | `1.1` | `utf-8` | `true` |
+| `<?xml version="1.0" encoding="utf-8"?>` | `1.0` | `utf-8` | `null` |
+| No declaration | `Declaration` is `null` | | |
 
-if (document.Declaration is XmlDeclarationInfo declaration)
-{
-    output.WriteLine($"Version: {declaration.Version}");
-    output.WriteLine($"Encoding: {declaration.Encoding}");
-    output.WriteLine($"Standalone: {declaration.Standalone}");
-}
+`Encoding` is always reported as `utf-8`, however the declaration spelled it, because a document that names another encoding is rejected. A document parsed with a declaration writes it again in `WriteTo`.
 
-using var bare = XmlDocument.Parse("<Order/>"u8);
-output.WriteLine($"A document without a declaration has one: {bare.Declaration.HasValue}");
-```
-
-```text
-Version: 1.1
-Encoding: utf-8
-Standalone: True
-A document without a declaration has one: False
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/21_ReadMarkupAndHandleErrors.cs)
-
-See [How to use XmlDocument](/guides/use-xmldocument) for the rest of the document API.
+See [Read the XML declaration](/guides/use-xmldocument#read-the-xml-declaration) for the rest of the document API.
 
 ## Remarks
 

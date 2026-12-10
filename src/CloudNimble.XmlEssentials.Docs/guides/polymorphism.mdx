@@ -46,32 +46,9 @@ public sealed class Catalog
 }
 ```
 
-```csharp Program.cs
-var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" };
-var catalog = new Catalog
-{
-    Products =
-    [
-        new Book { Title = "Clean Code", Author = "Robert C. Martin" },
-        new Dvd { Title = "The Matrix", Runtime = 136 },
-        new Product { Title = "Gift card" },
-    ],
-};
+A bookstore's catalog, [*artifacts/catalog/media-catalog.xml*](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/artifacts/catalog/media-catalog.xml), mixes the three kinds of product. It starts like this:
 
-string xml = XmlSerializer.Serialize(catalog, options);
-output.WriteLine(xml);
-
-Catalog? copy = XmlSerializer.Deserialize<Catalog>(xml, options);
-foreach (Product product in copy!.Products)
-{
-    output.WriteLine($"{product.GetType().Name}: {product.Title}");
-}
-```
-
-The code produces the following output:
-
-```xml
-<?xml version="1.0" encoding="utf-8"?>
+```xml media-catalog.xml
 <Catalog>
   <Book>
     <Title>Clean Code</Title>
@@ -84,11 +61,41 @@ The code produces the following output:
   <Products>
     <Title>Gift card</Title>
   </Products>
-</Catalog>
-Book: Clean Code
-Dvd: The Matrix
-Product: Gift card
 ```
+
+Read it, and each entry arrives as its own type:
+
+```csharp Program.cs
+using FileStream file = File.OpenRead(path);
+Catalog catalog = XmlSerializer.Deserialize<Catalog>(file)
+    ?? throw new InvalidDataException("The file holds a nil catalog.");
+
+foreach (Product product in catalog.Products)
+{
+    string detail = product switch
+    {
+        Book book => $"book by {book.Author}",
+        Dvd dvd => $"{dvd.Runtime}-minute DVD",
+        _ => "other product",
+    };
+
+    output.WriteLine($"{product.Title}: {detail}");
+}
+```
+
+The code produces the following output:
+
+```text
+Clean Code: book by Robert C. Martin
+The Matrix: 136-minute DVD
+Refactoring: book by Martin Fowler
+Gift card: other product
+Spirited Away: 125-minute DVD
+The Pragmatic Programmer: book by David Thomas and Andrew Hunt
+Reading lamp: other product
+```
+
+Serializing a `Catalog` writes the same shape: each item under the element name of its type.
 
 Notice the following:
 
@@ -152,47 +159,50 @@ public sealed class Checkout
 }
 ```
 
-```csharp Program.cs
-var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" };
-var checkout = new Checkout
-{
-    OrderId = 1042,
-    Payment = new CardPayment { Amount = 59.90m, LastFour = "4242" },
-};
+A checkout in the samples' [*artifacts/checkout*](https://github.com/CloudNimble/XmlEssentials/tree/main/src/CloudNimble.XmlEssentials.Samples/artifacts/checkout) folder looks like this:
 
-string xml = XmlSerializer.Serialize(checkout, options);
-output.WriteLine(xml);
-
-Checkout? copy = XmlSerializer.Deserialize<Checkout>(xml, options);
-output.WriteLine(copy!.Payment!.GetType().Name);
-
-try
-{
-    XmlSerializer.Deserialize<Checkout>(
-        """<Checkout><OrderId>1042</OrderId><Payment kind="voucher"><Amount>5</Amount></Payment></Checkout>""");
-}
-catch (XmlException ex)
-{
-    output.WriteLine(ex.Message);
-}
-```
-
-The code produces the following output:
-
-```xml
-<?xml version="1.0" encoding="utf-8"?>
+```xml card.xml
 <Checkout>
   <OrderId>1042</OrderId>
   <Payment kind="card">
-    <Amount>59.90</Amount>
+    <Amount>1465.28</Amount>
     <LastFour>4242</LastFour>
   </Payment>
 </Checkout>
-CardPayment
-Unknown type discriminator 'voucher'. Path: /Checkout/Payment | LineNumber: 1 | BytePositionInLine: 58.
 ```
 
-The last line shows the default when a document names a discriminator that the base type doesn't declare: an `XmlException`. An element with no discriminator attribute at all is read as the declared type.
+```csharp Program.cs
+try
+{
+    using FileStream file = File.OpenRead(path);
+    Checkout checkout = XmlSerializer.Deserialize<Checkout>(file)
+        ?? throw new XmlException("The checkout is nil.");
+
+    string paid = checkout.Payment switch
+    {
+        CardPayment card => $"{card.Amount} by card ending {card.LastFour}",
+        BankTransfer transfer => $"{transfer.Amount} by bank transfer {transfer.Reference}",
+        _ => "nothing yet",
+    };
+
+    output.WriteLine($"Order {checkout.OrderId}: paid {paid}");
+}
+catch (XmlException ex)
+{
+    output.WriteLine($"Rejected {Path.GetFileName(path)}: {ex.Message}");
+}
+```
+
+Run on each file, the code produces the following output:
+
+| File | Output |
+| --- | --- |
+| *card.xml* | `Order 1042: paid 1465.28 by card ending 4242` |
+| *transfer.xml* | `Order 1043: paid 499.50 by bank transfer FAB-2026-0315` |
+| *unpaid.xml* (no `Payment`) | `Order 1044: paid nothing yet` |
+| *voucher.xml* (`kind="voucher"`) | `Rejected voucher.xml: Unknown type discriminator 'voucher'. Path: /Checkout/Payment \| LineNumber: 5 \| BytePositionInLine: 27.` |
+
+The last row shows the default when a document names a discriminator that the base type doesn't declare: an `XmlException`. An element with no discriminator attribute at all is read as the declared type. Serializing a `Checkout` writes the `kind` attribute from the type of `Payment`.
 
 The discriminator attribute can appear anywhere in the start tag. Unlike a JSON `$type` property, it never has to come first, because the serializer sees every attribute of an element before it reads the element's content.
 
@@ -201,6 +211,25 @@ The discriminator attribute can appear anywhere in the start tag. Unlike a JSON 
 ### Use xsi:type
 
 `XmlDiscriminatorPlacement.XsiType` writes the discriminator as `xsi:type`, the attribute that XML Schema defines for this purpose and that `System.Xml.Serialization.XmlSerializer` also writes. The value is the discriminator string exactly as you declared it, with no namespace prefix. When reading, the exact string is tried first; a value with a prefix, such as `p:Truck`, is then matched by the part after the colon, whatever namespace the prefix is bound to. The next example uses this placement.
+
+## Dictionary values and keys
+
+The values of a dictionary are written and read the way the items of a collection of the same type are, with the same discriminator. With an attribute or `xsi:type`, the discriminator goes on the element of the entry. With the default `ElementName` placement, the element of an entry is already named for its key, so an entry whose value is a derived type is written as a `Key` element followed by the element of its type:
+
+```xml
+<Shelf>
+  <Key>first</Key>
+  <Book>
+    <Title>Clean Code</Title>
+    <Author>Robert C. Martin</Author>
+  </Book>
+  <second>
+    <Title>Gift card</Title>
+  </second>
+</Shelf>
+```
+
+Here `Shelf` is a `Dictionary<string, Product>`: the value under `first` is a `Book`, and the value under `second` is a `Product`. An element named for a key is never read as a derived type, so a key such as `Book` holding a `Product` reads back as that key. A key of a type with derived types carries its discriminator attribute on its `Key` element; a key type whose discriminator is the element name is written as the declared type.
 
 ## Handle a type that isn't declared
 
@@ -212,17 +241,10 @@ var catalog = new Catalog
     Products = [new Ebook { Title = "Refactoring", Author = "Martin Fowler", Format = "EPUB" }],
 };
 
-try
-{
-    XmlSerializer.Serialize(catalog);
-}
-catch (NotSupportedException ex)
-{
-    output.WriteLine(ex.Message);
-}
+XmlSerializer.Serialize(catalog);
 ```
 
-The code produces the following output:
+The call throws a `NotSupportedException` with the following message:
 
 ```text
 The type 'CloudNimble.XmlEssentials.Samples.Models.Shapes.Ebook' is not a declared derived type of 'CloudNimble.XmlEssentials.Samples.Models.Shapes.Product'.
@@ -274,7 +296,7 @@ string xml = XmlSerializer.Serialize(sportsCar, options);
 output.WriteLine(xml);
 
 Vehicle? copy = XmlSerializer.Deserialize<Vehicle>(xml, options);
-output.WriteLine(copy!.GetType().Name);
+output.WriteLine($"Read as a Car: {copy is Car}. Read as a SportsCar: {copy is SportsCar}.");
 ```
 
 The code produces the following output:
@@ -282,7 +304,7 @@ The code produces the following output:
 ```text
 <Vehicle xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="Truck"><Make>Northwind</Make><Payload>12000</Payload></Vehicle>
 <Vehicle xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="Car"><Make>Contoso</Make><Doors>2</Doors></Vehicle>
-Car
+Read as a Car: True. Read as a SportsCar: False.
 ```
 
 The `SportsCar` is written as a `Car`. Its `TopSpeed` isn't written, and the document reads back as a `Car`. A fallback loses the members of the undeclared type, so choose it only when that loss is acceptable.
@@ -323,25 +345,15 @@ var timeline = new Timeline
 
 string xml = XmlSerializer.Serialize(timeline, options);
 output.WriteLine(xml);
-
-Timeline read = XmlSerializer.Deserialize<Timeline>(xml, options)!;
-foreach (object item in read.Events)
-{
-    output.WriteLine(item.GetType().Name);
-}
 ```
 
 The code produces the following output:
 
-```
+```xml
 <Timeline><note>start</note><pause>5</pause><mark><Title>half</Title></mark><note>end</note></Timeline>
-String
-Int32
-TimelineMark
-String
 ```
 
-Each item is written under the element of its own type, and the list keeps its order when it is read back. The same works on a member that holds one value, and inside a wrapper with more than one `[XmlArrayItem<T>]`.
+Each item is written under the element of its own type. Reading the document back gives a `string`, an `int`, a `TimelineMark`, and a `string`, in that order. The same works on a member that holds one value, and inside a wrapper with more than one `[XmlArrayItem<T>]`.
 
 - Each type can have one element name and each element name one type, because a value is written under the element of its type. Two elements for one type are refused when the type is first used, unless the member holds [named values](#when-two-elements-hold-the-same-type).
 - Every type must be assignable to the member's type, or to the item type of a collection.
@@ -383,21 +395,15 @@ var card = new ContactCard
 
 string xml = XmlSerializer.Serialize(card, options);
 output.WriteLine(xml);
-
-ContactCard read = XmlSerializer.Deserialize<ContactCard>(xml, options)!;
-foreach (XmlNamedValue phone in read.Phones)
-{
-    output.WriteLine($"{phone.Name}: {phone.Value}");
-}
 ```
 
 The code produces the following output:
 
 ```text
 <ContactCard><Work>555-0100</Work><Home>555-0199</Home></ContactCard>
-Work: 555-0100
-Home: 555-0199
 ```
+
+Reading the document back gives two values again, `Work` holding `555-0100` and `Home` holding `555-0199`.
 
 The name must be one of the member's elements, and the value must be of the type that element holds; anything else is refused with a `NotSupportedException` when it is written. A value that is `null` is written as an element marked `xsi:nil="true"`.
 
@@ -510,12 +516,6 @@ var outbox = new Outbox
 
 string xml = XmlSerializer.Serialize(outbox, options);
 output.WriteLine(xml);
-
-Outbox? copy = XmlSerializer.Deserialize<Outbox>(xml, options);
-foreach (Notification message in copy!.Messages)
-{
-    output.WriteLine(message.GetType().Name);
-}
 ```
 
 The code produces the following output:
@@ -533,9 +533,9 @@ The code produces the following output:
     </SmsNotification>
   </Messages>
 </Outbox>
-EmailNotification
-SmsNotification
 ```
+
+Reading the document with the same options gives an `EmailNotification` and an `SmsNotification` again.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/16_Polymorphism.cs)
 
@@ -543,6 +543,7 @@ The rules are those of `InferClosedTypePolymorphism` in System.Text.Json:
 
 - The discriminator of a derived type is its name. For a generic type that is the name without its type arguments. It is written where `DiscriminatorPlacement` says, as a declared discriminator is. The element naming policy applies when it is an element name; as an attribute or `xsi:type` value it is written as the type name.
 - A derived type that is closed itself can't be created, so the types that derive from it are used in its place.
+- A generic closed type has the derived types that derive from it with its type arguments. A generic derived type gets the type arguments it passes to the closed type, in whatever order or shape it passes them: for `Pair<int, string>`, `Swapped<A, B> : Pair<B, A>` is `Swapped<string, int>`, `Keyed<T> : Pair<int, T>` is `Keyed<string>`, and `Listed<T> : Pair<List<T>, T>` isn't a derived type of it. A derived type whose constraints those type arguments don't meet isn't one either.
 - `[XmlPolymorphic(InferClosedTypePolymorphism = true)]` on a type infers for that type whatever the options say, and `false` turns it off for that type.
 - A type that declares a derived type with `[XmlDerivedType<T>]` has nothing inferred. What it declares is the whole list.
 - `[XmlPolymorphic(InferClosedTypePolymorphism = true)]` on a type that isn't closed throws an `InvalidOperationException` the first time the type is used.

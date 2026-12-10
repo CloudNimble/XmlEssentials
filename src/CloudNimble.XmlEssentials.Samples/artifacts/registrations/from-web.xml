@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Registration source="web">
+  <Email>ada@contoso.example</Email>
+  <Plan>pro</Plan>
+</Registration>

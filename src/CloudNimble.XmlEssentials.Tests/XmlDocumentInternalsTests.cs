@@ -97,6 +97,42 @@ namespace CloudNimble.XmlEssentials.Tests
         }
 
         [TestMethod]
+        public void LocateNamespace_DecodedUrisInTurn_AreEachCopiedOnce()
+        {
+            // Both URIs have a character reference, so neither is in the owned payload. Children that take turns between
+            // them share the two copies instead of copying a URI for each element.
+            using var document = XmlDocument.Parse("<r xmlns:a=\"urn:&#x61;\" xmlns:b=\"urn:&#x62;\"><a:x/><b:x/><a:x/><b:x/></r>");
+            var children = new[] { document.Row(3), document.Row(4), document.Row(5), document.Row(6) };
+
+            Encoding.UTF8.GetString(document.NamespaceUri(in children[0])).Should().Be("urn:a");
+            Encoding.UTF8.GetString(document.NamespaceUri(in children[1])).Should().Be("urn:b");
+            children[2].NsStart.Should().Be(children[0].NsStart);
+            children[3].NsStart.Should().Be(children[1].NsStart);
+            children[1].NsStart.Should().Be(children[0].NsStart + 5);
+        }
+
+        [TestMethod]
+        public void LocateNamespace_FourDecodedUrisInTurn_AreEachCopiedOnce()
+        {
+            // The first two copies are compared one by one; the third makes the table, which takes the first two with it.
+            var xml = new StringBuilder("<r xmlns:a=\"urn:&#x61;\" xmlns:b=\"urn:&#x62;\" xmlns:c=\"urn:&#x63;\" xmlns:d=\"urn:&#x64;\">");
+            for (var i = 0; i < 3; i++)
+            {
+                xml.Append("<a:x/><b:x/><c:x/><d:x/>");
+            }
+
+            using var document = XmlDocument.Parse(xml.Append("</r>").ToString());
+
+            for (var i = 0; i < 4; i++)
+            {
+                var first = document.Row(5 + i);
+                Encoding.UTF8.GetString(document.NamespaceUri(in first)).Should().Be($"urn:{(char)('a' + i)}");
+                document.Row(9 + i).NsStart.Should().Be(first.NsStart);
+                document.Row(13 + i).NsStart.Should().Be(first.NsStart);
+            }
+        }
+
+        [TestMethod]
         public void Parse_Sequence()
         {
             var seq = new ReadOnlySequence<byte>("<e/>"u8.ToArray());

@@ -66,6 +66,10 @@ The name is optional. `[XmlArray]` with no arguments uses the member name for th
 ## Remarks
 
 Without this attribute, the items are written as repeated elements that use the member's element name, with no wrapper.
+A member with this attribute and an [XmlElementAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlElementAttribute), [XmlAttributeAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlAttributeAttribute),
+[XmlTextAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlTextAttribute), [XmlCDataAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlCDataAttribute) or [XmlMixedAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlMixedAttribute) makes the
+serializer throw a [NotSupportedException](https://learn.microsoft.com/dotnet/api/system.notsupportedexception) when the type is first used.
+[XmlArrayItemAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlArrayItemAttribute) goes with it.
 
 ## Examples
 
@@ -108,12 +112,6 @@ var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
 output.WriteLine(XmlSerializer.Serialize(new Playlist { Name = "Empty", Tracks = [] }, options));
 output.WriteLine(XmlSerializer.Serialize(new Album { Title = "Empty", Tracks = [] }, options));
 output.WriteLine(XmlSerializer.Serialize(new Album { Title = "Null", Tracks = null }, options));
-
-Album? empty = XmlSerializer.Deserialize<Album>("<Album><Title>Empty</Title><Tracks /></Album>");
-output.WriteLine($"Wrapped and empty: {empty!.Tracks?.Count.ToString() ?? "null"}");
-
-Album? missing = XmlSerializer.Deserialize<Album>("<Album><Title>Missing</Title></Album>");
-output.WriteLine($"Wrapper missing: {missing!.Tracks?.Count.ToString() ?? "null"}");
 ```
 
 The code produces the following output:
@@ -122,9 +120,9 @@ The code produces the following output:
 <Playlist><Name>Empty</Name></Playlist>
 <Album><Title>Empty</Title><Tracks/></Album>
 <Album><Title>Null</Title><Tracks xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:nil="true"/></Album>
-Wrapped and empty: 0
-Wrapper missing: null
 ```
+
+When read back, the empty wrapper gives an empty list and the nil wrapper gives `null`. With no wrapper element at all, the member keeps whatever the type's initializer gave it.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/12_SerializeCollections.cs)
 
@@ -132,8 +130,10 @@ Wrapper missing: null
 
 - `System.Xml.Serialization.XmlSerializer` wraps collections by default. This serializer doesn't, so add `[XmlArray]` when you need XML that matches what that serializer produced, or set `XmlSerializerOptions.DefaultCollectionMapping` to `XmlCollectionMapping.Wrapped` to wrap every collection member that has no mapping attribute.
 - The default item name is the one `System.Xml.Serialization` uses: the XML Schema name of a built-in type, such as `int`, `string`, `boolean`, or `dateTime`, and the name of the type otherwise, such as the name of your class. A name that comes from the type, not from `[XmlRoot]`, is converted by the element naming policy.
-- `[XmlPropertyName]` on the same member takes precedence over `ElementName`, and `[XmlPropertyOrder]` and `[XmlElement(Order = n)]` take precedence over `Order`.
+- `[XmlPropertyName]` on the same member takes precedence over `ElementName`, and `[XmlPropertyOrder]` takes precedence over `Order`.
+- A member can't have both `[XmlArray]` and `[XmlElement]` or `[XmlElement<T>]`: the first says the items are in a wrapper element, the second that they're the member's own elements. The pair throws a `NotSupportedException` the first time the type is used, as it does in `System.Xml.Serialization`, and so does `[XmlArray]` together with `[XmlAttribute]`, `[XmlText]`, `[XmlCData]`, `[XmlMixed]`, or `[XmlExtensionData]`. Use `[XmlArrayItem]` to name the items in the wrapper.
 - A `null` wrapped collection is written as the wrapper marked `xsi:nil="true"`. It is left out when the ignore condition that applies to the member is `WhenWritingNull`, `WhenWritingNullReference`, or `WhenWritingDefault`.
+- `IsNullable = false` says the wrapper is never nil: a `null` collection is left out, a wrapper marked `xsi:nil="true"` is refused when it is read, and on a `required` member the writer refuses a `null`. `IsNullable = true` states the default. `required` or `[XmlRequired]` says the wrapper must be present, which is a separate question. See [Say whether an element may be nil](/guides/null-and-nil#say-whether-an-element-may-be-nil).
 - The attribute applies to collections. A dictionary is always written inside an element named after the member, without it.
 
 ## Constructors
@@ -213,6 +213,57 @@ converted by the element naming policy. The default is [`null`](https://learn.mi
 
 An [XmlPropertyNameAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlPropertyNameAttribute) on the same member takes precedence over this property.
 
+### <Icon icon="tag" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> IsNullable
+
+Gets or sets a value that indicates whether the wrapper element may be marked `xsi:nil="true"`, as
+`nillable` says on an element declaration of XML Schema.
+
+#### Syntax
+
+```csharp
+public bool IsNullable { get; set; }
+```
+
+#### Property Value
+
+Type: `bool`
+[`true`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool) if the wrapper may be nil; otherwise, [`false`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool). The property reads
+[`false`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool) until it is set, and only a value that is set counts.
+
+#### Examples
+
+```csharp
+public sealed class Order
+{
+    // Must be present, and may be nil: <Lines xsi:nil="true"/> is null, and <Lines/> is an empty list.
+    [XmlArray("Lines")]
+    public required List<string>? Lines { get; set; }
+
+    // Must be present, and is never nil: <Codes xsi:nil="true"/> is refused, and a null is refused when it is written.
+    [XmlArray("Codes", IsNullable = false)]
+    public required List<int> Codes { get; set; }
+
+    // May be absent, and is never nil: a null is left out, and <Notes xsi:nil="true"/> is refused.
+    [XmlArray("Notes", IsNullable = false)]
+    public List<string>? Notes { get; set; }
+}
+```
+
+#### Remarks
+
+Nil is about the value, and being required is about the element. A wrapper that does not set this property
+may be nil, whether or not it is required: `xsi:nil` is read as a null collection, and a null collection
+is written as the wrapper marked `xsi:nil` unless the ignore condition leaves it out. A wrapper with no
+items is an empty collection, never a null one. `required` and
+[XmlRequiredAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlRequiredAttribute) say only that the wrapper must be present.
+
+Set to [`false`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool), the wrapper is never nil: `xsi:nil` on it is an [XmlException](/api-reference/CloudNimble/Text/Xml/XmlException),
+and a null is left out, whatever the ignore condition. A member that is also required has no document for a
+null, which may be neither absent nor nil, so a null is an [XmlException](/api-reference/CloudNimble/Text/Xml/XmlException) when it is written.
+
+Set to [`true`](https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool), it states the default. The property counts only on a collection, as the rest
+of this attribute does.
+
 ### <Icon icon="tag" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> Namespace
 
 Gets or sets the namespace URI of the wrapper element.
@@ -226,9 +277,9 @@ public string Namespace { get; set; }
 #### Property Value
 
 Type: `string?`
-The namespace URI of the wrapper element. If the value is [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null), the namespace set by an
-[XmlElementAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlElementAttribute) on the same member is used, and without one the wrapper element is written with an
-unqualified name. An empty string puts the wrapper element in no namespace. The default is [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null).
+The namespace URI of the wrapper element. If the value is [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null), the wrapper element is written
+with an unqualified name. An empty string puts the wrapper element in no namespace. The default is
+[`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null).
 
 ### <Icon icon="tag" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> Order
 
@@ -249,8 +300,8 @@ the members that set no order. The default is `0`.
 #### Remarks
 
 A member that sets no order is ordered as if it set `0`, and members with the same order keep the
-order they are declared in. The value is used only when neither an [XmlPropertyOrderAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlPropertyOrderAttribute)
-nor an [XmlElementAttribute.Order](/api-reference/CloudNimble/Text/Xml/Serialization/XmlElementAttribute#order) on the same member sets an order.
+order they are declared in. An [XmlPropertyOrderAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlPropertyOrderAttribute) on the same member takes precedence
+over this property.
 
 ### <Icon icon="tag" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> TypeId <Badge color="gray">Inherited</Badge> <Badge color="orange">Virtual</Badge>
 

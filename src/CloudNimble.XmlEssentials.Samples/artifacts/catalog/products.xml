@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Product feed from a supplier. The supplier sets the names; the application maps them. -->
+<catalog supplier="Northwind Electronics" updated="2026-03-01">
+  <product sku="KB-101">
+    <title>Wireless keyboard</title>
+    <unit-price>49.95</unit-price>
+  </product>
+  <product sku="MS-220">
+    <title>Ergonomic mouse</title>
+    <unit-price>34.50</unit-price>
+  </product>
+  <product sku="MN-270">
+    <title>27-inch monitor</title>
+    <unit-price>289.00</unit-price>
+  </product>
+  <product sku="MN-340">
+    <title>34-inch curved monitor</title>
+    <unit-price>449.00</unit-price>
+  </product>
+  <product sku="DK-310">
+    <title>USB-C dock</title>
+    <unit-price>129.99</unit-price>
+  </product>
+  <product sku="HS-115">
+    <title>Noise-cancelling headset</title>
+    <unit-price>79.00</unit-price>
+  </product>
+  <product sku="WC-080">
+    <title>1080p webcam</title>
+    <unit-price>59.95</unit-price>
+  </product>
+  <product sku="CB-005">
+    <title>HDMI cable, 2 m</title>
+    <unit-price>8.75</unit-price>
+  </product>
+  <product sku="CB-012">
+    <title>USB-C cable, 1 m</title>
+    <unit-price>12.50</unit-price>
+  </product>
+  <product sku="LS-020">
+    <title>Laptop stand</title>
+    <unit-price>39.00</unit-price>
+  </product>
+</catalog>

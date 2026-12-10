@@ -7,7 +7,9 @@
     <Project Path="CloudNimble.XmlEssentials.SourceGeneration/CloudNimble.XmlEssentials.SourceGeneration.csproj" />
   </Folder>
   <Folder Name="/Docs/">
-    <Project Path="CloudNimble.XmlEssentials.Docs/CloudNimble.XmlEssentials.Docs.docsproj" Type="C#" />
+    <Project Path="CloudNimble.XmlEssentials.Docs/CloudNimble.XmlEssentials.Docs.docsproj" Type="C#">
+      <BuildDependency Project="CloudNimble.XmlEssentials/CloudNimble.XmlEssentials.csproj" />
+    </Project>
   </Folder>
   <Folder Name="/Spec/">
     <File Path="../spec/README.md" />
@@ -42,13 +44,17 @@
     <File Path="../spec/28-typed-first.md" />
   </Folder>
   <Folder Name="/Solution Items/">
+    <File Path="../.config/dotnet-tools.json" />
     <File Path="../.gitignore" />
     <File Path="../LICENSE" />
     <File Path="../README.md" />
+    <File Path="../scripts/check-coverage.ps1" />
+    <File Path="../scripts/collect-coverage.ps1" />
+    <File Path="../scripts/test-wsl.ps1" />
+    <File Path="../scripts/test-wsl.sh" />
     <File Path="Directory.Build.props" />
     <File Path="Directory.Build.targets" />
     <File Path="global.json" />
-    <File Path="coverage-gate.cs" />
   </Folder>
   <Folder Name="/Samples/">
     <Project Path="CloudNimble.XmlEssentials.Samples/CloudNimble.XmlEssentials.Samples.csproj" />
@@ -58,5 +64,7 @@
     <Project Path="CloudNimble.XmlEssentials.Tests/CloudNimble.XmlEssentials.Tests.csproj" />
     <Project Path="CloudNimble.XmlEssentials.Tests.Aot/CloudNimble.XmlEssentials.Tests.Aot.csproj" />
     <Project Path="CloudNimble.XmlEssentials.Tests.Samples/CloudNimble.XmlEssentials.Tests.Samples.csproj" />
+    <Project Path="CloudNimble.XmlEssentials.Tests.Shared/CloudNimble.XmlEssentials.Tests.Shared.csproj" />
+    <Project Path="CloudNimble.XmlEssentials.Tests.SourceGeneration/CloudNimble.XmlEssentials.Tests.SourceGeneration.csproj" />
   </Folder>
 </Solution>

@@ -9,7 +9,7 @@ namespace CloudNimble.XmlEssentials.Samples
 {
 
     /// <summary>
-    /// Sample 18: maps text mixed with elements, CDATA sections, and content that no member maps.
+    /// Sample 18: reads and writes text mixed with elements, CDATA, and content no member maps.
     /// </summary>
     public static class MixedContent
     {
@@ -17,92 +17,80 @@ namespace CloudNimble.XmlEssentials.Samples
         #region Public Methods
 
         /// <summary>
-        /// Deserializes a paragraph of text and inline elements, changes it, and serializes it again.
+        /// Reads a help topic whose text holds elements, renders it as plain text, and adds a note to it.
         /// </summary>
+        /// <param name="path">The path of a help topic, such as <c>artifacts/help/save-your-work.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void Run(TextWriter output)
+        /// <exception cref="InvalidDataException">The file holds a nil paragraph.</exception>
+        public static void Run(string path, TextWriter output)
         {
-            string xml = "<Paragraph>Press <Key>Ctrl</Key> and <Key>S</Key> to save.</Paragraph>";
+            using FileStream file = File.OpenRead(path);
+            Paragraph topic = XmlSerializer.Deserialize<Paragraph>(file)
+                ?? throw new InvalidDataException("The file holds a nil paragraph.");
 
-            Paragraph? paragraph = XmlSerializer.Deserialize<Paragraph>(xml);
-            foreach (XmlMixedContentItem item in paragraph!.Content)
+            foreach (XmlMixedContentItem item in topic.Content)
             {
                 switch (item)
                 {
                     case XmlMixedText text:
-                        output.WriteLine($"Text: \"{text.Text}\"");
+                        output.Write(text.Text);
+                        break;
+                    case XmlMixedElement { Element: { LocalName: "Key" } key }:
+                        output.Write($"[{key.InnerText}]");
                         break;
                     case XmlMixedElement { Element: { } element }:
-                        output.WriteLine($"Element: {element.LocalName} = {element.InnerText}");
+                        output.Write(element.InnerText);
                         break;
                 }
             }
 
-            var note = new XmlElementNode("Note");
-            note.Add(new XmlTextNode("Changes are saved to disk."));
-            paragraph.Content.Add(new XmlMixedText(" "));
-            paragraph.Content.Add(new XmlMixedElement(note));
+            output.WriteLine();
+
+            var note = new XmlElementNode("Note") { InnerText = "Unsaved changes are kept for 24 hours." };
+            topic.Content.Add(new XmlMixedText(" "));
+            topic.Content.Add(new XmlMixedElement(note));
 
             var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-            output.WriteLine(XmlSerializer.Serialize(paragraph, options));
+            output.WriteLine(XmlSerializer.Serialize(topic, options));
         }
 
         /// <summary>
-        /// Keeps the attributes and elements that a type does not map, and writes them back.
+        /// Reads an editor's settings file, keeps the attributes and elements no member maps, changes one setting, and saves the file with everything it had.
         /// </summary>
+        /// <param name="path">The path of a settings file to change, such as a copy of <c>artifacts/config/editor-settings.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void KeepUnmappedContent(TextWriter output)
+        /// <exception cref="InvalidDataException">The file holds nil settings.</exception>
+        public static void KeepUnmappedContent(string path, TextWriter output)
         {
-            string xml = """
-                <Settings version="2" xmlns:ui="urn:example:ui" ui:density="compact">
-                  <Theme>Dark</Theme>
-                  <Telemetry enabled="false" />
-                  <ui:Font size="14">Cascadia Code</ui:Font>
-                </Settings>
-                """;
+            var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" };
 
-            Settings? settings = XmlSerializer.Deserialize<Settings>(xml);
-            output.WriteLine($"Theme: {settings!.Theme}");
-
-            foreach (KeyValuePair<XmlName, string> attribute in settings.Extra!.Attributes)
+            Settings settings;
+            using (FileStream file = File.OpenRead(path))
             {
-                output.WriteLine($"Attribute: {attribute.Key} = {attribute.Value}");
+                settings = XmlSerializer.Deserialize<Settings>(file, options)
+                    ?? throw new InvalidDataException("The file holds nil settings.");
             }
 
-            foreach (XmlElementNode element in settings.Extra.Elements)
+            output.WriteLine($"Theme: {settings.Theme}");
+            foreach (KeyValuePair<XmlName, string> attribute in settings.Extra?.Attributes ?? [])
             {
-                output.WriteLine($"Element: {element.LocalName}");
+                output.WriteLine($"Kept attribute: {attribute.Key} = {attribute.Value}");
+            }
+
+            foreach (XmlElementNode element in settings.Extra?.Elements ?? [])
+            {
+                output.WriteLine($"Kept element: {element.LocalName}");
             }
 
             settings.Theme = "Light";
-            var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n", OmitXmlDeclaration = true };
-            output.WriteLine(XmlSerializer.Serialize(settings, options));
-        }
-
-        /// <summary>
-        /// Shows what the serializer does with unmapped content when a type has no extension data member.
-        /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void RejectUnmappedContent(TextWriter output)
-        {
-            string xml = "<Contact><Name>Ada</Name><Phone>555-0100</Phone></Contact>";
-
-            Contact? contact = XmlSerializer.Deserialize<Contact>(xml);
-            output.WriteLine(contact!.Name);
-
-            var strict = new XmlSerializerOptions { UnmappedMemberHandling = XmlUnmappedMemberHandling.Disallow };
-            try
+            using (FileStream file = File.Create(path))
             {
-                XmlSerializer.Deserialize<Contact>(xml, strict);
-            }
-            catch (XmlException ex)
-            {
-                output.WriteLine(ex.Message);
+                XmlSerializer.Serialize(file, settings, options);
             }
         }
 
         /// <summary>
-        /// Writes a member as a CDATA section and reads it back.
+        /// Serializes a <see cref="Script"/> whose code is written as a CDATA section.
         /// </summary>
         /// <param name="output">The writer that receives what the sample prints.</param>
         public static void WriteCData(TextWriter output)
@@ -110,11 +98,7 @@ namespace CloudNimble.XmlEssentials.Samples
             var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
             var script = new Script { Language = "js", Code = "if (a < b && b > 0) { run(); }" };
 
-            string xml = XmlSerializer.Serialize(script, options);
-            output.WriteLine(xml);
-
-            Script? copy = XmlSerializer.Deserialize<Script>(xml, options);
-            output.WriteLine(copy!.Code);
+            output.WriteLine(XmlSerializer.Serialize(script, options));
         }
 
         #endregion

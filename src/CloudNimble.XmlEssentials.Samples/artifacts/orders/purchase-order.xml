@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PurchaseOrder>
+  <Id>1042</Id>
+  <Customer>Contoso Pharmacy</Customer>
+  <Placed>2026-03-14</Placed>
+  <ShipTo>
+    <Street>4100 Harbor Way</Street>
+    <City>Seattle</City>
+    <Region>WA</Region>
+    <PostalCode>98134</PostalCode>
+  </ShipTo>
+  <Line>
+    <Sku>KB-101</Sku>
+    <Description>Wireless keyboard</Description>
+    <Quantity>4</Quantity>
+    <UnitPrice>49.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MS-220</Sku>
+    <Description>Ergonomic mouse</Description>
+    <Quantity>4</Quantity>
+    <UnitPrice>34.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-270</Sku>
+    <Description>27-inch monitor</Description>
+    <Quantity>2</Quantity>
+    <UnitPrice>289.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>DK-310</Sku>
+    <Description>USB-C dock</Description>
+    <Quantity>2</Quantity>
+    <UnitPrice>129.99</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>HS-115</Sku>
+    <Description>Noise-cancelling headset</Description>
+    <Quantity>3</Quantity>
+    <UnitPrice>79.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-005</Sku>
+    <Description>HDMI cable, 2 m</Description>
+    <Quantity>6</Quantity>
+    <UnitPrice>8.75</UnitPrice>
+  </Line>
+</PurchaseOrder>

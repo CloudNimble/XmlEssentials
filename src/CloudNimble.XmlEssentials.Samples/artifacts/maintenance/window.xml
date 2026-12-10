@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The week the plant is closed for maintenance. -->
+<DateRange>
+  <Start>2026-03-09</Start>
+  <End>2026-03-15</End>
+</DateRange>

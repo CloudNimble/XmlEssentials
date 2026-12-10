@@ -1,60 +1,33 @@
 An `XmlElement` is one node of an [`XmlDocument`](/api-reference/CloudNimble/Text/Xml/XmlDocument): an element, an attribute, a text node, a CDATA section, a comment, or a processing instruction. `ValueKind` says which. It's the XML counterpart of `JsonElement`: a small struct that points into the document and is usable only while the document is alive.
 
-You get the first one from `XmlDocument.RootElement`. From there, `GetChild` and `GetAttribute` find a node by name and throw an `XmlException` when it's missing, and `TryGetChild` and `TryGetAttribute` return `false` instead. The typed getters convert a value.
+You get the first one from `XmlDocument.RootElement`. From there, `GetChild` and `GetAttribute` find a node by name and throw an `XmlException` when it's missing, and `TryGetChild` and `TryGetAttribute` return `false` instead. The typed getters convert a value. The sample lists the products in a supplier catalog that cost less than a limit.
 
 ```csharp
-const string xml = """
-    <Order id="1042">
-      <Customer>Ada Lovelace</Customer>
-      <Total currency="GBP">129.90</Total>
-    </Order>
-    """;
+using XmlDocument document = XmlDocument.Parse(File.ReadAllBytes(path));
+XmlElement catalog = document.RootElement;
 
-using XmlDocument document = XmlDocument.Parse(xml);
-XmlElement order = document.RootElement;
-
-output.WriteLine($"Customer: {order.GetChild("Customer").GetString()}");
-output.WriteLine($"Order id: {order.GetAttribute("id").GetInt32()}");
-
-if (order.TryGetChild("Total", out XmlElement total) && total.TryGetAttribute("currency", out XmlElement currency))
+output.WriteLine($"{catalog.GetAttribute("supplier").GetString()}, under {limit}:");
+foreach (XmlElement product in catalog.EnumerateChildren())
 {
-    output.WriteLine($"Total: {total.GetDecimal()} {currency.GetString()}");
-}
-
-if (!order.TryGetChild("Discount", out _))
-{
-    output.WriteLine("No Discount element");
-}
-
-try
-{
-    order.GetChild("Discount");
-}
-catch (XmlException ex)
-{
-    output.WriteLine(ex.Message);
-}
-
-try
-{
-    order.GetAttribute("status");
-}
-catch (XmlException ex)
-{
-    output.WriteLine(ex.Message);
+    if (product.ValueKind is XmlValueKind.Element && product.GetChild("unit-price").GetDecimal() < limit)
+    {
+        output.WriteLine($"  {product.GetAttribute("sku").GetString()} {product.GetChild("title").GetString()}");
+    }
 }
 ```
 
-The code produces the following output:
+For `artifacts/catalog/products.xml` and a limit of 50, the code produces the following output:
 
 ```text
-Customer: Ada Lovelace
-Order id: 1042
-Total: 129.90 GBP
-No Discount element
-Child element 'Discount' was not found.
-Attribute 'status' was not found.
+Northwind Electronics, under 50:
+  KB-101 Wireless keyboard
+  MS-220 Ergonomic mouse
+  CB-005 HDMI cable, 2 m
+  CB-012 USB-C cable, 1 m
+  LS-020 Laptop stand
 ```
+
+A missing name throws a message that names it, such as `Child element 'Discount' was not found.` or `Attribute 'status' was not found.`
 
 The members fall into these groups:
 

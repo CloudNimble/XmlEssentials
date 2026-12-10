@@ -1,15 +1,12 @@
-using System;
-using System.Buffers;
 using System.IO;
-using System.Text;
 using CloudNimble.Text.Xml;
 
 namespace CloudNimble.XmlEssentials.Samples
 {
 
     /// <summary>
-    /// Sample 24: writes namespaces, the XML declaration, indentation, comments, CDATA sections, processing
-    /// instructions, and raw XML with <see cref="Utf8XmlWriter"/>.
+    /// Sample 24: writes a SOAP request with its namespaces, and an RSS feed with a stylesheet, a comment, and CDATA
+    /// sections, with <see cref="Utf8XmlWriter"/>.
     /// </summary>
     public static class WriteNamespacesAndMarkup
     {
@@ -17,185 +14,67 @@ namespace CloudNimble.XmlEssentials.Samples
         #region Public Methods
 
         /// <summary>
-        /// Writes elements and attributes in namespaces, with prefixes you choose and prefixes the writer chooses.
+        /// Writes a SOAP request for the status of an order to a request body.
         /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void Run(TextWriter output)
+        /// <param name="body">The request body, such as the content stream of an HTTP request.</param>
+        /// <param name="orderId">The number of the order.</param>
+        public static void Run(Stream body, int orderId)
         {
-            const string atom = "http://www.w3.org/2005/Atom";
-            const string dublinCore = "http://purl.org/dc/elements/1.1/";
-            const string shop = "urn:example:shop";
+            string soap = KnownNamespaces.Soap11["soap"];
 
-            var buffer = new ArrayBufferWriter<byte>();
-            var options = new XmlWriterOptions { Indented = true, NewLine = "\n", OmitXmlDeclaration = true };
+            using var writer = new Utf8XmlWriter(body, new XmlWriterOptions { Indented = true, NewLine = "\n" });
 
-            using (var writer = new Utf8XmlWriter(buffer, options))
-            {
-                // The writer declares the default namespace because nothing in scope is bound to it.
-                writer.WriteStartElement("feed", atom);
-
-                // Declare a prefix on the root so that every descendant can use it.
-                writer.WriteNamespaceDeclaration("dc", dublinCore);
-
-                // The namespace is the default one in scope, so the element needs no prefix.
-                writer.WriteElementString("title", atom, "Orders");
-
-                // The namespace is bound to dc, so the writer uses that prefix.
-                writer.WriteElementString("creator", dublinCore, "Ada");
-
-                // A prefix and a namespace that are not in scope: the writer declares them on this element.
-                writer.WriteStartElement("s", "order", shop);
-                writer.WriteAttributeString("s", "id", shop, "1042");
-                writer.WriteEndElement();
-
-                // An attribute in a namespace that has no prefix in scope gets a generated one.
-                writer.WriteStartElement("entry", atom);
-                writer.WriteAttributeString("priority", shop, "high");
-                writer.WriteAttributeString("lang", "en");
-                writer.WriteEndElement();
-
-                writer.WriteEndElement();
-            }
-
-            output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
+            writer.WriteStartElement("soap", "Envelope", soap);
+            writer.WriteStartElement("Body", soap);
+            writer.WriteStartElement("GetOrderStatus", "urn:contoso:orders:v1");
+            writer.WriteElementNumber("OrderId", orderId);
+            writer.WriteEndElement();
+            writer.WriteEndElement();
+            writer.WriteEndElement();
         }
 
         /// <summary>
-        /// Writes the same element with each form of the XML declaration.
+        /// Publishes blog posts as an RSS feed, with the HTML of each post in a CDATA section.
         /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void WriteDeclaration(TextWriter output)
+        /// <param name="path">The path of the file to create.</param>
+        public static void WriteFeed(string path)
         {
-            output.WriteLine(WriteOrder(new XmlWriterOptions()));
-            output.WriteLine(WriteOrder(new XmlWriterOptions { OmitXmlDeclaration = true }));
-            output.WriteLine(WriteOrder(new XmlWriterOptions { Standalone = true }));
-            output.WriteLine(WriteOrder(new XmlWriterOptions { Version = XmlVersion.Version11 }));
+            string atom = KnownNamespaces.Rss["atom"];
+            (string Title, string Link, string Html)[] posts =
+            [
+                ("Barcode scanning on every Android phone", "https://engineering.contoso.example/posts/barcode-scanning", "<p>Scan EAN-13 & Code 128 barcodes with the camera.</p>"),
+                ("Searching 100,000 bins in under 200 ms", "https://engineering.contoso.example/posts/faster-search", "<p>Search now uses an index of bin labels & SKUs.</p>"),
+            ];
 
-            var buffer = new ArrayBufferWriter<byte>();
-            using (var writer = new Utf8XmlWriter(buffer, new XmlWriterOptions { EmitByteOrderMark = true }))
+            using FileStream file = File.Create(path);
+            using var writer = new Utf8XmlWriter(file, new XmlWriterOptions { Indented = true, NewLine = "\n" });
+
+            writer.WriteProcessingInstruction("xml-stylesheet", "href=\"/feed.xsl\" type=\"text/xsl\"");
+            writer.WriteStartElement("rss");
+            writer.WriteAttributeString("version", "2.0");
+            writer.WriteNamespaceDeclaration("atom", atom);
+
+            writer.WriteStartElement("channel");
+            writer.WriteElementString("title", "Contoso Engineering");
+            writer.WriteStartElement("link", atom);
+            writer.WriteAttributeString("href", "https://engineering.contoso.example/feed.rss");
+            writer.WriteAttributeString("rel", "self");
+            writer.WriteEndElement();
+
+            writer.WriteComment(" Newest first ");
+            foreach ((string title, string link, string html) in posts)
             {
-                writer.WriteEmptyElement("Order");
-            }
-
-            output.WriteLine($"With a byte order mark, the output starts with: {Convert.ToHexString(buffer.WrittenSpan[..3])}");
-        }
-
-        /// <summary>
-        /// Writes one document with three indentation settings.
-        /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void WriteIndented(TextWriter output)
-        {
-            output.WriteLine("Not indented:");
-            output.WriteLine(WriteParagraph(new XmlWriterOptions { OmitXmlDeclaration = true }));
-
-            output.WriteLine("Indented:");
-            output.WriteLine(WriteParagraph(new XmlWriterOptions { OmitXmlDeclaration = true, Indented = true, NewLine = "\n" }));
-
-            output.WriteLine("Indented with four spaces:");
-            output.WriteLine(WriteParagraph(new XmlWriterOptions { OmitXmlDeclaration = true, Indented = true, IndentSize = 4, NewLine = "\n" }));
-        }
-
-        /// <summary>
-        /// Writes a processing instruction, comments, a CDATA section, and XML that is already formatted.
-        /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void WriteMarkup(TextWriter output)
-        {
-            var buffer = new ArrayBufferWriter<byte>();
-            var options = new XmlWriterOptions { Indented = true, NewLine = "\n" };
-
-            using (var writer = new Utf8XmlWriter(buffer, options))
-            {
-                writer.WriteProcessingInstruction("xml-stylesheet", "href=\"order.xsl\" type=\"text/xsl\"");
-                writer.WriteComment(" Exported by the order service ");
-
-                writer.WriteStartElement("Order");
-                writer.WriteComment(" One line per item ");
-
-                writer.WriteStartElement("Script");
-                writer.WriteCData("if (a < b && b > c) { ship(); }");
-                writer.WriteEndElement();
-
-                writer.WriteStartElement("Address");
-                writer.WriteRawValue("<City>London</City><Country>UK</Country>"u8);
-                writer.WriteEndElement();
-
-                writer.WriteEndElement();
-            }
-
-            output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
-        }
-
-        /// <summary>
-        /// Writes a control character and a next-line character as XML 1.1 so that they are read back unchanged.
-        /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void WriteVersion11(TextWriter output)
-        {
-            var buffer = new ArrayBufferWriter<byte>();
-
-            using (var writer = new Utf8XmlWriter(buffer, new XmlWriterOptions { Version = XmlVersion.Version11 }))
-            {
-                writer.WriteElementString("Note", "bell\u0007 next line\u0085end");
-            }
-
-            output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
-
-            try
-            {
-                using var writer = new Utf8XmlWriter(new ArrayBufferWriter<byte>());
-                writer.WriteElementString("Note", "bell\u0007");
-            }
-            catch (XmlException ex)
-            {
-                output.WriteLine($"XML 1.0: {ex.Message}");
-            }
-        }
-
-        #endregion
-
-        #region Private Methods
-
-        /// <summary>
-        /// Writes an empty <c>Order</c> element with the specified options.
-        /// </summary>
-        /// <param name="options">The options to write with.</param>
-        /// <returns>The document as a string.</returns>
-        private static string WriteOrder(XmlWriterOptions options)
-        {
-            var buffer = new ArrayBufferWriter<byte>();
-            using (var writer = new Utf8XmlWriter(buffer, options))
-            {
-                writer.WriteEmptyElement("Order");
-            }
-
-            return Encoding.UTF8.GetString(buffer.WrittenSpan);
-        }
-
-        /// <summary>
-        /// Writes a small document that has an element with children only and an element that mixes text with a child.
-        /// </summary>
-        /// <param name="options">The options to write with.</param>
-        /// <returns>The document as a string.</returns>
-        private static string WriteParagraph(XmlWriterOptions options)
-        {
-            var buffer = new ArrayBufferWriter<byte>();
-            using (var writer = new Utf8XmlWriter(buffer, options))
-            {
-                writer.WriteStartElement("Order");
-                writer.WriteStartElement("Item");
-                writer.WriteElementString("Name", "Keyboard");
-                writer.WriteEndElement();
-                writer.WriteStartElement("Note");
-                writer.WriteStringValue("Leave with ");
-                writer.WriteElementString("b", "Ada");
-                writer.WriteStringValue(" only.");
+                writer.WriteStartElement("item");
+                writer.WriteElementString("title", title);
+                writer.WriteElementString("link", link);
+                writer.WriteStartElement("description");
+                writer.WriteCData(html);
                 writer.WriteEndElement();
                 writer.WriteEndElement();
             }
 
-            return Encoding.UTF8.GetString(buffer.WrittenSpan);
+            writer.WriteEndElement();
+            writer.WriteEndElement();
         }
 
         #endregion

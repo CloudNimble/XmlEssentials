@@ -149,7 +149,7 @@ The proposed attributes are in `System.Text.Xml.Serialization` and are named `Xm
 | `XmlDataElementAttribute` with `ElementName`, `Namespace`, `Order`, `IsNullable`, `Type` | [`XmlElementAttribute`](/api-reference/CloudNimble/Text/Xml/Serialization/XmlElementAttribute) and `XmlElementAttribute<T>` | Different shape. `Type` is read-only. To name a type, use the generic attribute: `[XmlElement<Book>("Book")]`. The non-generic class isn't sealed, so that the generic one can derive from it. An unset `Order` is `-1`. |
 | `XmlDataAttributeAttribute` with `AttributeName`, `Namespace` | [`XmlAttributeAttribute`](/api-reference/CloudNimble/Text/Xml/Serialization/XmlAttributeAttribute) | Renamed. |
 | `XmlDataTextAttribute` | [`XmlTextAttribute`](/api-reference/CloudNimble/Text/Xml/Serialization/XmlTextAttribute) | Renamed. |
-| `XmlDataArrayAttribute` with `ElementName`, `Namespace`, `Order`, `IsNullable` | [`XmlArrayAttribute`](/api-reference/CloudNimble/Text/Xml/Serialization/XmlArrayAttribute) | Renamed. No `IsNullable`: a `null` collection is always written as the wrapper marked `xsi:nil="true"`. An unset `Order` is `-1`. |
+| `XmlDataArrayAttribute` with `ElementName`, `Namespace`, `Order`, `IsNullable` | [`XmlArrayAttribute`](/api-reference/CloudNimble/Text/Xml/Serialization/XmlArrayAttribute) | Renamed. A `null` collection is written as the wrapper marked `xsi:nil="true"`, and `IsNullable = false` leaves it out. An unset `Order` is `-1`. |
 | `XmlDataIgnoreAttribute` | [`XmlIgnoreAttribute`](/api-reference/CloudNimble/Text/Xml/Serialization/XmlIgnoreAttribute) | Renamed. Adds `Condition`, as `JsonIgnoreAttribute` has. |
 | `XmlDataTypeAttribute` with `TypeName`, `Namespace` | | Not implemented. |
 | `XmlDataIncludeAttribute(Type)` with `TypeName`, `Namespace` | [`XmlDerivedTypeAttribute<T>`](/api-reference/CloudNimble/Text/Xml/Serialization/XmlDerivedTypeAttribute) with a discriminator argument and `Namespace` | Different shape. A generic attribute named after `JsonDerivedTypeAttribute`. `[XmlPolymorphic]` chooses whether the discriminator is the element name, an attribute, or `xsi:type`. |
@@ -249,7 +249,7 @@ XmlEssentials also has these types, which the proposal doesn't cover:
 
 ## The proposal's usage examples
 
-The following sections run the examples from the proposal's "API Usage" section with XmlEssentials. Each is a tested sample, and the output shown is the real output.
+The following sections run the examples from the proposal's "API Usage" section with XmlEssentials. Each is a tested sample, and the output shown is the real output. The inputs are the proposal's own, so they're written in the code, where the other samples on this site read files. `Contact` and `OrderLine` are records, so printing one shows its values.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/45_SystemTextXmlProposal.cs)
 
@@ -263,24 +263,24 @@ var person = new Contact { Name = "Alice", Age = 30 };
 string xml = XmlSerializer.Serialize(person);
 Contact? p = XmlSerializer.Deserialize<Contact>(xml);
 output.WriteLine(xml);
-output.WriteLine($"{p!.Name} is {p.Age}");
+output.WriteLine(p);
 
 ReadOnlySpan<byte> utf8XmlSpan = "<Person><Name>Bob</Name></Person>"u8;
 Contact? p2 = XmlSerializer.Deserialize<Contact>(utf8XmlSpan);
-output.WriteLine($"{p2!.Name} is {p2.Age}");
+output.WriteLine(p2);
 
 ReadOnlySpan<char> xmlSpan = "<Person><Name>Alice</Name><Age>30</Age></Person>".AsSpan();
 Contact? p3 = XmlSerializer.Deserialize<Contact>(xmlSpan);
-output.WriteLine($"{p3!.Name} is {p3.Age}");
+output.WriteLine(p3);
 ```
 
 The code produces the following output:
 
 ```text
 <?xml version="1.0" encoding="utf-8"?><Person><Age>30</Age><Name>Alice</Name></Person>
-Alice is 30
-Bob is 0
-Alice is 30
+Contact { Age = 30, Name = Alice }
+Contact { Age = 0, Name = Bob }
+Contact { Age = 30, Name = Alice }
 ```
 
 `Age` comes before `Name` because `Contact` declares it first.
@@ -293,13 +293,13 @@ var utf8XmlSequence = new ReadOnlySequence<byte>("<Person><Name>Carol</Name><Age
 var reader = new Utf8XmlReader(utf8XmlSequence);
 Contact? person = XmlSerializer.Deserialize<Contact>(ref reader);
 
-output.WriteLine($"{person!.Name} is {person.Age}");
+output.WriteLine(person);
 ```
 
 The code produces the following output:
 
 ```text
-Carol is 41
+Contact { Age = 41, Name = Carol }
 ```
 
 ### Partial reads with reader state
@@ -361,7 +361,9 @@ public sealed class Employee
     [XmlElement("FullName")]
     public string? Name { get; set; }
 }
+```
 
+```csharp Address.cs
 public sealed class Address
 {
     [XmlElement(Namespace = "http://example.com/address")]
@@ -402,23 +404,29 @@ Every element has the same namespace as in the proposal's expected output. The s
 
 ```csharp Product.cs
 [XmlPolymorphic]
-[XmlDerivedType<Book>("Book")]
+[XmlDerivedType<Book>]
 [XmlDerivedType<Dvd>("DVD")]
 public class Product
 {
     public string? Title { get; set; }
 }
+```
 
+```csharp Book.cs
 public sealed class Book : Product
 {
     public string? Author { get; set; }
 }
+```
 
+```csharp Dvd.cs
 public sealed class Dvd : Product
 {
     public int Runtime { get; set; }
 }
+```
 
+```csharp Catalog.cs
 public sealed class Catalog
 {
     [XmlArray("Items")]
@@ -437,11 +445,7 @@ var catalog = new Catalog
 };
 
 var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n", OmitXmlDeclaration = true };
-string xml = XmlSerializer.Serialize(catalog, options);
-output.WriteLine(xml);
-
-Catalog? copy = XmlSerializer.Deserialize<Catalog>(xml, options);
-output.WriteLine($"{copy!.Products[0].GetType().Name}, {copy.Products[1].GetType().Name}");
+output.WriteLine(XmlSerializer.Serialize(catalog, options));
 ```
 
 The code produces the following output:
@@ -459,10 +463,9 @@ The code produces the following output:
     </DVD>
   </Items>
 </Catalog>
-Book, Dvd
 ```
 
-The XML is the proposal's expected output.
+The XML is the proposal's expected output. Read back with the same options, the two items are a `Book` and a `Dvd` again.
 
 ### A reader with namespace comparison
 
@@ -535,7 +538,7 @@ The method calls are the proposal's, and the XML is the proposal's expected outp
 ### Source generation
 
 ```csharp MigrationXmlContext.cs
-[XmlSerializable<OrderLine>]
+[XmlSerializable<PurchaseOrder>]
 internal sealed partial class MigrationXmlContext : XmlSerializerContext
 {
 }
@@ -547,22 +550,22 @@ var line = new OrderLine { Sku = "KB-01", Description = "Keyboard" };
 string xml = XmlSerializer.Serialize(line, MigrationXmlContext.Default.OrderLine);
 OrderLine? copy = XmlSerializer.Deserialize(xml, MigrationXmlContext.Default.OrderLine);
 output.WriteLine(xml);
-output.WriteLine($"{copy!.Sku}: {copy.Description}");
+output.WriteLine(copy);
 
 ReadOnlySpan<byte> utf8 = Encoding.UTF8.GetBytes(xml);
 OrderLine? copy2 = XmlSerializer.Deserialize(utf8, MigrationXmlContext.Default.OrderLine);
-output.WriteLine($"{copy2!.Sku}: {copy2.Description}");
+output.WriteLine(copy2);
 ```
 
 The code produces the following output:
 
 ```text
 <?xml version="1.0" encoding="utf-8"?><OrderLine sku="KB-01">Keyboard</OrderLine>
-KB-01: Keyboard
-KB-01: Keyboard
+OrderLine { Description = Keyboard, Sku = KB-01 }
+OrderLine { Description = Keyboard, Sku = KB-01 }
 ```
 
-`OrderLine` has an `[XmlAttribute("sku")]` member and an `[XmlText]` member. The context exposes `Default` and one `XmlTypeInfo<T>` property for each listed type, as the proposal's `AppXmlContext.Default.Person` does.
+`OrderLine` has an `[XmlAttribute("sku")]` member and an `[XmlText]` member. The context lists `PurchaseOrder`, the type of the [migration sample](/guides/migrate/from-xmlserializer), and reaches `OrderLine` through its `Lines`. It exposes `Default` and one `XmlTypeInfo<T>` property for each type it lists or reaches, as the proposal's `AppXmlContext.Default.Person` does.
 
 ## See also
 

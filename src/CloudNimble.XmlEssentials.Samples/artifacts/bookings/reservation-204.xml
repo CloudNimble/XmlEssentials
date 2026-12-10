@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A booking from the hotel's channel manager. The charges are named by what they are for. -->
+<Reservation>
+  <Guest>Ada Lovelace</Guest>
+  <Nights>3</Nights>
+  <Charges>
+    <Room>420.00</Room>
+    <Breakfast>45.50</Breakfast>
+    <Parking>36.00</Parking>
+  </Charges>
+  <Room>204</Room>
+</Reservation>

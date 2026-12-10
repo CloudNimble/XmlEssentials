@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Readings xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" site="plant-3" exported="2026-03-15T00:05:00Z">
+  <Reading><Sensor>boiler-1</Sensor><Time>2026-03-14T00:00:00Z</Time><Celsius>70.5</Celsius></Reading>
+  <Reading><Sensor>boiler-1</Sensor><Time>2026-03-14T00:30:00Z</Time><Celsius>70.25</Celsius></Reading>
+  <Reading><Sensor>boiler-1</Sensor><Time>2026-03-14T01:00:00Z</Time><Celsius>69.75</Celsius></Reading>
+  <Reading><Sensor>boiler-1</Sensor><Time>2026-03-14T01:30:00Z</Time><Celsius>69.5</Celsius></Reading>
+  <Reading><Sensor>boiler-1</Sensor><Time>2026-03-14T02:00:00Z</Time><Celsius>69.25</Celsius></Reading>
+  <Reading><Sensor>boiler-1</Sensor><Time>2026-03-14T02:30:00Z</Time><Celsius>69</Celsius></Reading>
+  <Reading><Sensor>boiler-1</Sensor><Time>2026-03-14T03:00:00Z</Time><Celsius>68.75</Celsius></Reading>
+  <Reading><Sensor>boiler-1</Sensor><Time>2026-03-14T03:30:00Z</Time><Celsius>68.5</Celsius></Reading>
+  <Reading><Sensor>boiler-1</Sensor><Time>2026-03-14T04:00:00Z</Time><Celsius>68.5</Celsius></Reading>
+  <Reading><Sensor>boiler-1</Sensor><Time>2026-03-14T04:30:00Z</Time><Celsius>68.75</Celsius></Reading>
+  <Reading><Sensor>boiler-1</Sensor><Time>2026-03-14T05:00:00Z</Time><Celsius>69.5</Celsius></Reading>
+  <Reading><Sensor>boiler-1</Sensor><Time>2026-03-14T05:30:00Z</Time><Celsius>70.75</Celsius></Reading>
+  <Reading><Sensor>boiler-1</Sensor><Time>2026-03-14T06:00:00Z</Time><Celsius>72</Celsius></Reading>
+  <Reading><Sensor>boiler-1</Sensor><Time>2026-03-14T06:30:00Z</Time><Celsius>73.5</Celsius></Reading>
+  <Reading><Sensor>boiler-1</Sensor><Time>2026-03-14T07:00:00Z</Time><Cel

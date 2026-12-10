@@ -1,0 +1,913 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A school district's order for the start of term: one line per classroom. -->
+<PurchaseOrder>
+  <Id>1060</Id>
+  <Customer>Woodgrove School District</Customer>
+  <Placed>2026-03-23</Placed>
+  <ShipTo>
+    <Street>1200 Campus Drive</Street>
+    <City>Redmond</City>
+    <Region>WA</Region>
+    <PostalCode>98052</PostalCode>
+  </ShipTo>
+  <Line>
+    <Sku>KB-101</Sku>
+    <Description>Wireless keyboard, room 101</Description>
+    <Quantity>1</Quantity>
+    <UnitPrice>49.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MS-220</Sku>
+    <Description>Ergonomic mouse, room 102</Description>
+    <Quantity>8</Quantity>
+    <UnitPrice>34.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-270</Sku>
+    <Description>27-inch monitor, room 103</Description>
+    <Quantity>3</Quantity>
+    <UnitPrice>289.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-340</Sku>
+    <Description>34-inch curved monitor, room 104</Description>
+    <Quantity>10</Quantity>
+    <UnitPrice>449.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>DK-310</Sku>
+    <Description>USB-C dock, room 105</Description>
+    <Quantity>5</Quantity>
+    <UnitPrice>129.99</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>HS-115</Sku>
+    <Description>Noise-cancelling headset, room 106</Description>
+    <Quantity>12</Quantity>
+    <UnitPrice>79.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>WC-080</Sku>
+    <Description>1080p webcam, room 107</Description>
+    <Quantity>7</Quantity>
+    <UnitPrice>59.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-005</Sku>
+    <Description>HDMI cable, 2 m, room 108</Description>
+    <Quantity>2</Quantity>
+    <UnitPrice>8.75</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-012</Sku>
+    <Description>USB-C cable, 1 m, room 109</Description>
+    <Quantity>9</Quantity>
+    <UnitPrice>12.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>LS-020</Sku>
+    <Description>Laptop stand, room 110</Description>
+    <Quantity>4</Quantity>
+    <UnitPrice>39.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>KB-101</Sku>
+    <Description>Wireless keyboard, room 111</Description>
+    <Quantity>11</Quantity>
+    <UnitPrice>49.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MS-220</Sku>
+    <Description>Ergonomic mouse, room 112</Description>
+    <Quantity>6</Quantity>
+    <UnitPrice>34.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-270</Sku>
+    <Description>27-inch monitor, room 113</Description>
+    <Quantity>1</Quantity>
+    <UnitPrice>289.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-340</Sku>
+    <Description>34-inch curved monitor, room 114</Description>
+    <Quantity>8</Quantity>
+    <UnitPrice>449.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>DK-310</Sku>
+    <Description>USB-C dock, room 115</Description>
+    <Quantity>3</Quantity>
+    <UnitPrice>129.99</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>HS-115</Sku>
+    <Description>Noise-cancelling headset, room 116</Description>
+    <Quantity>10</Quantity>
+    <UnitPrice>79.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>WC-080</Sku>
+    <Description>1080p webcam, room 117</Description>
+    <Quantity>5</Quantity>
+    <UnitPrice>59.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-005</Sku>
+    <Description>HDMI cable, 2 m, room 118</Description>
+    <Quantity>12</Quantity>
+    <UnitPrice>8.75</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-012</Sku>
+    <Description>USB-C cable, 1 m, room 119</Description>
+    <Quantity>7</Quantity>
+    <UnitPrice>12.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>LS-020</Sku>
+    <Description>Laptop stand, room 120</Description>
+    <Quantity>2</Quantity>
+    <UnitPrice>39.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>KB-101</Sku>
+    <Description>Wireless keyboard, room 121</Description>
+    <Quantity>9</Quantity>
+    <UnitPrice>49.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MS-220</Sku>
+    <Description>Ergonomic mouse, room 122</Description>
+    <Quantity>4</Quantity>
+    <UnitPrice>34.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-270</Sku>
+    <Description>27-inch monitor, room 123</Description>
+    <Quantity>11</Quantity>
+    <UnitPrice>289.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-340</Sku>
+    <Description>34-inch curved monitor, room 124</Description>
+    <Quantity>6</Quantity>
+    <UnitPrice>449.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>DK-310</Sku>
+    <Description>USB-C dock, room 125</Description>
+    <Quantity>1</Quantity>
+    <UnitPrice>129.99</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>HS-115</Sku>
+    <Description>Noise-cancelling headset, room 126</Description>
+    <Quantity>8</Quantity>
+    <UnitPrice>79.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>WC-080</Sku>
+    <Description>1080p webcam, room 127</Description>
+    <Quantity>3</Quantity>
+    <UnitPrice>59.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-005</Sku>
+    <Description>HDMI cable, 2 m, room 128</Description>
+    <Quantity>10</Quantity>
+    <UnitPrice>8.75</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-012</Sku>
+    <Description>USB-C cable, 1 m, room 129</Description>
+    <Quantity>5</Quantity>
+    <UnitPrice>12.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>LS-020</Sku>
+    <Description>Laptop stand, room 130</Description>
+    <Quantity>12</Quantity>
+    <UnitPrice>39.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>KB-101</Sku>
+    <Description>Wireless keyboard, room 131</Description>
+    <Quantity>7</Quantity>
+    <UnitPrice>49.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MS-220</Sku>
+    <Description>Ergonomic mouse, room 132</Description>
+    <Quantity>2</Quantity>
+    <UnitPrice>34.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-270</Sku>
+    <Description>27-inch monitor, room 133</Description>
+    <Quantity>9</Quantity>
+    <UnitPrice>289.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-340</Sku>
+    <Description>34-inch curved monitor, room 134</Description>
+    <Quantity>4</Quantity>
+    <UnitPrice>449.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>DK-310</Sku>
+    <Description>USB-C dock, room 135</Description>
+    <Quantity>11</Quantity>
+    <UnitPrice>129.99</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>HS-115</Sku>
+    <Description>Noise-cancelling headset, room 136</Description>
+    <Quantity>6</Quantity>
+    <UnitPrice>79.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>WC-080</Sku>
+    <Description>1080p webcam, room 137</Description>
+    <Quantity>1</Quantity>
+    <UnitPrice>59.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-005</Sku>
+    <Description>HDMI cable, 2 m, room 138</Description>
+    <Quantity>8</Quantity>
+    <UnitPrice>8.75</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-012</Sku>
+    <Description>USB-C cable, 1 m, room 139</Description>
+    <Quantity>3</Quantity>
+    <UnitPrice>12.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>LS-020</Sku>
+    <Description>Laptop stand, room 140</Description>
+    <Quantity>10</Quantity>
+    <UnitPrice>39.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>KB-101</Sku>
+    <Description>Wireless keyboard, room 141</Description>
+    <Quantity>5</Quantity>
+    <UnitPrice>49.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MS-220</Sku>
+    <Description>Ergonomic mouse, room 142</Description>
+    <Quantity>12</Quantity>
+    <UnitPrice>34.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-270</Sku>
+    <Description>27-inch monitor, room 143</Description>
+    <Quantity>7</Quantity>
+    <UnitPrice>289.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-340</Sku>
+    <Description>34-inch curved monitor, room 144</Description>
+    <Quantity>2</Quantity>
+    <UnitPrice>449.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>DK-310</Sku>
+    <Description>USB-C dock, room 145</Description>
+    <Quantity>9</Quantity>
+    <UnitPrice>129.99</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>HS-115</Sku>
+    <Description>Noise-cancelling headset, room 146</Description>
+    <Quantity>4</Quantity>
+    <UnitPrice>79.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>WC-080</Sku>
+    <Description>1080p webcam, room 147</Description>
+    <Quantity>11</Quantity>
+    <UnitPrice>59.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-005</Sku>
+    <Description>HDMI cable, 2 m, room 148</Description>
+    <Quantity>6</Quantity>
+    <UnitPrice>8.75</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-012</Sku>
+    <Description>USB-C cable, 1 m, room 149</Description>
+    <Quantity>1</Quantity>
+    <UnitPrice>12.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>LS-020</Sku>
+    <Description>Laptop stand, room 150</Description>
+    <Quantity>8</Quantity>
+    <UnitPrice>39.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>KB-101</Sku>
+    <Description>Wireless keyboard, room 151</Description>
+    <Quantity>3</Quantity>
+    <UnitPrice>49.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MS-220</Sku>
+    <Description>Ergonomic mouse, room 152</Description>
+    <Quantity>10</Quantity>
+    <UnitPrice>34.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-270</Sku>
+    <Description>27-inch monitor, room 153</Description>
+    <Quantity>5</Quantity>
+    <UnitPrice>289.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-340</Sku>
+    <Description>34-inch curved monitor, room 154</Description>
+    <Quantity>12</Quantity>
+    <UnitPrice>449.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>DK-310</Sku>
+    <Description>USB-C dock, room 155</Description>
+    <Quantity>7</Quantity>
+    <UnitPrice>129.99</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>HS-115</Sku>
+    <Description>Noise-cancelling headset, room 156</Description>
+    <Quantity>2</Quantity>
+    <UnitPrice>79.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>WC-080</Sku>
+    <Description>1080p webcam, room 157</Description>
+    <Quantity>9</Quantity>
+    <UnitPrice>59.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-005</Sku>
+    <Description>HDMI cable, 2 m, room 158</Description>
+    <Quantity>4</Quantity>
+    <UnitPrice>8.75</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-012</Sku>
+    <Description>USB-C cable, 1 m, room 159</Description>
+    <Quantity>11</Quantity>
+    <UnitPrice>12.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>LS-020</Sku>
+    <Description>Laptop stand, room 160</Description>
+    <Quantity>6</Quantity>
+    <UnitPrice>39.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>KB-101</Sku>
+    <Description>Wireless keyboard, room 161</Description>
+    <Quantity>1</Quantity>
+    <UnitPrice>49.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MS-220</Sku>
+    <Description>Ergonomic mouse, room 162</Description>
+    <Quantity>8</Quantity>
+    <UnitPrice>34.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-270</Sku>
+    <Description>27-inch monitor, room 163</Description>
+    <Quantity>3</Quantity>
+    <UnitPrice>289.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-340</Sku>
+    <Description>34-inch curved monitor, room 164</Description>
+    <Quantity>10</Quantity>
+    <UnitPrice>449.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>DK-310</Sku>
+    <Description>USB-C dock, room 165</Description>
+    <Quantity>5</Quantity>
+    <UnitPrice>129.99</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>HS-115</Sku>
+    <Description>Noise-cancelling headset, room 166</Description>
+    <Quantity>12</Quantity>
+    <UnitPrice>79.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>WC-080</Sku>
+    <Description>1080p webcam, room 167</Description>
+    <Quantity>7</Quantity>
+    <UnitPrice>59.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-005</Sku>
+    <Description>HDMI cable, 2 m, room 168</Description>
+    <Quantity>2</Quantity>
+    <UnitPrice>8.75</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-012</Sku>
+    <Description>USB-C cable, 1 m, room 169</Description>
+    <Quantity>9</Quantity>
+    <UnitPrice>12.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>LS-020</Sku>
+    <Description>Laptop stand, room 170</Description>
+    <Quantity>4</Quantity>
+    <UnitPrice>39.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>KB-101</Sku>
+    <Description>Wireless keyboard, room 171</Description>
+    <Quantity>11</Quantity>
+    <UnitPrice>49.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MS-220</Sku>
+    <Description>Ergonomic mouse, room 172</Description>
+    <Quantity>6</Quantity>
+    <UnitPrice>34.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-270</Sku>
+    <Description>27-inch monitor, room 173</Description>
+    <Quantity>1</Quantity>
+    <UnitPrice>289.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-340</Sku>
+    <Description>34-inch curved monitor, room 174</Description>
+    <Quantity>8</Quantity>
+    <UnitPrice>449.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>DK-310</Sku>
+    <Description>USB-C dock, room 175</Description>
+    <Quantity>3</Quantity>
+    <UnitPrice>129.99</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>HS-115</Sku>
+    <Description>Noise-cancelling headset, room 176</Description>
+    <Quantity>10</Quantity>
+    <UnitPrice>79.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>WC-080</Sku>
+    <Description>1080p webcam, room 177</Description>
+    <Quantity>5</Quantity>
+    <UnitPrice>59.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-005</Sku>
+    <Description>HDMI cable, 2 m, room 178</Description>
+    <Quantity>12</Quantity>
+    <UnitPrice>8.75</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-012</Sku>
+    <Description>USB-C cable, 1 m, room 179</Description>
+    <Quantity>7</Quantity>
+    <UnitPrice>12.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>LS-020</Sku>
+    <Description>Laptop stand, room 180</Description>
+    <Quantity>2</Quantity>
+    <UnitPrice>39.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>KB-101</Sku>
+    <Description>Wireless keyboard, room 181</Description>
+    <Quantity>9</Quantity>
+    <UnitPrice>49.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MS-220</Sku>
+    <Description>Ergonomic mouse, room 182</Description>
+    <Quantity>4</Quantity>
+    <UnitPrice>34.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-270</Sku>
+    <Description>27-inch monitor, room 183</Description>
+    <Quantity>11</Quantity>
+    <UnitPrice>289.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-340</Sku>
+    <Description>34-inch curved monitor, room 184</Description>
+    <Quantity>6</Quantity>
+    <UnitPrice>449.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>DK-310</Sku>
+    <Description>USB-C dock, room 185</Description>
+    <Quantity>1</Quantity>
+    <UnitPrice>129.99</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>HS-115</Sku>
+    <Description>Noise-cancelling headset, room 186</Description>
+    <Quantity>8</Quantity>
+    <UnitPrice>79.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>WC-080</Sku>
+    <Description>1080p webcam, room 187</Description>
+    <Quantity>3</Quantity>
+    <UnitPrice>59.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-005</Sku>
+    <Description>HDMI cable, 2 m, room 188</Description>
+    <Quantity>10</Quantity>
+    <UnitPrice>8.75</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-012</Sku>
+    <Description>USB-C cable, 1 m, room 189</Description>
+    <Quantity>5</Quantity>
+    <UnitPrice>12.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>LS-020</Sku>
+    <Description>Laptop stand, room 190</Description>
+    <Quantity>12</Quantity>
+    <UnitPrice>39.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>KB-101</Sku>
+    <Description>Wireless keyboard, room 191</Description>
+    <Quantity>7</Quantity>
+    <UnitPrice>49.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MS-220</Sku>
+    <Description>Ergonomic mouse, room 192</Description>
+    <Quantity>2</Quantity>
+    <UnitPrice>34.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-270</Sku>
+    <Description>27-inch monitor, room 193</Description>
+    <Quantity>9</Quantity>
+    <UnitPrice>289.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-340</Sku>
+    <Description>34-inch curved monitor, room 194</Description>
+    <Quantity>4</Quantity>
+    <UnitPrice>449.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>DK-310</Sku>
+    <Description>USB-C dock, room 195</Description>
+    <Quantity>11</Quantity>
+    <UnitPrice>129.99</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>HS-115</Sku>
+    <Description>Noise-cancelling headset, room 196</Description>
+    <Quantity>6</Quantity>
+    <UnitPrice>79.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>WC-080</Sku>
+    <Description>1080p webcam, room 197</Description>
+    <Quantity>1</Quantity>
+    <UnitPrice>59.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-005</Sku>
+    <Description>HDMI cable, 2 m, room 198</Description>
+    <Quantity>8</Quantity>
+    <UnitPrice>8.75</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-012</Sku>
+    <Description>USB-C cable, 1 m, room 199</Description>
+    <Quantity>3</Quantity>
+    <UnitPrice>12.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>LS-020</Sku>
+    <Description>Laptop stand, room 200</Description>
+    <Quantity>10</Quantity>
+    <UnitPrice>39.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>KB-101</Sku>
+    <Description>Wireless keyboard, room 201</Description>
+    <Quantity>5</Quantity>
+    <UnitPrice>49.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MS-220</Sku>
+    <Description>Ergonomic mouse, room 202</Description>
+    <Quantity>12</Quantity>
+    <UnitPrice>34.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-270</Sku>
+    <Description>27-inch monitor, room 203</Description>
+    <Quantity>7</Quantity>
+    <UnitPrice>289.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-340</Sku>
+    <Description>34-inch curved monitor, room 204</Description>
+    <Quantity>2</Quantity>
+    <UnitPrice>449.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>DK-310</Sku>
+    <Description>USB-C dock, room 205</Description>
+    <Quantity>9</Quantity>
+    <UnitPrice>129.99</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>HS-115</Sku>
+    <Description>Noise-cancelling headset, room 206</Description>
+    <Quantity>4</Quantity>
+    <UnitPrice>79.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>WC-080</Sku>
+    <Description>1080p webcam, room 207</Description>
+    <Quantity>11</Quantity>
+    <UnitPrice>59.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-005</Sku>
+    <Description>HDMI cable, 2 m, room 208</Description>
+    <Quantity>6</Quantity>
+    <UnitPrice>8.75</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-012</Sku>
+    <Description>USB-C cable, 1 m, room 209</Description>
+    <Quantity>1</Quantity>
+    <UnitPrice>12.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>LS-020</Sku>
+    <Description>Laptop stand, room 210</Description>
+    <Quantity>8</Quantity>
+    <UnitPrice>39.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>KB-101</Sku>
+    <Description>Wireless keyboard, room 211</Description>
+    <Quantity>3</Quantity>
+    <UnitPrice>49.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MS-220</Sku>
+    <Description>Ergonomic mouse, room 212</Description>
+    <Quantity>10</Quantity>
+    <UnitPrice>34.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-270</Sku>
+    <Description>27-inch monitor, room 213</Description>
+    <Quantity>5</Quantity>
+    <UnitPrice>289.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-340</Sku>
+    <Description>34-inch curved monitor, room 214</Description>
+    <Quantity>12</Quantity>
+    <UnitPrice>449.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>DK-310</Sku>
+    <Description>USB-C dock, room 215</Description>
+    <Quantity>7</Quantity>
+    <UnitPrice>129.99</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>HS-115</Sku>
+    <Description>Noise-cancelling headset, room 216</Description>
+    <Quantity>2</Quantity>
+    <UnitPrice>79.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>WC-080</Sku>
+    <Description>1080p webcam, room 217</Description>
+    <Quantity>9</Quantity>
+    <UnitPrice>59.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-005</Sku>
+    <Description>HDMI cable, 2 m, room 218</Description>
+    <Quantity>4</Quantity>
+    <UnitPrice>8.75</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-012</Sku>
+    <Description>USB-C cable, 1 m, room 219</Description>
+    <Quantity>11</Quantity>
+    <UnitPrice>12.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>LS-020</Sku>
+    <Description>Laptop stand, room 220</Description>
+    <Quantity>6</Quantity>
+    <UnitPrice>39.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>KB-101</Sku>
+    <Description>Wireless keyboard, room 221</Description>
+    <Quantity>1</Quantity>
+    <UnitPrice>49.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MS-220</Sku>
+    <Description>Ergonomic mouse, room 222</Description>
+    <Quantity>8</Quantity>
+    <UnitPrice>34.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-270</Sku>
+    <Description>27-inch monitor, room 223</Description>
+    <Quantity>3</Quantity>
+    <UnitPrice>289.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-340</Sku>
+    <Description>34-inch curved monitor, room 224</Description>
+    <Quantity>10</Quantity>
+    <UnitPrice>449.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>DK-310</Sku>
+    <Description>USB-C dock, room 225</Description>
+    <Quantity>5</Quantity>
+    <UnitPrice>129.99</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>HS-115</Sku>
+    <Description>Noise-cancelling headset, room 226</Description>
+    <Quantity>12</Quantity>
+    <UnitPrice>79.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>WC-080</Sku>
+    <Description>1080p webcam, room 227</Description>
+    <Quantity>7</Quantity>
+    <UnitPrice>59.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-005</Sku>
+    <Description>HDMI cable, 2 m, room 228</Description>
+    <Quantity>2</Quantity>
+    <UnitPrice>8.75</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-012</Sku>
+    <Description>USB-C cable, 1 m, room 229</Description>
+    <Quantity>9</Quantity>
+    <UnitPrice>12.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>LS-020</Sku>
+    <Description>Laptop stand, room 230</Description>
+    <Quantity>4</Quantity>
+    <UnitPrice>39.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>KB-101</Sku>
+    <Description>Wireless keyboard, room 231</Description>
+    <Quantity>11</Quantity>
+    <UnitPrice>49.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MS-220</Sku>
+    <Description>Ergonomic mouse, room 232</Description>
+    <Quantity>6</Quantity>
+    <UnitPrice>34.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-270</Sku>
+    <Description>27-inch monitor, room 233</Description>
+    <Quantity>1</Quantity>
+    <UnitPrice>289.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-340</Sku>
+    <Description>34-inch curved monitor, room 234</Description>
+    <Quantity>8</Quantity>
+    <UnitPrice>449.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>DK-310</Sku>
+    <Description>USB-C dock, room 235</Description>
+    <Quantity>3</Quantity>
+    <UnitPrice>129.99</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>HS-115</Sku>
+    <Description>Noise-cancelling headset, room 236</Description>
+    <Quantity>10</Quantity>
+    <UnitPrice>79.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>WC-080</Sku>
+    <Description>1080p webcam, room 237</Description>
+    <Quantity>5</Quantity>
+    <UnitPrice>59.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-005</Sku>
+    <Description>HDMI cable, 2 m, room 238</Description>
+    <Quantity>12</Quantity>
+    <UnitPrice>8.75</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-012</Sku>
+    <Description>USB-C cable, 1 m, room 239</Description>
+    <Quantity>7</Quantity>
+    <UnitPrice>12.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>LS-020</Sku>
+    <Description>Laptop stand, room 240</Description>
+    <Quantity>2</Quantity>
+    <UnitPrice>39.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>KB-101</Sku>
+    <Description>Wireless keyboard, room 241</Description>
+    <Quantity>9</Quantity>
+    <UnitPrice>49.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MS-220</Sku>
+    <Description>Ergonomic mouse, room 242</Description>
+    <Quantity>4</Quantity>
+    <UnitPrice>34.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-270</Sku>
+    <Description>27-inch monitor, room 243</Description>
+    <Quantity>11</Quantity>
+    <UnitPrice>289.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>MN-340</Sku>
+    <Description>34-inch curved monitor, room 244</Description>
+    <Quantity>6</Quantity>
+    <UnitPrice>449.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>DK-310</Sku>
+    <Description>USB-C dock, room 245</Description>
+    <Quantity>1</Quantity>
+    <UnitPrice>129.99</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>HS-115</Sku>
+    <Description>Noise-cancelling headset, room 246</Description>
+    <Quantity>8</Quantity>
+    <UnitPrice>79.00</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>WC-080</Sku>
+    <Description>1080p webcam, room 247</Description>
+    <Quantity>3</Quantity>
+    <UnitPrice>59.95</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-005</Sku>
+    <Description>HDMI cable, 2 m, room 248</Description>
+    <Quantity>10</Quantity>
+    <UnitPrice>8.75</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-012</Sku>
+    <Description>USB-C cable, 1 m, room 249</Description>
+    <Quantity>5</Quantity>
+    <UnitPrice>12.50</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>LS-020</Sku>
+    <Description>Laptop stand, room 250</Description>
+    <Quantity>12</Quantity>
+    <UnitPrice>39.00</UnitPrice>
+  </Line>
+</PurchaseOrder>

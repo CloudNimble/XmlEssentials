@@ -30,10 +30,10 @@ Represents the state a [Utf8XmlReader](/api-reference/CloudNimble/Text/Xml/Utf8X
 
 You use it in two places:
 
-1. Before the first block, create a state that holds your options:
+1. Before the first block, create a state. Pass your options to the constructor, `new XmlReaderState(options)`, or leave them out for the defaults:
 
    ```csharp
-   var state = new XmlReaderState(new XmlReaderOptions());
+   var state = new XmlReaderState();
    ```
 
 2. For every block, pass the state to the reader's constructor, and take the new state from `CurrentState` when `Read` returns `false`:
@@ -59,64 +59,49 @@ never share mutable element or namespace stacks.
 
 The example is a sample in the repository whose output is checked by a test.
 
-### Read a stream in blocks
+### Read a file in blocks
 
-The loop reads a block from a stream, gives it to a reader with the state of the previous reader, and keeps the bytes that the reader didn't consume for the next pass. The buffer is 16 bytes so that the sample has to refill it and grow it.
+The loop reads a 4 KB block from a file, gives it to a reader with the state of the previous reader, and keeps the bytes that the reader didn't consume for the next pass. It lists the titles in a feed.
 
 ```csharp
-using var stream = new MemoryStream(Encoding.UTF8.GetBytes(
-    "<Orders><Order id=\"1042\"><Item>Keyboard</Item><Item>Mouse &amp; pad</Item></Order><Order id=\"1043\"><Item>Monitor stand</Item></Order></Orders>"));
+using FileStream file = File.OpenRead(path);
+byte[] buffer = new byte[4096];
+Span<byte> scratch = stackalloc byte[1024];
+int buffered = 0;
+bool isFinalBlock = false;
+var state = new XmlReaderState();
 
-// The buffer is small so that the sample has to refill it and grow it. Use 4096 bytes or more in an application.
-var buffer = new byte[16];
-var buffered = 0;
-var isFinalBlock = false;
-var state = new XmlReaderState(new XmlReaderOptions());
-
-// What the application knows about its place in the document. The reader does not keep this between blocks.
-var inItem = false;
-var blocks = 0;
+// What the application knows about its place in the document. A token and the one after it can arrive in different blocks.
+bool inTitle = false;
 
 while (!isFinalBlock)
 {
-    var read = stream.Read(buffer, buffered, buffer.Length - buffered);
+    int read = file.Read(buffer, buffered, buffer.Length - buffered);
     buffered += read;
     isFinalBlock = read == 0;
-    blocks++;
 
-    var reader = new Utf8XmlReader(buffer.AsSpan(0, buffered), isFinalBlock, state);
+    var reader = new Utf8XmlReader(buffer.AsSpan(0, buffered), scratch, isFinalBlock, state);
     while (reader.Read())
     {
         switch (reader.TokenType)
         {
-            case XmlTokenType.StartElement when reader.LocalNameEquals("Order"u8):
-                while (reader.MoveToNextAttribute())
-                {
-                    if (reader.LocalNameEquals("id"u8))
-                    {
-                        output.WriteLine($"Order {reader.GetInt32()}");
-                    }
-                }
-
-                break;
-
             case XmlTokenType.StartElement:
-                inItem = reader.LocalNameEquals("Item"u8);
-                break;
-
-            case XmlTokenType.Text when inItem:
-                output.WriteLine($"  Item: {reader.GetString()}");
+                inTitle = reader.LocalNameEquals("title"u8);
                 break;
 
             case XmlTokenType.EndElement:
-                inItem = false;
+                inTitle = false;
+                break;
+
+            case XmlTokenType.Text when inTitle:
+                output.WriteLine(reader.GetString());
                 break;
         }
     }
 
-    // Keep the bytes the reader did not consume. They are the start of a token that is not complete yet.
+    // Keep the bytes the reader did not consume. They are the start of a token that has not arrived in full.
     state = reader.CurrentState;
-    var consumed = (int)reader.BytesConsumed;
+    int consumed = (int)reader.BytesConsumed;
     buffer.AsSpan(consumed, buffered - consumed).CopyTo(buffer);
     buffered -= consumed;
 
@@ -127,21 +112,23 @@ while (!isFinalBlock)
     }
 }
 
-output.WriteLine($"Read {stream.Length} bytes in {blocks} blocks. The buffer grew to {buffer.Length} bytes.");
+output.WriteLine($"Largest buffer needed: {buffer.Length} bytes");
 ```
 
+For `artifacts/feeds/engineering-blog.rss`, where one post is a CDATA section of 4,492 bytes, the code produces the following output:
+
 ```text
-Order 1042
-  Item: Keyboard
-  Item: Mouse & pad
-Order 1043
-  Item: Monitor stand
-Read 142 bytes in 8 blocks. The buffer grew to 32 bytes.
+Contoso Engineering
+Barcode scanning on every Android phone
+The night stock valuation was off by one cent
+Searching 100,000 bins in under 200 ms
+Exporting empty bins
+Largest buffer needed: 8192 bytes
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/22_ReadFromSequencesAndStreams.cs)
 
-[How to read XML with Utf8XmlReader](/guides/use-utf8xmlreader#read-a-stream-in-blocks) explains each step.
+[How to read XML with Utf8XmlReader](/guides/use-utf8xmlreader#read-a-stream-in-blocks) explains each step, and [Read from a ReadOnlySequence](/guides/use-utf8xmlreader#read-from-a-readonlysequence) carries the state across the blocks of a `PipeReader`.
 
 ## Considerations
 

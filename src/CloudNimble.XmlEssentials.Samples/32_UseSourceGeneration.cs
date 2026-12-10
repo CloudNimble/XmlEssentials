@@ -1,118 +1,73 @@
 using System.IO;
+using System.Linq;
 using CloudNimble.Text.Xml;
-using CloudNimble.XmlEssentials.Samples.Models.Advanced;
+using CloudNimble.XmlEssentials.Samples.Models.Fulfillment;
 
 namespace CloudNimble.XmlEssentials.Samples
 {
 
     /// <summary>
-    /// Sample 32: the ways to call <see cref="XmlSerializer"/> with a source-generated context.
+    /// Sample 32: reads and writes with source-generated contexts: one context for orders and one, with options of its
+    /// own, for invoices.
     /// </summary>
     public static class UseSourceGeneration
     {
 
-        #region Public Methods
+        #region Fields
 
         /// <summary>
-        /// Serializes and deserializes an order with the <c>XmlTypeInfo&lt;Order&gt;</c> property of the context.
+        /// The billing context, created once from the options invoices are written with and kept for every call.
         /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void Run(TextWriter output)
-        {
-            Order order = CreateOrder();
-
-            string xml = XmlSerializer.Serialize(order, OrderXmlContext.Default.Order);
-            output.WriteLine(xml);
-
-            Order? copy = XmlSerializer.Deserialize(xml, OrderXmlContext.Default.Order);
-            output.WriteLine($"Order {copy!.Id} for {copy.Customer}: {copy.Lines.Count} lines");
-        }
-
-        /// <summary>
-        /// Uses a type info property that <c>TypeInfoPropertyName</c> renamed.
-        /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void NameTheTypeInfoProperty(TextWriter output)
-        {
-            var line = new OrderLine { Sku = "KB-01", Quantity = 1 };
-
-            string xml = XmlSerializer.Serialize(line, OrderLineXmlContext.Default.Line);
-            output.WriteLine(xml);
-        }
-
-        /// <summary>
-        /// Uses a context whose default options come from <c>[XmlSourceGenerationOptions]</c>.
-        /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void SetOptionsAtCompileTime(TextWriter output)
-        {
-            string xml = XmlSerializer.Serialize(CreateOrder(), CamelCaseOrderXmlContext.Default.Order);
-            output.WriteLine(xml);
-        }
-
-        /// <summary>
-        /// Creates a context from an <see cref="XmlSerializerOptions"/> instance.
-        /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void SetOptionsAtRunTime(TextWriter output)
-        {
-            var options = new XmlSerializerOptions
-            {
-                NewLine = "\n",
-                OmitXmlDeclaration = true,
-                WriteIndented = true,
-            };
-            var context = new OrderXmlContext(options);
-
-            string xml = XmlSerializer.Serialize(CreateOrder(), context.Order);
-            output.WriteLine(xml);
-        }
-
-        /// <summary>
-        /// Uses the type info of two contexts in the same application.
-        /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void UseSeveralContexts(TextWriter output)
-        {
-            var shipment = new Shipment { OrderId = 1042, Carrier = "Contoso Freight" };
-
-            output.WriteLine(XmlSerializer.Serialize(CreateOrder(), OrderXmlContext.Default.Order));
-            output.WriteLine(XmlSerializer.Serialize(shipment, ShippingXmlContext.Default.Shipment));
-        }
-
-        /// <summary>
-        /// Passes the context itself and lets the serializer look up the type info.
-        /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void UseContextOverloads(TextWriter output)
-        {
-            string xml = XmlSerializer.Serialize(CreateOrder(), OrderXmlContext.Default);
-            output.WriteLine(xml);
-
-            Order? copy = XmlSerializer.Deserialize<Order>(xml, OrderXmlContext.Default);
-            output.WriteLine($"Order {copy!.Id} for {copy.Customer}: {copy.Lines.Count} lines");
-        }
+        private static readonly BillingXmlContext s_billing = new(new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" });
 
         #endregion
 
-        #region Private Methods
+        #region Public Methods
 
         /// <summary>
-        /// Creates the order every method in this sample serializes.
+        /// Reads a purchase order with the <c>XmlTypeInfo&lt;PurchaseOrder&gt;</c> property of the context and prints its lines and total.
         /// </summary>
-        /// <returns>An order with two lines.</returns>
-        private static Order CreateOrder()
+        /// <param name="path">The path of a purchase order file, such as <c>artifacts/orders/purchase-order.xml</c>.</param>
+        /// <param name="output">The writer that receives what the sample prints.</param>
+        /// <exception cref="InvalidDataException">The file holds a nil order.</exception>
+        public static void Run(string path, TextWriter output)
         {
-            return new Order
+            using FileStream file = File.OpenRead(path);
+            PurchaseOrder order = XmlSerializer.Deserialize(file, OrdersXmlContext.Default.PurchaseOrder)
+                ?? throw new InvalidDataException("The file holds a nil order.");
+
+            output.WriteLine($"Order {order.Id} from {order.Customer}");
+            foreach (OrderLine line in order.Lines)
             {
-                Id = 1042,
-                Customer = "Ada",
-                Lines =
-                [
-                    new OrderLine { Sku = "KB-01", Quantity = 1 },
-                    new OrderLine { Sku = "MS-02", Quantity = 2 },
-                ],
+                output.WriteLine($"  {line.Quantity} x {line.Description} at {line.UnitPrice}");
+            }
+
+            output.WriteLine($"Total: {order.Lines.Sum(line => line.Quantity * line.UnitPrice)}");
+        }
+
+        /// <summary>
+        /// Reads a purchase order with one context and writes its invoice with another, whose options indent the file.
+        /// </summary>
+        /// <param name="orderPath">The path of a purchase order file, such as <c>artifacts/orders/purchase-order.xml</c>.</param>
+        /// <param name="invoicePath">The path of the invoice file to write.</param>
+        /// <exception cref="InvalidDataException">The order file holds a nil order.</exception>
+        public static void WriteInvoice(string orderPath, string invoicePath)
+        {
+            PurchaseOrder order = XmlSerializer.Deserialize(File.ReadAllBytes(orderPath), OrdersXmlContext.Default.PurchaseOrder)
+                ?? throw new InvalidDataException("The file holds a nil order.");
+
+            var invoice = new Invoice
+            {
+                Number = $"INV-{order.Id}",
+                OrderId = order.Id,
+                BillTo = order.Customer,
+                Issued = order.Placed,
+                Due = order.Placed.AddDays(30),
+                Amount = order.Lines.Sum(line => line.Quantity * line.UnitPrice),
             };
+
+            using FileStream file = File.Create(invoicePath);
+            XmlSerializer.Serialize(file, invoice, s_billing.Invoice);
         }
 
         #endregion

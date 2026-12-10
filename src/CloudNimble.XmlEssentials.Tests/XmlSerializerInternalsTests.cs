@@ -1,6 +1,7 @@
 using System;
 using CloudNimble.Text.Xml;
 using CloudNimble.Text.Xml.Serialization;
+using CloudNimble.XmlEssentials.Tests.Converters;
 using CloudNimble.XmlEssentials.Tests.POCOs;
 using CloudNimble.XmlEssentials.Tests.POCOs.Bcl;
 using FluentAssertions;
@@ -80,7 +81,7 @@ namespace CloudNimble.XmlEssentials.Tests
         }
 
         [TestMethod]
-        public void TryCreateModel_ForAMemberThatIsIgnored_CreatesNone()
+        public void TryCreateModel_ForAMemberThatIsIgnored_CreatesNone_AndRefusesOneThatIsRequired()
         {
             // CreateModels sets ignored members aside before it asks for a model, because an ignored member still
             // hides the one it overrides. The rule for one member stands on its own all the same.
@@ -88,6 +89,13 @@ namespace CloudNimble.XmlEssentials.Tests
             XmlObjectBinder.IsIgnored(ignored).Should().BeTrue();
             XmlObjectBinder.TryCreateModel(ignored, new XmlSerializerOptions(), 0, out var model).Should().BeFalse();
             model.Member.Should().BeNull();
+
+            // One that is required is refused, as CreateModels refuses it before it sets any member aside.
+            var required = new XmlMemberFacts(typeof(IgnoredXmlRequired).GetProperty(nameof(IgnoredXmlRequired.Name))!);
+            XmlObjectBinder.IsIgnored(required).Should().BeTrue();
+            FluentActions.Invoking(() => XmlObjectBinder.TryCreateModel(required, new XmlSerializerOptions(), 0, out _))
+                .Should().ThrowExactly<InvalidOperationException>().Which.Message.Should().Be(
+                    "The member 'Name' on type 'CloudNimble.XmlEssentials.Tests.POCOs.IgnoredXmlRequired' is required and has XmlIgnoreCondition.Always. Remove [XmlIgnoreAttribute].");
         }
 
         [TestMethod]
@@ -175,20 +183,70 @@ namespace CloudNimble.XmlEssentials.Tests
             element.Should().Be(typeof(long));
         }
 
+        [TestMethod]
+        public void CollectionBinding_GivenTheTypeInfoOfAnotherItemType_IsRejected()
+        {
+            // Every item is read into an int, so type info that reads strings would fail on the first item.
+            var options = new XmlSerializerOptions { TypeInfoResolver = DefaultXmlTypeInfoResolver.Instance };
+            var strings = options.GetTypeInfo<string>();
+            const string message = "The type info of the items is for 'System.String', not for 'System.Int32'. (Parameter 'itemTypeInfo')";
+
+            FluentActions.Invoking(() => new XmlCollectionBinding<int>(false, [], strings, false))
+                .Should().ThrowExactly<ArgumentException>().Which.Message.Should().Be(message);
+            FluentActions.Invoking(() => new XmlCollectionBinding<int>(typeof(System.Collections.Generic.List<int>), false, [], strings, false))
+                .Should().ThrowExactly<ArgumentException>().Which.Message.Should().Be(message);
+            FluentActions.Invoking(() => new XmlCollectionBinding<int>(false, [], null!, false))
+                .Should().ThrowExactly<ArgumentNullException>().Which.ParamName.Should().Be("itemTypeInfo");
+            new XmlCollectionBinding<int>(false, [], options.GetTypeInfo<int>(), false).ItemTypeInfo.Type.Should().Be(typeof(int));
+
+            // Mixed content reads its runs of text with the type info of XmlMixedText, into a collection that can hold them.
+            var text = options.GetTypeInfo<XmlMixedText>();
+            new XmlCollectionBinding<XmlMixedContentItem>(false, [], text, true).ItemTypeInfo.Should().BeSameAs(text);
+            new XmlCollectionBinding<object>(typeof(System.Collections.Generic.List<object>), false, [], text, true).ItemTypeInfo.Should().BeSameAs(text);
+            FluentActions.Invoking(() => new XmlCollectionBinding<XmlMixedContentItem>(false, [], strings, true))
+                .Should().ThrowExactly<ArgumentException>().Which.Message.Should().Be(
+                    "The type info of mixed content is for 'System.String' in a collection of 'CloudNimble.Text.Xml.Serialization.XmlMixedContentItem'. It must be for 'CloudNimble.Text.Xml.Serialization.XmlMixedText', in a collection that can hold it. (Parameter 'itemTypeInfo')");
+            FluentActions.Invoking(() => new XmlCollectionBinding<string>(false, [], text, true))
+                .Should().ThrowExactly<ArgumentException>().Which.Message.Should().Be(
+                    "The type info of mixed content is for 'CloudNimble.Text.Xml.Serialization.XmlMixedText' in a collection of 'System.String'. It must be for 'CloudNimble.Text.Xml.Serialization.XmlMixedText', in a collection that can hold it. (Parameter 'itemTypeInfo')");
+        }
+
 #if NET11_0_OR_GREATER
         [TestMethod]
         public void ClosedDerivedType_ThatIsGeneric_IsTheOneAContextNamed_OrIsLeftOutWhenNothingReflects()
         {
             // A generic type cannot be given its type arguments at run time under Native AOT. A context names the
             // constructed type, and without that or the reflection resolver the derived type is left out.
-            var arguments = new[] { typeof(Guid) };
-            XmlObjectBinder.ConstructClosedDerived(typeof(POCOs.Closed.ClosedBox<Guid>), typeof(POCOs.Closed.ClosedFull<>), arguments, null).Should().BeNull();
-            XmlObjectBinder.ConstructClosedDerived(typeof(POCOs.Closed.ClosedBox<Guid>), typeof(POCOs.Closed.ClosedFull<>), arguments, XmlObjectBinder.CloseGeneric)
+            XmlObjectBinder.ConstructClosedDerived(typeof(POCOs.Closed.ClosedBox<Guid>), typeof(POCOs.Closed.ClosedFull<>), null).Should().BeNull();
+            XmlObjectBinder.ConstructClosedDerived(typeof(POCOs.Closed.ClosedBox<Guid>), typeof(POCOs.Closed.ClosedFull<>), XmlObjectBinder.CloseGeneric)
                 .Should().Be(typeof(POCOs.Closed.ClosedFull<Guid>));
 
             XmlMetadataServices.RegisterClosedDerivedType<POCOs.Closed.ClosedBox<Guid>, POCOs.Closed.ClosedFull<Guid>>();
-            XmlObjectBinder.ConstructClosedDerived(typeof(POCOs.Closed.ClosedBox<Guid>), typeof(POCOs.Closed.ClosedFull<>), arguments, null)
+            XmlObjectBinder.ConstructClosedDerived(typeof(POCOs.Closed.ClosedBox<Guid>), typeof(POCOs.Closed.ClosedFull<>), null)
                 .Should().Be(typeof(POCOs.Closed.ClosedFull<Guid>));
+        }
+
+        [TestMethod]
+        public void ClosedDerivedTypes_OfAProgramThatDoesNotReflect_AreTheOnesAContextNamed_WhateverArgumentsTheyPass()
+        {
+            // A context names Flip<Guid, decimal> for a duo of decimal and Guid. Without the reflection resolver that
+            // name is all there is, so Same, which no context named for this duo, is left out.
+            XmlMetadataServices.RegisterClosedDerivedType<POCOs.Closed.ClosedDuo<decimal, Guid>, POCOs.Closed.ClosedFlip<Guid, decimal>>();
+            var found = new System.Collections.Generic.List<Type>();
+            XmlObjectBinder.AddClosedDerivedTypes(typeof(POCOs.Closed.ClosedDuo<decimal, Guid>), found, null);
+            found.Should().Equal(typeof(POCOs.Closed.ClosedFlip<Guid, decimal>));
+        }
+
+        [TestMethod]
+        public void SolveClosedDerivedArguments_IsNull_ForATypeThatLeavesATypeParameterUnmatched_OrDoesNotDeriveFromTheClosedType()
+        {
+            // C# makes each type parameter of a derived type of a closed type appear in its base type, so these are
+            // definitions that are not listed as derived types: KeyedCollection passes its item type to Collection
+            // and not its key type; a box derives from no duo; and a type that is not generic has no definition.
+            XmlObjectBinder.SolveClosedDerivedArguments(typeof(System.Collections.ObjectModel.Collection<int>), typeof(System.Collections.ObjectModel.KeyedCollection<,>)).Should().BeNull();
+            XmlObjectBinder.SolveClosedDerivedArguments(typeof(POCOs.Closed.ClosedDuo<int, int>), typeof(POCOs.Closed.ClosedFull<>)).Should().BeNull();
+            XmlObjectBinder.SolveClosedDerivedArguments(typeof(POCOs.Closed.ClosedShape), typeof(POCOs.Closed.ClosedFull<>)).Should().BeNull();
+            XmlObjectBinder.SolveClosedDerivedArguments(typeof(POCOs.Closed.ClosedDuo<int, string>), typeof(POCOs.Closed.ClosedFlip<,>)).Should().Equal(typeof(string), typeof(int));
         }
 #endif
 
@@ -232,6 +290,28 @@ namespace CloudNimble.XmlEssentials.Tests
             }
 
             threw.Should().BeTrue();
+        }
+
+        [TestMethod]
+        [DoNotParallelize]
+        public void ReturnSpare_WhenAWriterIsKeptAlready_DisposesTheOneGivenBack_AndKeepsTheFirst()
+        {
+            // Two calls that cross an await were under way at once: the first gets the spare writer (or a new one when
+            // none is kept) and the second a new one. One writer is kept, so of the two given back, the one given back
+            // second is disposed. Nothing else may use the spare meanwhile, so the test does not run beside others.
+            var options = new XmlWriterOptions();
+            var first = XmlWriterCache.RentSpare(in options, System.IO.Stream.Null);
+            var second = XmlWriterCache.RentSpare(in options, System.IO.Stream.Null);
+            second.Should().NotBeSameAs(first);
+
+            XmlWriterCache.ReturnSpare(first);
+            XmlWriterCache.ReturnSpare(second);
+
+            FluentActions.Invoking(second.Flush).Should().ThrowExactly<ObjectDisposedException>().Which.ObjectName.Should().Be("CloudNimble.Text.Xml.Utf8XmlWriter");
+            var kept = XmlWriterCache.RentSpare(in options, System.IO.Stream.Null);
+            kept.Should().BeSameAs(first);
+            kept.Flush();
+            XmlWriterCache.ReturnSpare(kept);
         }
 
         #endregion

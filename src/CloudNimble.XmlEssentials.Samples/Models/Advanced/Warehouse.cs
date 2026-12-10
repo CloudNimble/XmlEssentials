@@ -1,3 +1,5 @@
+using CloudNimble.Text.Xml.Serialization;
+
 namespace CloudNimble.XmlEssentials.Samples.Models.Advanced
 {
 
@@ -15,8 +17,9 @@ namespace CloudNimble.XmlEssentials.Samples.Models.Advanced
         public GeoPoint Location { get; set; }
 
         /// <summary>
-        /// Gets or sets the name of the warehouse.
+        /// Gets or sets the name of the warehouse, written first, as the logistics system writes it.
         /// </summary>
+        [XmlPropertyOrder(-1)]
         public string? Name { get; set; }
 
         #endregion

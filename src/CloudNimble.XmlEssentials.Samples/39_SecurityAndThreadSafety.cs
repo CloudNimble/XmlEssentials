@@ -1,213 +1,108 @@
-using System;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
 using CloudNimble.Text.Xml;
-using CloudNimble.XmlEssentials.Samples.Models;
+using CloudNimble.XmlEssentials.Samples.Models.Orders;
 using CloudNimble.XmlEssentials.Samples.Models.Reference;
 
 namespace CloudNimble.XmlEssentials.Samples
 {
 
     /// <summary>
-    /// Sample 39: shows what the library rejects in untrusted XML, and how to share options between threads.
+    /// Sample 39: accepts uploads from a source the application doesn't trust, and reads orders on several threads with one
+    /// shared options instance.
     /// </summary>
     public static class SecurityAndThreadSafety
     {
 
+        #region Fields
+
+        /// <summary>
+        /// The options every order is read with, on any thread. They are created once and become read-only on first use.
+        /// </summary>
+        private static readonly XmlSerializerOptions s_orders = new();
+
+        #endregion
+
         #region Public Methods
 
         /// <summary>
-        /// Gives the serializer and the document parser two documents that carry a DTD: an entity expansion
-        /// attack and an external entity.
+        /// Accepts an uploaded purchase order with limits that fit the format: a size, a depth, and a length for names and values.
         /// </summary>
+        /// <param name="path">The path of the uploaded file, such as <c>artifacts/orders/purchase-order.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void Run(TextWriter output)
+        /// <exception cref="InvalidDataException">The upload holds a nil order.</exception>
+        public static void Run(string path, TextWriter output)
         {
-            const string entityExpansion = """
-                <?xml version="1.0"?>
-                <!DOCTYPE Person [
-                  <!ENTITY a "aaaaaaaaaa">
-                  <!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;">
-                  <!ENTITY c "&b;&b;&b;&b;&b;&b;&b;&b;&b;&b;">
-                ]>
-                <Person><Name>&c;</Name><Age>36</Age></Person>
-                """;
-
-            try
+            var limits = new XmlSerializerOptions
             {
-                XmlSerializer.Deserialize<Person>(entityExpansion);
-            }
-            catch (XmlException ex)
-            {
-                output.WriteLine($"Line {ex.LineNumber}: {ex.Message}");
-            }
-
-            const string externalEntity = """
-                <!DOCTYPE Person [<!ENTITY secret SYSTEM "file:///etc/passwd">]>
-                <Person><Name>&secret;</Name></Person>
-                """;
-
-            try
-            {
-                using XmlDocument document = XmlDocument.Parse(externalEntity, new XmlDocumentOptions());
-            }
-            catch (XmlException ex)
-            {
-                output.WriteLine($"Line {ex.LineNumber}: {ex.Message}");
-            }
-        }
-
-        /// <summary>
-        /// Reads documents that exceed the default depth limit and two limits that the caller lowered.
-        /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void EnforceLimits(TextWriter output)
-        {
-            string deep = string.Concat(Enumerable.Repeat("<a>", 65)) + string.Concat(Enumerable.Repeat("</a>", 65));
-
-            try
-            {
-                using XmlDocument document = XmlDocument.Parse(deep, new XmlDocumentOptions());
-            }
-            catch (XmlException ex)
-            {
-                output.WriteLine(ex.Message);
-            }
-
-            var options = new XmlSerializerOptions
-            {
+                MaxDocumentByteCount = 16 * 1024,
                 MaxDepth = 8,
-                MaxAttributeCount = 16,
                 MaxNameByteCount = 64,
-                MaxTextByteCount = 256,
+                MaxTextByteCount = 1024,
             };
-            string longName = new('x', 300);
 
             try
             {
-                XmlSerializer.Deserialize<Person>($"<Person><Name>{longName}</Name></Person>", options);
-            }
-            catch (XmlException ex)
-            {
-                output.WriteLine(ex.Message);
-            }
+                using FileStream upload = File.OpenRead(path);
+                PurchaseOrder order = XmlSerializer.Deserialize<PurchaseOrder>(upload, limits)
+                    ?? throw new InvalidDataException("The upload holds a nil order.");
 
-            try
-            {
-                XmlSerializer.Deserialize<Person>($"<Person><{longName}>Ada</{longName}></Person>", options);
+                output.WriteLine($"Accepted order {order.Id} from {order.Customer}");
             }
             catch (XmlException ex)
             {
-                output.WriteLine(ex.Message);
+                output.WriteLine($"Rejected {Path.GetFileName(path)}: {ex.Message}");
             }
         }
 
         /// <summary>
-        /// Deserializes from a stream that holds more bytes than <see cref="XmlSerializerOptions.MaxDocumentByteCount"/> allows.
+        /// Reads a delivery whose carrier is named with <c>xsi:type</c>, which creates only a type the code declared.
         /// </summary>
+        /// <param name="path">The path of the delivery, such as <c>artifacts/shipping/delivery-courier.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void LimitDocumentSize(TextWriter output)
+        /// <exception cref="InvalidDataException">The file holds a nil delivery.</exception>
+        public static void ReadDelivery(string path, TextWriter output)
         {
-            var options = new XmlSerializerOptions { MaxDocumentByteCount = 1024 };
-            string xml = $"<Person><Name>{new string('x', 4000)}</Name></Person>";
-            using var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
-
             try
             {
-                XmlSerializer.Deserialize<Person>(stream, options);
+                using FileStream file = File.OpenRead(path);
+                Delivery delivery = XmlSerializer.Deserialize<Delivery>(file)
+                    ?? throw new InvalidDataException("The file holds a nil delivery.");
+
+                output.WriteLine($"Order {delivery.OrderId} goes with {delivery.Carrier.Name}, a {delivery.Carrier.GetType().Name}");
             }
             catch (XmlException ex)
             {
-                output.WriteLine(ex.Message);
+                output.WriteLine($"Rejected {Path.GetFileName(path)}: {ex.Message}");
             }
         }
 
         /// <summary>
-        /// Deserializes a polymorphic member whose document names a declared type, and then a .NET type name.
+        /// Totals several purchase orders at once, each on its own thread, with one shared options instance.
         /// </summary>
+        /// <param name="paths">The paths of the purchase order files.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void RejectUndeclaredTypes(TextWriter output)
+        /// <exception cref="System.AggregateException">A file holds a nil order, or isn't a purchase order.</exception>
+        public static void TotalInParallel(string[] paths, TextWriter output)
         {
-            const string declared = """
-                <Delivery>
-                  <Carrier xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="courier">
-                    <Name>Swift</Name>
-                    <Vehicle>Bicycle</Vehicle>
-                  </Carrier>
-                  <OrderId>1042</OrderId>
-                </Delivery>
-                """;
+            var totals = new decimal[paths.Length];
 
-            Delivery? delivery = XmlSerializer.Deserialize<Delivery>(declared);
-            output.WriteLine(delivery!.Carrier!.GetType().Name);
-
-            const string undeclared = """
-                <Delivery>
-                  <Carrier xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="System.Diagnostics.Process, System">
-                    <Name>Swift</Name>
-                  </Carrier>
-                  <OrderId>1042</OrderId>
-                </Delivery>
-                """;
-
-            try
+            Parallel.For(0, paths.Length, i =>
             {
-                XmlSerializer.Deserialize<Delivery>(undeclared);
-            }
-            catch (XmlException ex)
-            {
-                output.WriteLine(ex.Message);
-            }
-        }
+                using FileStream file = File.OpenRead(paths[i]);
+                PurchaseOrder order = XmlSerializer.Deserialize<PurchaseOrder>(file, s_orders)
+                    ?? throw new InvalidDataException($"{Path.GetFileName(paths[i])} holds a nil order.");
 
-        /// <summary>
-        /// Serializes on several threads at once with one <see cref="XmlSerializerOptions"/> instance.
-        /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void ShareOptions(TextWriter output)
-        {
-            var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-            var results = new string[4];
-
-            Parallel.For(0, results.Length, i =>
-            {
-                var person = new Person { Name = $"Worker {i}", Age = 30 + i };
-                results[i] = XmlSerializer.Serialize(person, options);
+                totals[i] = order.Lines.Sum(line => line.Quantity * line.UnitPrice);
             });
 
-            foreach (string xml in results)
+            for (int i = 0; i < paths.Length; i++)
             {
-                output.WriteLine(xml);
-            }
-        }
-
-        /// <summary>
-        /// Shows that options become read-only on first use, and how to derive changed options from them.
-        /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void FreezeOptions(TextWriter output)
-        {
-            var person = new Person { Name = "Ada", Age = 36 };
-            var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-            output.WriteLine($"Before first use: IsReadOnly = {options.IsReadOnly}");
-
-            XmlSerializer.Serialize(person, options);
-            output.WriteLine($"After first use:  IsReadOnly = {options.IsReadOnly}");
-
-            try
-            {
-                options.WriteIndented = true;
-            }
-            catch (InvalidOperationException ex)
-            {
-                output.WriteLine(ex.Message);
+                output.WriteLine($"{Path.GetFileName(paths[i])}: {totals[i]}");
             }
 
-            var indented = new XmlSerializerOptions(options) { WriteIndented = true, NewLine = "\n" };
-            output.WriteLine($"The copy:         IsReadOnly = {indented.IsReadOnly}");
-            output.WriteLine(XmlSerializer.Serialize(person, indented));
+            output.WriteLine($"All orders: {totals.Sum()}");
         }
 
         #endregion

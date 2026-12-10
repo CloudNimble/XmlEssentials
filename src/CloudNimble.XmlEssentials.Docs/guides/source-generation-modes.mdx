@@ -19,23 +19,7 @@ The members of a type are never reflected over. The getters and setters in the m
 
 ## Choose a mode
 
-Set `GenerationMode` on [`[XmlSourceGenerationOptions]`](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSourceGenerationOptionsAttribute). Without the attribute, a context uses `Default`.
-
-```csharp MetadataOrderXmlContext.cs
-[XmlSourceGenerationOptions(GenerationMode = XmlSourceGenerationMode.Metadata)]
-[XmlSerializable<Order>]
-public partial class MetadataOrderXmlContext : XmlSerializerContext
-{
-}
-```
-
-```csharp SerializationOrderXmlContext.cs
-[XmlSourceGenerationOptions(GenerationMode = XmlSourceGenerationMode.Serialization)]
-[XmlSerializable<Order>]
-public partial class SerializationOrderXmlContext : XmlSerializerContext
-{
-}
-```
+Set `GenerationMode` on [`[XmlSourceGenerationOptions]`](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSourceGenerationOptionsAttribute). Without the attribute, a context uses `Default`. `[XmlSourceGenerationOptions(GenerationMode = XmlSourceGenerationMode.Metadata)]` on a context makes it a `Metadata` context.
 
 `XmlSourceGenerationMode` has these members:
 
@@ -53,49 +37,62 @@ Whatever the mode, the context has the same public shape: `Default`, the two con
 `[XmlSerializable]` also has a `GenerationMode` property. It overrides the mode of the context for the type the attribute lists. `Default` on the attribute leaves the mode of the context in place. The types that the listed type reaches use the mode of the context.
 </Note>
 
-## See the difference
+## Write with a context that only writes
 
-The following example takes the type info for the same `Order` type from a context in each mode. It writes an order with all three, and then reads it back with each.
+An order service reads purchase orders and sends the warehouse a packing slip for each one. It never reads a packing slip, so the slip's context is generated in the `Serialization` mode, with the names the warehouse system expects compiled in:
+
+```csharp PackingSlipXmlContext.cs
+[XmlSourceGenerationOptions(
+    GenerationMode = XmlSourceGenerationMode.Serialization,
+    OmitXmlDeclaration = true,
+    PropertyNamingPolicy = XmlKnownNamingPolicy.KebabCaseLower)]
+[XmlSerializable<PackingSlip>]
+public partial class PackingSlipXmlContext : XmlSerializerContext
+{
+}
+```
+
+The order is read with `OrdersXmlContext`, a context in the `Default` mode, and the slip is written to the body of the request to the warehouse:
 
 ```csharp Program.cs
-XmlTypeInfo<Order> both = OrderXmlContext.Default.Order;
-XmlTypeInfo<Order> metadata = MetadataOrderXmlContext.Default.Order;
-XmlTypeInfo<Order> serialization = SerializationOrderXmlContext.Default.Order;
+PurchaseOrder order = XmlSerializer.Deserialize(File.ReadAllBytes(orderPath), OrdersXmlContext.Default.PurchaseOrder)
+    ?? throw new InvalidDataException("The file holds a nil order.");
 
-var order = new Order { Id = 7, Customer = "Grace" };
-string xml = XmlSerializer.Serialize(order, both);
-output.WriteLine($"Default:       {xml}");
-output.WriteLine($"Metadata:      {XmlSerializer.Serialize(order, metadata)}");
-output.WriteLine($"Serialization: {XmlSerializer.Serialize(order, serialization)}");
+var slip = new PackingSlip
+{
+    OrderId = order.Id,
+    ShipTo = order.ShipTo,
+    Items = [.. order.Lines.Select(line => new PackingSlipItem { Sku = line.Sku, Quantity = line.Quantity })],
+};
 
-output.WriteLine($"Default:       {both.Properties.Count} properties, reads {XmlSerializer.Deserialize(xml, both)!.Customer}");
-output.WriteLine($"Metadata:      {metadata.Properties.Count} properties, reads {XmlSerializer.Deserialize(xml, metadata)!.Customer}");
-try
-{
-    XmlSerializer.Deserialize(xml, serialization);
-}
-catch (InvalidOperationException ex)
-{
-    output.WriteLine($"Serialization: {serialization.Properties.Count} properties, {ex.Message}");
-}
+XmlSerializer.Serialize(body, slip, PackingSlipXmlContext.Default.PackingSlip);
 ```
 
-The code produces the following output:
+For `artifacts/orders/purchase-order.xml`, the body holds the following document (the line breaks are added here; the body has none):
+
+```xml
+<packing-slip><order-id>1042</order-id>
+<ship-to><street>4100 Harbor Way</street><city>Seattle</city><region>WA</region><postal-code>98134</postal-code></ship-to>
+<item><sku>KB-101</sku><quantity>4</quantity></item>
+<item><sku>MS-220</sku><quantity>4</quantity></item>
+<item><sku>MN-270</sku><quantity>2</quantity></item>
+<item><sku>DK-310</sku><quantity>2</quantity></item>
+<item><sku>HS-115</sku><quantity>3</quantity></item>
+<item><sku>CB-005</sku><quantity>6</quantity></item>
+</packing-slip>
+```
+
+The slip's type info has no metadata, so its [`Properties`](/api-reference/CloudNimble/Text/Xml/Serialization/XmlTypeInfo) list is empty, and reading the slip back with `PackingSlipXmlContext.Default.PackingSlip` throws `InvalidOperationException`:
 
 ```text
-Default:       <?xml version="1.0" encoding="utf-8"?><Order Id="7"><Customer>Grace</Customer></Order>
-Metadata:      <?xml version="1.0" encoding="utf-8"?><Order Id="7"><Customer>Grace</Customer></Order>
-Serialization: <?xml version="1.0" encoding="utf-8"?><Order Id="7"><Customer>Grace</Customer></Order>
-Default:       3 properties, reads Grace
-Metadata:      3 properties, reads Grace
-Serialization: 0 properties, The type info for 'CloudNimble.XmlEssentials.Samples.Models.Advanced.Order' was generated in XmlSourceGenerationMode.Serialization, which provides no property metadata. It can only write a type that has a write fast path, with the options it was compiled for. Use XmlSourceGenerationMode.Default or XmlSourceGenerationMode.Metadata.
+The type info for 'CloudNimble.XmlEssentials.Samples.Models.Fulfillment.PackingSlip' was generated in XmlSourceGenerationMode.Serialization, which provides no property metadata. It can only write a type that has a write fast path, with the options it was compiled for. Use XmlSourceGenerationMode.Default or XmlSourceGenerationMode.Metadata.
 ```
 
-What to notice:
+The message names the modes that can read. Contexts in the `Default` and `Metadata` modes write the same documents as this one, for the same options.
 
-- All three modes write the same document.
-- The type info of the `Default` and `Metadata` contexts lists the three members of `Order` in [`Properties`](/api-reference/CloudNimble/Text/Xml/Serialization/XmlTypeInfo), and both contexts read the document.
-- The type info of the `Serialization` context lists no members. `Deserialize` throws `InvalidOperationException`, and the message names the modes that can read.
+<Warning>
+Don't list a type that your code reads on a `Serialization` context. A call that passes only a value is redirected by an [interceptor](/guides/reflection-vs-source-generation#interceptors) to a context that lists its type, and when two contexts list it, the generator takes the first one it finds, whatever its mode. Keep each read type on a context in the `Default` or `Metadata` mode, as `PurchaseOrder` is here.
+</Warning>
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/33_SourceGenerationModes.cs)
 
@@ -130,27 +127,30 @@ In the `Default` mode, the serializer writes such a type from the metadata. In t
 
 ## Inspect the contract
 
-In the `Default` and `Metadata` modes, you can read the contract from the type info: the name of the document element and one [`XmlPropertyInfo`](/api-reference/CloudNimble/Text/Xml/Serialization/XmlPropertyInfo) for each member, in the order the members are written. The following example uses the `Metadata` context. A `Default` context gives the same list.
+In the `Default` and `Metadata` modes, you can read the contract from the type info: the name of the document element and one [`XmlPropertyInfo`](/api-reference/CloudNimble/Text/Xml/Serialization/XmlPropertyInfo) for each member, in the order the members are written. The following example describes the order format a partner has to send, from the `Default` context. A `Metadata` context gives the same list.
 
 ```csharp Program.cs
-XmlTypeInfo<Order> metadata = MetadataOrderXmlContext.Default.Order;
+XmlTypeInfo<PurchaseOrder> contract = OrdersXmlContext.Default.PurchaseOrder;
 
-output.WriteLine($"Root element: {metadata.RootName.LocalName}");
-foreach (XmlPropertyInfo property in metadata.Properties)
+output.WriteLine($"<{contract.RootName.LocalName}> holds:");
+foreach (XmlPropertyInfo property in contract.Properties)
 {
-    string kind = property.IsAttribute ? "attribute" : "element";
-    output.WriteLine($"{property.Name.LocalName}: {kind}, {property.PropertyType.Name}");
+    output.WriteLine($"  <{property.Name.LocalName}> {property.PropertyType.Name}");
 }
 ```
 
 The code produces the following output:
 
 ```text
-Root element: Order
-Id: attribute, Int32
-Customer: element, String
-Line: element, List`1
+<PurchaseOrder> holds:
+  <Id> Int32
+  <Customer> String
+  <Placed> DateOnly
+  <ShipTo> Address
+  <Line> List`1
 ```
+
+`Line` is the XML name that `[XmlElement("Line")]` gives the `Lines` property. Each `XmlPropertyInfo` also says whether the member is an attribute (`IsAttribute`), the text of its element (`IsText`), or required (`IsRequired`).
 
 The type info is read-only, so a contract can't be changed after it's built.
 
@@ -178,7 +178,7 @@ Use **`Default`** unless you have a reason not to. The context reads and writes,
 
 Use **`Metadata`** when you don't want the fast path. The generator writes metadata only, and the serializer reads and writes from it. The documents are the same as in the `Default` mode.
 
-Use **`Serialization`** for a context that only writes, always with the options that its `[XmlSourceGenerationOptions]` attribute declares, and whose types all have a fast path. The generator writes no metadata. A read, a write with other options, and a write of a type with no fast path throw `InvalidOperationException`.
+Use **`Serialization`** for a context that only writes, always with the options that its `[XmlSourceGenerationOptions]` attribute declares, and whose types all have a fast path, such as the packing slip above. The generator writes no metadata. A read, a write with other options, and a write of a type with no fast path throw `InvalidOperationException`.
 
 Under Native AOT, call the `XmlSerializer` overloads that take an `XmlTypeInfo<T>` or a context, in every mode. See [Publish with Native AOT](/guides/native-aot).
 

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PurchaseOrder>
+  <Id>1051</Id>
+  <Customer>Northwind Traders</Customer>
+  <Placed>2026-03-21</Placed>
+  <Notes><Note><Note><Note><Note><Note><Note><Note><Note><Note><Note>call first</Note></Note></Note></Note></Note></Note></Note></Note></Note></Note></Notes>
+  <Line>
+    <Sku>MS-220</Sku>
+    <Description>Ergonomic mouse</Description>
+    <Quantity>2</Quantity>
+    <UnitPrice>34.50</UnitPrice>
+  </Line>
+</PurchaseOrder>

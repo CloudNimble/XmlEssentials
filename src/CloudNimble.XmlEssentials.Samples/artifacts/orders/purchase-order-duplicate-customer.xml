@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PurchaseOrder>
+  <Id>1048</Id>
+  <Customer>Contoso Pharmacy</Customer>
+  <Placed>2026-03-19</Placed>
+  <Customer>Contoso Pharmacy, Bellevue</Customer>
+  <ShipTo>
+    <Street>500 Main Street</Street>
+    <City>Bellevue</City>
+    <Region>WA</Region>
+    <PostalCode>98004</PostalCode>
+  </ShipTo>
+  <Line>
+    <Sku>WC-080</Sku>
+    <Description>1080p webcam</Description>
+    <Quantity>8</Quantity>
+    <UnitPrice>59.95</UnitPrice>
+  </Line>
+</PurchaseOrder>

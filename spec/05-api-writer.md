@@ -189,9 +189,24 @@ public sealed class Utf8XmlWriter : IDisposable, IAsyncDisposable
 
 Namespace declarations: if the caller writes an element in a URI that is not in scope, the writer **auto-declares** a prefix (`ns1`, `ns2`, …) or a default xmlns when `prefix` is null/empty. Explicit `WriteNamespaceDeclaration` / `WriteDefaultNamespace` must occur on the start tag (before attributes that use them, and before content).
 
+Every declaration on a start tag goes through one path and one record, however it is written:
+
+| Written as | Treated as |
+| --- | --- |
+| `WriteDefaultNamespace(u)`, or the writer declaring an element's namespace | the default declaration |
+| `WriteNamespaceDeclaration(p, u)`, or the writer declaring a name's prefix | the declaration of `p` |
+| An attribute `xmlns`, in no stated namespace or in `http://www.w3.org/2000/xmlns/` | the default declaration |
+| An attribute `xmlns:p`, or an attribute `p` with no prefix in the xmlns namespace | the declaration of `p` |
+
+So a second declaration of the same prefix is `XmlException` ("Duplicate attribute.") whichever methods wrote the two, the reserved-name rules (`xml`, `xmlns`, undeclaring a prefix in XML 1.0) apply to all of them, and the binding is in scope for the names written after it. An attribute's value is not known until `WriteEndAttribute`: the value methods write it aside, the writer reads it back as a reader reads the attribute, and the declaration is checked, put in scope and written when the attribute ends, as the value methods escaped it. `Flush` while it is open writes what precedes it; `Reset` and `Dispose` drop it. An element in the xmlns namespace is `XmlException` ("Element names must not be in the xmlns namespace."), as Namespaces in XML §3 requires.
+
+A declaration applies to the whole start tag, including names written before it (Namespaces in XML §6.1). When the element's name or an attribute has already used a binding the tag **inherited**, a declaration that changes that prefix is `XmlException`: "A namespace declaration cannot rebind a prefix that this start tag already uses." or "A namespace declaration cannot change the default namespace that this start tag already uses." Declaring the same URI again is allowed; a prefix the tag declared itself is a duplicate instead. An element written in a stated namespace (including `""`, no namespace) is held to it; an element written with no namespace stated is not, so `WriteStartElement("root")` then `WriteDefaultNamespace(u)` puts `root` in `u`. `SkipValidation` skips the check.
+
 `Dispose` flushes. If `SkipValidation` is false and elements are unclosed, `Dispose` throws `XmlException`.
 
-`WriteNilValue` after attributes: legal. After content: `XmlException`. Other attributes plus `xsi:nil` on deserialize: attributes are applied; the nillable **element value** is null.
+`WriteNilValue` after attributes: legal. After content, or while an attribute is open: `XmlException` ("Attributes must be written on an open start tag."), the same check every attribute and namespace declaration makes. Other attributes plus `xsi:nil` on deserialize: attributes are applied; the nillable **element value** is null.
+
+While an attribute is open, `WriteCData`, `WriteComment` and `WriteProcessingInstruction` throw `XmlException` ("CDATA is not allowed in an attribute value.", "A comment is not allowed in an attribute value.", "A processing instruction is not allowed in an attribute value.") before they write anything; the caller can still end the attribute. `WriteStartElement`, `WriteEndElement` and `WriteFullEndElement` end an open attribute first.
 
 ## Segmented values
 

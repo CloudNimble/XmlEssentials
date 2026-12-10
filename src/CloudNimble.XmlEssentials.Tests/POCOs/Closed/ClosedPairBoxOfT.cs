@@ -6,7 +6,7 @@ namespace CloudNimble.XmlEssentials.Tests.POCOs.Closed
 {
 
     /// <summary>
-    /// A derived type that takes two arguments, where <see cref="ClosedBox{T}"/> takes one.
+    /// A derived type of a box of pairs, which takes its two type arguments from inside the one argument of <see cref="ClosedBox{T}"/>.
     /// </summary>
     /// <typeparam name="TKey">The type of a key.</typeparam>
     /// <typeparam name="TValue">The type of a value.</typeparam>

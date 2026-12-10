@@ -1,14 +1,15 @@
-using System;
 using System.IO;
+using System.Linq;
 using CloudNimble.Text.Xml;
 using CloudNimble.Text.Xml.Serialization;
-using CloudNimble.XmlEssentials.Samples.Models.Advanced;
+using CloudNimble.XmlEssentials.Samples.Models.Fulfillment;
 
 namespace CloudNimble.XmlEssentials.Samples
 {
 
     /// <summary>
-    /// Sample 33: what a context holds in each <see cref="XmlSourceGenerationMode"/>.
+    /// Sample 33: reads with a context in the default mode and writes with a context in
+    /// <see cref="XmlSourceGenerationMode.Serialization"/> mode, which only writes.
     /// </summary>
     public static class SourceGenerationModes
     {
@@ -16,46 +17,38 @@ namespace CloudNimble.XmlEssentials.Samples
         #region Public Methods
 
         /// <summary>
-        /// Writes and reads the same order with a context generated in each mode.
+        /// Reads a purchase order and sends the warehouse a packing slip for it, written by a context that only writes.
         /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void Run(TextWriter output)
+        /// <param name="orderPath">The path of a purchase order file, such as <c>artifacts/orders/purchase-order.xml</c>.</param>
+        /// <param name="body">The body of the request to the warehouse system.</param>
+        /// <exception cref="InvalidDataException">The order file holds a nil order.</exception>
+        public static void Run(string orderPath, Stream body)
         {
-            XmlTypeInfo<Order> both = OrderXmlContext.Default.Order;
-            XmlTypeInfo<Order> metadata = MetadataOrderXmlContext.Default.Order;
-            XmlTypeInfo<Order> serialization = SerializationOrderXmlContext.Default.Order;
+            PurchaseOrder order = XmlSerializer.Deserialize(File.ReadAllBytes(orderPath), OrdersXmlContext.Default.PurchaseOrder)
+                ?? throw new InvalidDataException("The file holds a nil order.");
 
-            var order = new Order { Id = 7, Customer = "Grace" };
-            string xml = XmlSerializer.Serialize(order, both);
-            output.WriteLine($"Default:       {xml}");
-            output.WriteLine($"Metadata:      {XmlSerializer.Serialize(order, metadata)}");
-            output.WriteLine($"Serialization: {XmlSerializer.Serialize(order, serialization)}");
+            var slip = new PackingSlip
+            {
+                OrderId = order.Id,
+                ShipTo = order.ShipTo,
+                Items = [.. order.Lines.Select(line => new PackingSlipItem { Sku = line.Sku, Quantity = line.Quantity })],
+            };
 
-            output.WriteLine($"Default:       {both.Properties.Count} properties, reads {XmlSerializer.Deserialize(xml, both)!.Customer}");
-            output.WriteLine($"Metadata:      {metadata.Properties.Count} properties, reads {XmlSerializer.Deserialize(xml, metadata)!.Customer}");
-            try
-            {
-                XmlSerializer.Deserialize(xml, serialization);
-            }
-            catch (InvalidOperationException ex)
-            {
-                output.WriteLine($"Serialization: {serialization.Properties.Count} properties, {ex.Message}");
-            }
+            XmlSerializer.Serialize(body, slip, PackingSlipXmlContext.Default.PackingSlip);
         }
 
         /// <summary>
-        /// Lists the members that the generated metadata describes.
+        /// Describes the order format a partner must send, from the contract of the default-mode context.
         /// </summary>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void InspectMetadata(TextWriter output)
+        public static void DescribeOrderFormat(TextWriter output)
         {
-            XmlTypeInfo<Order> metadata = MetadataOrderXmlContext.Default.Order;
+            XmlTypeInfo<PurchaseOrder> contract = OrdersXmlContext.Default.PurchaseOrder;
 
-            output.WriteLine($"Root element: {metadata.RootName.LocalName}");
-            foreach (XmlPropertyInfo property in metadata.Properties)
+            output.WriteLine($"<{contract.RootName.LocalName}> holds:");
+            foreach (XmlPropertyInfo property in contract.Properties)
             {
-                string kind = property.IsAttribute ? "attribute" : "element";
-                output.WriteLine($"{property.Name.LocalName}: {kind}, {property.PropertyType.Name}");
+                output.WriteLine($"  <{property.Name.LocalName}> {property.PropertyType.Name}");
             }
         }
 

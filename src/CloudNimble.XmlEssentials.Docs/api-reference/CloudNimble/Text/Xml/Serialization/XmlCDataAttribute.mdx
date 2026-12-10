@@ -43,19 +43,16 @@ public sealed class Script
 var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
 var script = new Script { Language = "js", Code = "if (a < b && b > 0) { run(); }" };
 
-string xml = XmlSerializer.Serialize(script, options);
-output.WriteLine(xml);
-
-Script? copy = XmlSerializer.Deserialize<Script>(xml, options);
-output.WriteLine(copy!.Code);
+output.WriteLine(XmlSerializer.Serialize(script, options));
 ```
 
 The code produces the following output:
 
 ```text
 <Script language="js"><![CDATA[if (a < b && b > 0) { run(); }]]></Script>
-if (a < b && b > 0) { run(); }
 ```
+
+Reading the element back gives `Code` the original text: a CDATA section and escaped text read the same.
 
 The member doesn't get an element of its own: `Code` is the content of `<Script>`. The other members of the type are attributes.
 
@@ -63,14 +60,39 @@ The member doesn't get an element of its own: `Code` is the content of `<Script>
 
 ## Remarks
 
+The section holds the text the member would hold with [XmlTextAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlTextAttribute): what its converter writes,
+in the schema form of the value and whatever the culture of the thread, so it reads back as the same value. A
+converter on the member or in [XmlSerializerOptions.Converters](/api-reference/CloudNimble/Text/Xml/XmlSerializerOptions#converters) is used as it is for text, and one
+that writes markup instead of text makes the serializer throw an [XmlException](/api-reference/CloudNimble/Text/Xml/XmlException). A `]]>` in
+the text is cut between the brackets and the angle bracket, and the adjacent sections read back as one value.
+When the member is read, CDATA sections and text in the element are joined, as they are for
+[XmlTextAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlTextAttribute).
 The member must have a simple type: a type with a built-in value converter, an enumeration, or the nullable form of
 either. A type can map one member with this attribute or [XmlTextAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlTextAttribute), and that type cannot also
-map members to child elements.
+map members to child elements. A member with this attribute and an [XmlAttributeAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlAttributeAttribute),
+[XmlElementAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlElementAttribute), [XmlArrayAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlArrayAttribute), [XmlArrayItemAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlArrayItemAttribute) or
+[XmlMixedAttribute](/api-reference/CloudNimble/Text/Xml/Serialization/XmlMixedAttribute) makes the serializer throw a [NotSupportedException](https://learn.microsoft.com/dotnet/api/system.notsupportedexception) when the type is
+first used.
+
+## Examples
+
+```csharp
+public sealed class Reading
+{
+    [XmlCData]
+    public double Value { get; set; }
+}
+
+// <Reading><![CDATA[1.5]]></Reading> in every culture.
+var xml = XmlSerializer.Serialize(new Reading { Value = 1.5 });
+```
 
 ## Considerations
 
 - `[XmlCData]` follows the rules of `[XmlText]`. A type can have one member with either attribute, and it can't also have members mapped to child elements. The serializer throws `NotSupportedException` otherwise.
 - The member must have a simple type: a type with a built-in value converter, an enumeration, or the nullable form of either.
+- The section holds the text the member would hold with `[XmlText]`: what its converter writes, in the schema form of the value. A `double` of 1.5 is `<![CDATA[1.5]]>` and a `DateTime` is `<![CDATA[2026-03-14T09:30:00Z]]>` whatever the culture of the thread, so the value reads back. A converter on the member or in `XmlSerializerOptions.Converters` is used as it is for text. A converter that writes an element, an attribute, a comment, or a processing instruction makes the serializer throw `XmlException`, because a CDATA section can hold only text.
+- A character that XML allows only as a character reference, such as U+0001 in XML 1.1, can't be written in a CDATA section, and the serializer throws `XmlException`.
 - The attribute affects writing only. When reading, escaped text and CDATA sections are accepted alike, so `<Script>a &lt; b</Script>` gives the same value as the CDATA form.
 - A value that contains `]]>` is split at each `]]>` and written as several sections: `a]]>b` is written as `<![CDATA[a]]]]><![CDATA[>b]]>`. A reader joins them again, and the value reads back as it was.
 - A `null` value writes no content, which leaves the element empty.

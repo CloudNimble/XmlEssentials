@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="iso-8859-1"?>
+<PurchaseOrder>
+  <Id>1047</Id>
+  <Customer>Brasserie du Port</Customer>
+  <Placed>2026-03-18</Placed>
+  <ShipTo>
+    <Street>12 Quai des Pecheurs</Street>
+    <City>Montreal</City>
+    <Region>QC</Region>
+    <PostalCode>H2Y 1A1</PostalCode>
+  </ShipTo>
+  <Line>
+    <Sku>HS-115</Sku>
+    <Description>Noise-cancelling headset</Description>
+    <Quantity>2</Quantity>
+    <UnitPrice>79.00</UnitPrice>
+  </Line>
+</PurchaseOrder>

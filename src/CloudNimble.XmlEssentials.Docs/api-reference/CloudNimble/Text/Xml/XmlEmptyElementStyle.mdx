@@ -31,60 +31,61 @@ Set `XmlWriterOptions.EmptyElementStyle`, or `XmlSerializerOptions.EmptyElementS
 | Value | An element with no content is written as |
 | --- | --- |
 | `SelfClosing` | `<Notes/>`. This is the default. |
-| `SelfClosingWithSpace` | `<Notes />`, the form the writers in `System.Xml` use. |
+| `SelfClosingWithSpace` | `<Notes />`, the form the writers in `System.Xml` and Visual Studio use. |
 | `StartAndEndTag` | `<Notes></Notes>`. |
 
-The sample writes one document three times. The first two use `SelfClosingWithSpace` and the third uses `StartAndEndTag`:
+The sample writes a `Directory.Packages.props` file in the layout Visual Studio uses, so each `PackageVersion` element ends in ` />`:
 
 ```csharp
-var asSystemXml = new XmlWriterOptions
+(string Name, string Version)[] packages = [("FluentAssertions", "8.1.0"), ("MSTest", "4.0.2"), ("XmlEssentials", "1.0.0")];
+
+var visualStudioStyle = new XmlWriterOptions
 {
     EmptyElementStyle = XmlEmptyElementStyle.SelfClosingWithSpace,
     Indented = true,
-    NewLine = "\n",
+    NewLine = "\r\n",
     OmitXmlDeclaration = true,
 };
-var onePerLine = asSystemXml with { AttributeStyle = XmlAttributeStyle.PerLine };
-var twoPerLine = onePerLine with { AttributesPerLine = 2, EmptyElementStyle = XmlEmptyElementStyle.StartAndEndTag };
 
-foreach (XmlWriterOptions options in new[] { asSystemXml, onePerLine, twoPerLine })
+using FileStream file = File.Create(path);
+using var writer = new Utf8XmlWriter(file, visualStudioStyle);
+
+writer.WriteStartElement("Project");
+writer.WriteStartElement("PropertyGroup");
+writer.WriteElementBoolean("ManagePackageVersionsCentrally", true);
+writer.WriteEndElement();
+
+writer.WriteStartElement("ItemGroup");
+foreach ((string name, string version) in packages)
 {
-    var buffer = new ArrayBufferWriter<byte>();
-    using (var writer = new Utf8XmlWriter(buffer, options))
-    {
-        writer.WriteStartElement("Order");
-        writer.WriteAttributeString("id", "1042");
-        writer.WriteAttributeString("status", "open");
-        writer.WriteAttributeString("region", "EU");
-        writer.WriteElementString("Customer", "Ada Lovelace");
-        writer.WriteStartElement("Notes");
-        writer.WriteEndElement();
-        writer.WriteEndElement();
-    }
-
-    output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
+    writer.WriteStartElement("PackageVersion");
+    writer.WriteAttributeString("Include", name);
+    writer.WriteAttributeString("Version", version);
+    writer.WriteEndElement();
 }
+
+writer.WriteEndElement();
+writer.WriteEndElement();
 ```
 
+The file contains the following, with a carriage return and a line feed at the end of each line:
+
 ```xml
-<Order id="1042" status="open" region="EU">
-  <Customer>Ada Lovelace</Customer>
-  <Notes />
-</Order>
-<Order id="1042"
-       status="open"
-       region="EU">
-  <Customer>Ada Lovelace</Customer>
-  <Notes />
-</Order>
-<Order id="1042" status="open"
-       region="EU">
-  <Customer>Ada Lovelace</Customer>
-  <Notes></Notes>
-</Order>
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="FluentAssertions" Version="8.1.0" />
+    <PackageVersion Include="MSTest" Version="4.0.2" />
+    <PackageVersion Include="XmlEssentials" Version="1.0.0" />
+  </ItemGroup>
+</Project>
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/23_WriteElementsAndValues.cs)
+
+The style applies to an element that you end with `WriteEndElement` before you write any content, to `WriteEmptyElement`, and to `WriteElementString` with a `null` string. `WriteFullEndElement` writes an end tag under every setting.
 
 ## Remarks
 

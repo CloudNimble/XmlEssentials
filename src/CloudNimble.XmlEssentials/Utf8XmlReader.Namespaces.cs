@@ -152,6 +152,39 @@ namespace CloudNimble.Text.Xml
         }
 
         /// <summary>
+        /// Returns the <see cref="XmlNameHash"/> of the namespace name of <paramref name="attribute"/>.
+        /// </summary>
+        /// <param name="attribute">An attribute whose namespace has been resolved.</param>
+        /// <returns>The hash, which is equal for attributes in one namespace whatever their prefixes.</returns>
+        internal readonly int AttributeNamespaceHash(scoped in AttributeRecord attribute)
+        {
+            return attribute.NsIndex switch
+            {
+                AttributeRecord.NoNamespace => XmlNameHash.Empty,
+                AttributeRecord.XmlnsNamespace => XmlNameHash.Xmlns,
+                AttributeRecord.XmlNamespace => XmlNameHash.Xml,
+                _ => BindingAt(attribute.NsIndex - AttributeRecord.FirstBinding).UriHash,
+            };
+        }
+
+        /// <summary>
+        /// Returns whether two attributes are in the same namespace.
+        /// </summary>
+        /// <param name="left">An attribute whose namespace has been resolved.</param>
+        /// <param name="right">Another attribute whose namespace has been resolved.</param>
+        /// <returns><see langword="true"/> when the two namespace names are the same bytes.</returns>
+        /// <remarks>
+        /// One binding is one namespace. Two bindings are compared byte for byte only when their hashes match, so a
+        /// start tag whose attributes share a local name across namespaces with long names compares no names.
+        /// </remarks>
+        internal readonly bool AttributeNamespacesEqual(scoped in AttributeRecord left, scoped in AttributeRecord right)
+        {
+            return left.NsIndex == right.NsIndex
+                || (AttributeNamespaceHash(left) == AttributeNamespaceHash(right)
+                    && ResolveAttributeNamespace(left).SequenceEqual(ResolveAttributeNamespace(right)));
+        }
+
+        /// <summary>
         /// Returns the prefix of <paramref name="attribute"/>.
         /// </summary>
         /// <param name="attribute">The attribute.</param>
@@ -271,14 +304,38 @@ namespace CloudNimble.Text.Xml
         }
 
         /// <summary>
+        /// Builds the hash index of prefixes once <see cref="NamespaceIndexThreshold"/> bindings are in scope.
+        /// </summary>
+        /// <remarks>
+        /// From then on every binding pushed is added to the index (<see cref="IndexBinding"/>), and a prefix is found in
+        /// one bucket instead of by searching the stack. Taking bindings off the stack leaves the index as it is: a lookup
+        /// passes over a binding past the count (<see cref="XmlHashChain"/>).
+        /// </remarks>
+        internal void BuildNamespaceIndex()
+        {
+            var capacity = NamespaceIndexThreshold * 2;
+            _nsIndexHashes = Grow<int>(default, 0, capacity);
+            _nsIndexNext = Grow<int>(default, 0, capacity);
+            _nsIndexBuckets = Grow<int>(default, 0, capacity);
+            for (var i = 0; i < _nsCount; i++)
+            {
+                _nsIndexHashes[i] = XmlNameHash.Compute(BindingPrefix(BindingAt(i)));
+            }
+
+            XmlHashChain.Rechain(_nsIndexBuckets, _nsIndexNext, _nsIndexHashes, _nsCount);
+        }
+
+        /// <summary>
         /// Throws if two attributes on the current start tag share local name and namespace URI, for a start tag
         /// with many attributes.
         /// </summary>
         /// <remarks>
-        /// Each attribute is put in a hash table by its local name and compared only with the attributes that
-        /// landed in the same place, so the work grows with the count and not with its square. The table is on
-        /// the stack for up to 128 attributes and is rented beyond that. The namespace is not part of the hash:
-        /// two prefixes may be bound to one URI.
+        /// Each attribute is put in a hash table by its local name and its namespace, and compared only with the
+        /// attributes that landed in the same place, so the work grows with the count and not with its square. The
+        /// namespace part of the hash is the hash of the namespace name (<see cref="NamespaceBinding.UriHash"/>), so two
+        /// prefixes bound to one URI still land together, and attributes that share a local name in many namespaces do
+        /// not. The hash is seeded in each process (<see cref="XmlNameHash"/>), so names cannot be chosen to collide. The
+        /// table is on the stack for up to 128 attributes and is rented beyond that.
         /// </remarks>
         [SkipLocalsInit]
         internal readonly void CheckDuplicateAttributesByName()
@@ -296,19 +353,12 @@ namespace CloudNimble.Text.Xml
                 {
                     ref readonly var attribute = ref AttributeAt(i);
                     var local = AttributeLocalName(attribute);
-                    var hash = 2166136261u;
-                    foreach (var value in local)
-                    {
-                        hash = (hash ^ value) * 16777619u;
-                    }
-
-                    var place = (int)(hash & (uint)(size - 1));
+                    var hash = HashCode.Combine(XmlNameHash.Compute(local), AttributeNamespaceHash(attribute));
+                    var place = hash & (size - 1);
                     while (table[place] != 0)
                     {
                         ref readonly var other = ref AttributeAt(table[place] - 1);
-                        if (local.SequenceEqual(AttributeLocalName(other))
-                            && (attribute.NsIndex == other.NsIndex
-                                || ResolveAttributeNamespace(attribute).SequenceEqual(ResolveAttributeNamespace(other))))
+                        if (local.SequenceEqual(AttributeLocalName(other)) && AttributeNamespacesEqual(attribute, other))
                         {
                             throw Error("Duplicate attribute.");
                         }
@@ -357,9 +407,7 @@ namespace CloudNimble.Text.Xml
                         continue;
                     }
 
-                    if (leftLocal.SequenceEqual(AttributeLocalName(right))
-                        && (left.NsIndex == right.NsIndex
-                            || ResolveAttributeNamespace(left).SequenceEqual(ResolveAttributeNamespace(right))))
+                    if (leftLocal.SequenceEqual(AttributeLocalName(right)) && AttributeNamespacesEqual(left, right))
                     {
                         throw Error("Duplicate attribute.");
                     }
@@ -393,11 +441,11 @@ namespace CloudNimble.Text.Xml
                 }
                 else if (!TryGetBufferOffset(uri, out uriStart))
                 {
-                    uriStart = OwnedStart(InternUri(uri));
+                    uriStart = OwnedFirstInterned - InternIndex(uri);
                 }
             }
 
-            return new NamespaceBinding(depth, prefixStart, prefix.Length, uriStart, uri.Length);
+            return new NamespaceBinding(depth, prefixStart, prefix.Length, uriStart, uri.Length, XmlNameHash.Compute(uri));
         }
 
         /// <summary>
@@ -507,6 +555,11 @@ namespace CloudNimble.Text.Xml
         /// <returns>The binding index, or -1.</returns>
         internal readonly int FindDefaultBinding()
         {
+            if (!_nsIndexBuckets.IsEmpty)
+            {
+                return FindIndexedBinding([]);
+            }
+
             for (var i = _nsCount - 1; i >= 0; i--)
             {
                 if (BindingPrefixLengthAt(i) == 0)
@@ -516,6 +569,62 @@ namespace CloudNimble.Text.Xml
             }
 
             return -1;
+        }
+
+        /// <summary>
+        /// Returns the index of the innermost binding of <paramref name="prefix"/> through the hash index of prefixes.
+        /// </summary>
+        /// <param name="prefix">The prefix, or empty for the default namespace.</param>
+        /// <returns>The binding index, or -1 when the prefix has no binding in scope.</returns>
+        /// <remarks>
+        /// A bucket holds its newest binding first, so the first binding of the prefix found in scope is the innermost.
+        /// </remarks>
+        internal readonly int FindIndexedBinding(scoped ReadOnlySpan<byte> prefix)
+        {
+            var hash = XmlNameHash.Compute(prefix);
+            for (var i = _nsIndexBuckets[hash & (_nsIndexBuckets.Length - 1)] - 1; i >= 0; i = _nsIndexNext[i] - 1)
+            {
+                // A binding at or past the count is out of scope: it was taken off the stack, or a copy of this reader
+                // that read ahead pushed it.
+                if (i < _nsCount && BindingPrefix(BindingAt(i)).SequenceEqual(prefix))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        /// <summary>
+        /// Adds the binding at <paramref name="index"/>, the newest, to the hash index of prefixes.
+        /// </summary>
+        /// <param name="index">The binding index, which is the count of bindings less one.</param>
+        internal void IndexBinding(int index)
+        {
+            var hash = XmlNameHash.Compute(BindingPrefix(BindingAt(index)));
+            if (index == _nsIndexHashes.Length)
+            {
+                var capacity = index * 2;
+                _nsIndexHashes = Grow<int>(_nsIndexHashes, index, capacity);
+                _nsIndexNext = Grow<int>(_nsIndexNext, index, capacity);
+                _nsIndexBuckets = Grow<int>(default, 0, capacity);
+                _nsIndexHashes[index] = hash;
+                XmlHashChain.Rechain(_nsIndexBuckets, _nsIndexNext, _nsIndexHashes, _nsCount);
+                return;
+            }
+
+            XmlHashChain.Link(_nsIndexBuckets, _nsIndexNext, _nsIndexHashes, index, hash);
+        }
+
+        /// <summary>
+        /// Interns a namespace URI that is in the input and is not one of the well-known names, copying it when it is new.
+        /// </summary>
+        /// <param name="uri">The bytes.</param>
+        /// <returns>The position of the kept copy, which <see cref="Owned"/> reads at <see cref="OwnedFirstInterned"/> minus it.</returns>
+        internal int InternIndex(scoped ReadOnlySpan<byte> uri)
+        {
+            _interned ??= new XmlInternTable();
+            return _interned.Intern(uri, owned: null);
         }
 
         /// <summary>
@@ -532,45 +641,19 @@ namespace CloudNimble.Text.Xml
                 return known;
             }
 
-            for (var i = 0; i < _internedUriCount; i++)
-            {
-                if (owned.AsSpan().SequenceEqual(_internedUris![i]))
-                {
-                    return _internedUris[i];
-                }
-            }
-
-            if (_internedUris is null)
-            {
-                _internedUris = new byte[4][];
-            }
-            else if (_internedUriCount == _internedUris.Length)
-            {
-                Array.Resize(ref _internedUris, _internedUris.Length * 2);
-            }
-
-            _internedUris[_internedUriCount] = owned;
-            _internedUriCount++;
-            return owned;
+            _interned ??= new XmlInternTable();
+            return _interned[_interned.Intern(owned, owned)];
         }
 
         /// <summary>
-        /// Interns a namespace URI or a prefix that is in the input, by copying it.
+        /// Interns a namespace URI that is in the input and is not one of the well-known names, by copying it.
         /// </summary>
         /// <param name="uri">The bytes.</param>
         /// <returns>The interned array, which holds the same bytes.</returns>
         internal byte[] InternUri(scoped ReadOnlySpan<byte> uri)
         {
-            for (var i = 0; i < _internedUriCount; i++)
-            {
-                if (uri.SequenceEqual(_internedUris![i]))
-                {
-                    return _internedUris[i];
-                }
-            }
-
-            // The bytes are new to this reader, so they are copied out of the input and kept.
-            return InternOwned(uri.ToArray());
+            var index = InternIndex(uri);
+            return _interned![index];
         }
 
         /// <summary>
@@ -599,7 +682,9 @@ namespace CloudNimble.Text.Xml
         /// usually sit at the bottom of the stack (on the root element). This is the byte-level equivalent
         /// of the BCL's interned prefix: a small direct-mapped cache from prefix to binding index, emptied
         /// whenever a binding is pushed or popped, so a hit costs one short compare instead of a scan of
-        /// every binding in scope.
+        /// every binding in scope. Past <see cref="NamespaceIndexThreshold"/> bindings, a miss is looked up in
+        /// a hash index of the prefixes (<see cref="FindIndexedBinding"/>) instead of searching the stack, so a
+        /// document cannot make each lookup cost a comparison with thousands of bindings.
         /// </remarks>
         internal int LookupPrefixIndex(int start, int length)
         {
@@ -614,21 +699,33 @@ namespace CloudNimble.Text.Xml
             }
 
             var prefix = _span.Slice(start, length);
-            for (var i = _nsCount - 1; i >= 0; i--)
+            var found = -1;
+            if (!_nsIndexBuckets.IsEmpty)
             {
-                if (BindingPrefixLengthAt(i) != length || !BindingPrefix(BindingAt(i)).SequenceEqual(prefix))
+                found = FindIndexedBinding(prefix);
+            }
+            else
+            {
+                for (var i = _nsCount - 1; i >= 0; i--)
                 {
-                    continue;
+                    if (BindingPrefixLengthAt(i) == length && BindingPrefix(BindingAt(i)).SequenceEqual(prefix))
+                    {
+                        found = i;
+                        break;
+                    }
                 }
-
-                _nsPrefixCacheMask |= 1 << slot;
-                _nsPrefixCacheStarts[slot] = start;
-                _nsPrefixCacheLengths[slot] = length;
-                _nsPrefixCacheIndexes[slot] = i;
-                return i;
             }
 
-            return -1;
+            if (found < 0)
+            {
+                return -1;
+            }
+
+            _nsPrefixCacheMask |= 1 << slot;
+            _nsPrefixCacheStarts[slot] = start;
+            _nsPrefixCacheLengths[slot] = length;
+            _nsPrefixCacheIndexes[slot] = found;
+            return found;
         }
 
         /// <summary>
@@ -709,14 +806,14 @@ namespace CloudNimble.Text.Xml
             {
                 OwnedEmpty => XmlUtf8.Empty,
                 OwnedXsi => XmlUtf8.Xsi,
-                _ => _internedUris![OwnedFirstInterned - start],
+                _ => _interned![OwnedFirstInterned - start],
             };
         }
 
         /// <summary>
         /// Returns the negative binding start that names <paramref name="owned"/>.
         /// </summary>
-        /// <param name="owned">Empty, the <c>xsi</c> namespace, or an array returned by <see cref="InternUri"/>.</param>
+        /// <param name="owned">Empty, the <c>xsi</c> namespace, or an array returned by <see cref="InternOwned"/>.</param>
         /// <returns>The start to store in a <see cref="NamespaceBinding"/>.</returns>
         internal readonly int OwnedStart(byte[] owned)
         {
@@ -727,7 +824,7 @@ namespace CloudNimble.Text.Xml
 
             return ReferenceEquals(owned, XmlUtf8.Xsi)
                 ? OwnedXsi
-                : OwnedFirstInterned - Array.IndexOf(_internedUris!, owned);
+                : OwnedFirstInterned - _interned!.IndexOf(owned);
         }
 
         /// <summary>
@@ -759,7 +856,7 @@ namespace CloudNimble.Text.Xml
         /// <param name="uri">The URI bytes. Empty when unbound.</param>
         internal void PushBinding(int depth, byte[] prefix, byte[] uri)
         {
-            StoreBinding(new NamespaceBinding(depth, OwnedStart(prefix), prefix.Length, OwnedStart(uri), uri.Length));
+            StoreBinding(new NamespaceBinding(depth, OwnedStart(prefix), prefix.Length, OwnedStart(uri), uri.Length, XmlNameHash.Compute(uri)));
         }
 
         /// <summary>
@@ -943,6 +1040,14 @@ namespace CloudNimble.Text.Xml
             }
 
             _nsCount++;
+            if (!_nsIndexBuckets.IsEmpty)
+            {
+                IndexBinding(_nsCount - 1);
+            }
+            else if (_nsCount == NamespaceIndexThreshold)
+            {
+                BuildNamespaceIndex();
+            }
         }
 
         /// <summary>

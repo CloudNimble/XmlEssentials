@@ -5,7 +5,7 @@ description: "Learn how to make XmlSerializer reject XML that lacks a required m
 icon: "asterisk"
 ---
 
-By default, [`XmlSerializer`](/api-reference/CloudNimble/Text/Xml/XmlSerializer) accepts XML that doesn't match the target type exactly. A member with no element keeps its default value, and an element with no member is skipped. This article shows how to tighten both: how to mark members as required, and how to reject content the type doesn't map. Requirements apply to deserialization only. They don't change what is written.
+By default, [`XmlSerializer`](/api-reference/CloudNimble/Text/Xml/XmlSerializer) accepts XML that doesn't match the target type exactly. A member with no element keeps its default value, and an element with no member is skipped. This article shows how to tighten both: how to mark members as required, and how to reject content the type doesn't map. Requirements are checked when a document is read. They change what is written in one case only: a member that is required and [never nil](#required-is-about-the-element-not-the-value) can't hold `null`, and the writer refuses one.
 
 ## Mark members as required
 
@@ -17,6 +17,7 @@ There are two ways to require a member, the same two that System.Text.Json offer
 ```csharp Registration.cs
 public sealed class Registration
 {
+    [XmlElement(IsNullable = false)]
     public required string Email { get; set; }
 
     [XmlRequired]
@@ -26,36 +27,29 @@ public sealed class Registration
 }
 ```
 
-The following example deserializes three documents: one that is complete, one without `Email`, and one without `Plan`.
+The following example reads a posted registration from the samples' [*artifacts/registrations*](https://github.com/CloudNimble/XmlEssentials/tree/main/src/CloudNimble.XmlEssentials.Samples/artifacts/registrations) folder and rejects one that leaves out a required member:
 
 ```csharp Program.cs
-string[] documents =
-[
-    "<Registration><Email>ada@contoso.example</Email><Plan>pro</Plan></Registration>",
-    "<Registration><Plan>pro</Plan></Registration>",
-    "<Registration><Email>ada@contoso.example</Email></Registration>",
-];
-
-foreach (string xml in documents)
+try
 {
-    try
-    {
-        Registration? registration = XmlSerializer.Deserialize<Registration>(xml);
-        output.WriteLine($"{registration!.Email} chose {registration.Plan}");
-    }
-    catch (XmlException ex)
-    {
-        output.WriteLine(ex.Message);
-    }
+    using FileStream file = File.OpenRead(path);
+    Registration registration = XmlSerializer.Deserialize<Registration>(file)
+        ?? throw new XmlException("The registration is nil.");
+
+    output.WriteLine($"'{registration.Email}' chose {registration.Plan ?? "no plan"}");
+}
+catch (XmlException ex)
+{
+    output.WriteLine($"Rejected {Path.GetFileName(path)}: {ex.Message}");
 }
 ```
 
-The code produces the following output:
+Run on a complete registration, one without `Email`, and one without `Plan`, the code produces the following output:
 
 ```text
-ada@contoso.example chose pro
-The required member 'Email' is missing. Path: /Registration | LineNumber: 1 | BytePositionInLine: 46.
-The required member 'Plan' is missing. Path: /Registration | LineNumber: 1 | BytePositionInLine: 64.
+'ada@contoso.example' chose pro
+Rejected missing-email.xml: The required member 'Email' is missing. Path: /Registration | LineNumber: 5 | BytePositionInLine: 16.
+Rejected missing-plan.xml: The required member 'Plan' is missing. Path: /Registration | LineNumber: 4 | BytePositionInLine: 16.
 ```
 
 A missing required member throws an [`XmlException`](/api-reference/CloudNimble/Text/Xml/XmlException). The message names the member by its XML name, so a member renamed with `[XmlPropertyName("email")]` is reported as `email`. `Referrer` isn't required, so the first document is accepted without it.
@@ -69,38 +63,145 @@ A required member can be an element, an XML attribute, or element text. A requir
 XML can say three different things about a value that isn't there. A required member treats them differently:
 
 - The element is missing: an error, as shown above.
-- The element is present and marked `xsi:nil="true"`: an error. A required member can't be nil.
+- The element is present and marked `xsi:nil="true"`: accepted, and the value is `null`, unless the member is [never nil](#required-is-about-the-element-not-the-value).
 - The element is present and empty: accepted. For a `string`, the value is the empty string.
 
-```csharp Program.cs
-const string nil = """
-    <Registration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
-      <Email xsi:nil="true" />
-      <Plan>pro</Plan>
-    </Registration>
-    """;
-
-try
-{
-    XmlSerializer.Deserialize<Registration>(nil);
-}
-catch (XmlException ex)
-{
-    output.WriteLine(ex.Message);
-}
-
-Registration? empty = XmlSerializer.Deserialize<Registration>("<Registration><Email /><Plan>pro</Plan></Registration>");
-output.WriteLine($"Email is empty: {empty!.Email.Length == 0}");
-```
-
-The code produces the following output:
+The same sample, run on *nil-plan.xml* (`<Plan xsi:nil="true" />`), *nil-email.xml* (`<Email xsi:nil="true" />`), and *empty-email.xml* (`<Email />`), produces the following output:
 
 ```text
-The required member 'Email' cannot be nil. Path: /Registration/Email | LineNumber: 2 | BytePositionInLine: 27.
-Email is empty: True
+'grace@fabrikam.example' chose no plan
+Rejected nil-email.xml: The member 'Email' cannot be nil. Path: /Registration/Email | LineNumber: 3 | BytePositionInLine: 27.
+'' chose pro
 ```
 
-"Required" means the member must be in the XML with a value. It doesn't validate the value. To reject an empty string, check it in your own code after deserializing. For how `null` is written and read in general, see [Handle null values](/guides/null-and-nil).
+`Plan` is required and may be nil, so its nil element is read as `null`. `Email` is required and sets `IsNullable = false`, so its nil element is refused.
+
+"Required" means the element must be in the XML. It doesn't say whether the element may be nil, and it doesn't validate the value. To reject an empty string, check it in your own code after deserializing. For how `null` is written and read in general, see [Handle null values](/guides/null-and-nil).
+
+## Required is about the element, not the value
+
+Two questions about an element have separate answers:
+
+- **Must the element be present?** That is about the element, and `required` or `[XmlRequired]` says yes.
+- **May the element be nil?** That is about its value. An element whose member can hold `null` (a reference type, a `T?`, or a collection) may be nil, unless the member sets `IsNullable = false` on `[XmlElement]` or, for a collection in a wrapper, on `[XmlArray]`. See [Say whether an element may be nil](/guides/null-and-nil#say-whether-an-element-may-be-nil).
+
+This is the separation System.Text.Json makes: a `required` property must be in the JSON, and it may still hold `null`. XML Schema makes it with `minOccurs` and `nillable`. `IsNullable` counts only when you write it, and `IsNullable = true` states the default.
+
+| | May be absent? | May be nil? | How it is written in C# |
+| --- | --- | --- | --- |
+| Not required, nillable | Yes | Yes | Nothing; the default |
+| Required, nillable | No | Yes | `required` or `[XmlRequired]` |
+| Not required, never nil | Yes | No | `IsNullable = false` |
+| Required, never nil | No | No | `required` and `IsNullable = false` |
+
+When a document is read:
+
+- An absent required member is refused with an `XmlException`: `The required member 'Name' is missing.`
+- A nil element on a member that is never nil is refused with an `XmlException`: `The member 'Name' cannot be nil.`
+- A nil element on a required member that may be nil reads as `null`.
+
+When an object is written, a member that holds `null`:
+
+- Is written with `xsi:nil="true"` when it may be nil, unless its ignore condition leaves it out.
+- Is left out when it is never nil and isn't required.
+- Is refused when it is required and never nil, because the document must have the element and the element can't be nil.
+
+### An element
+
+```csharp Shipment.cs
+public sealed class Shipment
+{
+    // May be absent, and may be nil.
+    public string? Note { get; set; }
+
+    // Must be present, and may be nil.
+    public required DateTime? Delivered { get; set; }
+
+    // May be absent, and is never nil.
+    [XmlElement(IsNullable = false)]
+    public string? Carrier { get; set; }
+
+    // Must be present, and is never nil.
+    [XmlElement(IsNullable = false)]
+    public required string TrackingNumber { get; set; }
+}
+```
+
+The following document is read. `Note` and `Carrier` are absent, and `Delivered` is nil, so all three are `null`:
+
+```xml
+<Shipment xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <Delivered xsi:nil="true"/>
+  <TrackingNumber>1Z999</TrackingNumber>
+</Shipment>
+```
+
+A document without `<Delivered>` or `<TrackingNumber>` is refused as missing a required member. A document with `<Carrier xsi:nil="true"/>` or `<TrackingNumber xsi:nil="true"/>` is refused as nil on a member that can't be nil. `<TrackingNumber/>` is accepted, and its value is the empty string.
+
+### A collection in a wrapper
+
+On a collection with an `[XmlArray]` wrapper, `required` says the wrapper element must be present, and `IsNullable` says whether the wrapper may be nil:
+
+```csharp Release.cs
+public sealed class Release
+{
+    // May be absent, and may be nil.
+    [XmlArray]
+    public List<string>? Tracks { get; set; }
+
+    // Must be present, and may be nil.
+    [XmlArray]
+    public required List<string>? Credits { get; set; }
+
+    // May be absent, and is never nil.
+    [XmlArray(IsNullable = false)]
+    public List<string>? Tags { get; set; }
+
+    // Must be present, and is never nil.
+    [XmlArray(IsNullable = false)]
+    public required List<string> Discs { get; set; }
+}
+```
+
+The following document is read. `Tracks` and `Tags` are absent and stay `null`, `Credits` is nil and is `null`, and `Discs` is an empty list:
+
+```xml
+<Release xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <Credits xsi:nil="true"/>
+  <Discs/>
+</Release>
+```
+
+A document without `<Credits>` or `<Discs>` is refused as missing a required member. A document with `<Tags xsi:nil="true"/>` or `<Discs xsi:nil="true"/>` is refused as nil on a member that can't be nil. `<Tracks xsi:nil="true"/>` is accepted and reads as `null`.
+
+### Attributes and text
+
+An XML attribute and the text of an element have no nil: an attribute is present or absent. `required` applies to them, and `IsNullable` doesn't.
+
+The C# `?` annotation doesn't make a member required or never nil. It counts only when `RespectNullableAnnotations` is on, with the meaning it has in System.Text.Json. See [Respect nullable annotations](/guides/null-and-nil#respect-nullable-annotations).
+
+## A required member must be read
+
+A required member can't be ignored when the XML is read, because its requirement could never be met. Each of these is refused:
+
+- `[XmlIgnore]`, with no condition or with `Condition = XmlIgnoreCondition.Always`. A constructor parameter of the member's name is given the default of its type, so it doesn't help.
+- `[XmlIgnore(Condition = XmlIgnoreCondition.WhenReading)]`, unless a parameter of the constructor the object is created through fills the member. `[SetsRequiredMembers]` on a constructor doesn't count.
+
+```csharp
+public sealed class Account
+{
+    [XmlIgnore]
+    public required string Password { get; set; }
+}
+```
+
+The serializer throws an `InvalidOperationException` when the type is first used, to write as well as to read, through reflection and through a [source-generated context](/guides/source-generation) alike:
+
+```text
+The member 'Password' on type 'Account' is required and has XmlIgnoreCondition.Always. Remove [XmlIgnoreAttribute].
+```
+
+The compiler reports the same mistake as `XMLESS2100` when the type is built, whether or not a context lists it. The other conditions, `Never`, `WhenWriting`, `WhenWritingNull`, `WhenWritingNullReference` and `WhenWritingDefault`, still read the member, and are allowed on a required one.
 
 ## Constructor parameters
 
@@ -111,34 +212,49 @@ public sealed record Coupon(string Code, int PercentOff = 10);
 ```
 
 ```csharp Program.cs
-Coupon? coupon = XmlSerializer.Deserialize<Coupon>("<Coupon><Code>SPRING</Code></Coupon>");
-output.WriteLine($"{coupon!.Code}: {coupon.PercentOff}% off");
-
 try
 {
-    XmlSerializer.Deserialize<Coupon>("<Coupon><PercentOff>25</PercentOff></Coupon>");
+    using FileStream file = File.OpenRead(path);
+    Coupon coupon = XmlSerializer.Deserialize<Coupon>(file)
+        ?? throw new XmlException("The coupon is nil.");
+
+    output.WriteLine($"{coupon.Code}: {coupon.PercentOff}% off");
 }
 catch (XmlException ex)
 {
-    output.WriteLine(ex.Message);
+    output.WriteLine($"Rejected {Path.GetFileName(path)}: {ex.Message}");
 }
-
-var options = new XmlSerializerOptions { RespectRequiredConstructorParameters = false };
-Coupon? lenient = XmlSerializer.Deserialize<Coupon>("<Coupon><PercentOff>25</PercentOff></Coupon>", options);
-output.WriteLine($"{lenient!.Code ?? "(null)"}: {lenient.PercentOff}% off");
 ```
 
-The code produces the following output:
+Run on *artifacts/coupons/spring.xml*, which has only a `Code`, and *missing-code.xml*, which has only a `PercentOff` of 25, the code produces the following output:
 
 ```text
 SPRING: 10% off
-The required constructor parameter 'Code' is missing. Path: /Coupon | LineNumber: 1 | BytePositionInLine: 45.
-(null): 25% off
+Rejected missing-code.xml: The required constructor parameter 'Code' is missing. Path: /Coupon | LineNumber: 4 | BytePositionInLine: 10.
 ```
 
-- `PercentOff` has a default value, so the first document may leave it out and the constructor receives `10`.
-- `Code` has no default value, so the second document is rejected.
-- With `RespectRequiredConstructorParameters` set to `false`, a missing parameter receives the default value of its type. Here that puts `null` in a property declared as a non-nullable `string`.
+- `PercentOff` has a default value, so the first file may leave it out and the constructor receives `10`.
+- `Code` has no default value, so the second file is rejected.
+
+With `RespectRequiredConstructorParameters` set to `false`, a missing parameter receives the default value of its type instead:
+
+```csharp Program.cs
+var options = new XmlSerializerOptions { RespectRequiredConstructorParameters = false };
+
+using FileStream file = File.OpenRead(path);
+Coupon coupon = XmlSerializer.Deserialize<Coupon>(file, options)
+    ?? throw new InvalidDataException("The file holds a nil coupon.");
+
+output.WriteLine($"Code is null: {coupon.Code is null}, {coupon.PercentOff}% off");
+```
+
+For *missing-code.xml*, the code produces the following output:
+
+```text
+Code is null: True, 25% off
+```
+
+That puts `null` in a property declared as a non-nullable `string`.
 
 <Note>
 `RespectRequiredConstructorParameters` defaults to `true`. In System.Text.Json the option of the same name defaults to `false`. If you port types that rely on missing constructor arguments being filled with defaults, set the option to `false` or give the parameters default values.
@@ -146,40 +262,29 @@ The required constructor parameter 'Code' is missing. Path: /Coupon | LineNumber
 
 ## Reject unmapped members
 
-An *unmapped member* is an element or attribute in the XML that no member of the type maps to. Set `UnmappedMemberHandling` to [`XmlUnmappedMemberHandling.Disallow`](/api-reference/CloudNimble/Text/Xml/Serialization/XmlUnmappedMemberHandling) to make it an error. The following example reads two documents, one with an unknown element and one with an unknown attribute, under both settings.
+An *unmapped member* is an element or attribute in the XML that no member of the type maps to. Set `UnmappedMemberHandling` to [`XmlUnmappedMemberHandling.Disallow`](/api-reference/CloudNimble/Text/Xml/Serialization/XmlUnmappedMemberHandling) to make it an error. *with-coupon.xml* has a `Coupon` element and *from-web.xml* a `source` attribute that `Registration` doesn't map. With the default setting, the first sample on this page accepts both and prints `'ada@contoso.example' chose pro`. With `Disallow`, they are rejected:
 
 ```csharp Program.cs
-string[] documents =
-[
-    "<Registration><Email>ada@contoso.example</Email><Plan>pro</Plan><Coupon>SPRING</Coupon></Registration>",
-    "<Registration source=\"web\"><Email>ada@contoso.example</Email><Plan>pro</Plan></Registration>",
-];
-
 var options = new XmlSerializerOptions { UnmappedMemberHandling = XmlUnmappedMemberHandling.Disallow };
 
-foreach (string xml in documents)
+try
 {
-    Registration? registration = XmlSerializer.Deserialize<Registration>(xml);
-    output.WriteLine($"Skip: {registration!.Email} chose {registration.Plan}");
-
-    try
-    {
-        XmlSerializer.Deserialize<Registration>(xml, options);
-    }
-    catch (XmlException ex)
-    {
-        output.WriteLine($"Disallow: {ex.Message}");
-    }
+    using FileStream file = File.OpenRead(path);
+    XmlSerializer.Deserialize<Registration>(file, options);
+    output.WriteLine($"Accepted {Path.GetFileName(path)}");
+}
+catch (XmlException ex)
+{
+    output.WriteLine($"Rejected {Path.GetFileName(path)}: {ex.Message}");
 }
 ```
 
-The code produces the following output:
+Run on *complete.xml*, *with-coupon.xml*, and *from-web.xml*, the code produces the following output:
 
 ```text
-Skip: ada@contoso.example chose pro
-Disallow: Unknown element 'Coupon'. Path: /Registration | LineNumber: 1 | BytePositionInLine: 73.
-Skip: ada@contoso.example chose pro
-Disallow: Unknown attribute 'source'. Path: /Registration | LineNumber: 1 | BytePositionInLine: 28.
+Accepted complete.xml
+Rejected with-coupon.xml: Unknown element 'Coupon'. Path: /Registration | LineNumber: 5 | BytePositionInLine: 11.
+Rejected from-web.xml: Unknown attribute 'source'. Path: /Registration | LineNumber: 2 | BytePositionInLine: 28.
 ```
 
 Keep these details in mind:

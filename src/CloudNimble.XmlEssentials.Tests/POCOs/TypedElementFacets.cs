@@ -18,10 +18,10 @@ namespace CloudNimble.XmlEssentials.Tests.POCOs
         public object? Last { get; set; }
 
         /// <summary>
-        /// Gets or sets a value-type member that the schema allows to be nil.
+        /// Gets or sets a member that can hold null and that the schema does not allow to be nil.
         /// </summary>
-        [XmlElement<int>(Order = 1, IsNullable = true)]
-        public int Count { get; set; }
+        [XmlElement<int>(Order = 1, IsNullable = false)]
+        public int? Count { get; set; }
 
         /// <summary>
         /// Gets or sets a value-type member that is not nillable.

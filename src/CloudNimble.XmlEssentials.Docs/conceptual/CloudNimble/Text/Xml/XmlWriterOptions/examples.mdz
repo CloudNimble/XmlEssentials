@@ -1,66 +1,66 @@
 Each example is a sample in the repository whose output is checked by a test.
 
-### Indentation
+### Write a file in the style of the tool that owns it
 
-`WriteParagraph` writes the same small document with the options it's given.
+The sample writes a `Directory.Packages.props` file as Visual Studio does: no declaration, a space before `/>`, two-space indentation, and Windows line endings.
 
 ```csharp
-output.WriteLine("Not indented:");
-output.WriteLine(WriteParagraph(new XmlWriterOptions { OmitXmlDeclaration = true }));
+(string Name, string Version)[] packages = [("FluentAssertions", "8.1.0"), ("MSTest", "4.0.2"), ("XmlEssentials", "1.0.0")];
 
-output.WriteLine("Indented:");
-output.WriteLine(WriteParagraph(new XmlWriterOptions { OmitXmlDeclaration = true, Indented = true, NewLine = "\n" }));
+var visualStudioStyle = new XmlWriterOptions
+{
+    EmptyElementStyle = XmlEmptyElementStyle.SelfClosingWithSpace,
+    Indented = true,
+    NewLine = "\r\n",
+    OmitXmlDeclaration = true,
+};
 
-output.WriteLine("Indented with four spaces:");
-output.WriteLine(WriteParagraph(new XmlWriterOptions { OmitXmlDeclaration = true, Indented = true, IndentSize = 4, NewLine = "\n" }));
+using FileStream file = File.Create(path);
+using var writer = new Utf8XmlWriter(file, visualStudioStyle);
+
+writer.WriteStartElement("Project");
+writer.WriteStartElement("PropertyGroup");
+writer.WriteElementBoolean("ManagePackageVersionsCentrally", true);
+writer.WriteEndElement();
+
+writer.WriteStartElement("ItemGroup");
+foreach ((string name, string version) in packages)
+{
+    writer.WriteStartElement("PackageVersion");
+    writer.WriteAttributeString("Include", name);
+    writer.WriteAttributeString("Version", version);
+    writer.WriteEndElement();
+}
+
+writer.WriteEndElement();
+writer.WriteEndElement();
 ```
 
-```text
-Not indented:
-<Order><Item><Name>Keyboard</Name></Item><Note>Leave with <b>Ada</b> only.</Note></Order>
-Indented:
-<Order>
-  <Item>
-    <Name>Keyboard</Name>
-  </Item>
-  <Note>Leave with <b>Ada</b> only.</Note>
-</Order>
-Indented with four spaces:
-<Order>
-    <Item>
-        <Name>Keyboard</Name>
-    </Item>
-    <Note>Leave with <b>Ada</b> only.</Note>
-</Order>
+The file contains the following, with a carriage return and a line feed at the end of each line:
+
+```xml
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="FluentAssertions" Version="8.1.0" />
+    <PackageVersion Include="MSTest" Version="4.0.2" />
+    <PackageVersion Include="XmlEssentials" Version="1.0.0" />
+  </ItemGroup>
+</Project>
 ```
 
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/24_WriteNamespacesAndMarkup.cs)
+[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/23_WriteElementsAndValues.cs)
 
 ### The XML declaration
 
-`WriteOrder` writes one empty element with the options it's given.
+| Options | The output starts with |
+| --- | --- |
+| `new XmlWriterOptions()` | `<?xml version="1.0" encoding="utf-8"?>` |
+| `OmitXmlDeclaration = true` | The first element |
+| `Standalone = true` | `<?xml version="1.0" encoding="utf-8" standalone="yes"?>` |
+| `Version = XmlVersion.Version11` | `<?xml version="1.1" encoding="utf-8"?>` |
+| `EmitByteOrderMark = true` | The bytes `EF BB BF`, then the declaration |
 
-```csharp
-output.WriteLine(WriteOrder(new XmlWriterOptions()));
-output.WriteLine(WriteOrder(new XmlWriterOptions { OmitXmlDeclaration = true }));
-output.WriteLine(WriteOrder(new XmlWriterOptions { Standalone = true }));
-output.WriteLine(WriteOrder(new XmlWriterOptions { Version = XmlVersion.Version11 }));
-
-var buffer = new ArrayBufferWriter<byte>();
-using (var writer = new Utf8XmlWriter(buffer, new XmlWriterOptions { EmitByteOrderMark = true }))
-{
-    writer.WriteEmptyElement("Order");
-}
-
-output.WriteLine($"With a byte order mark, the output starts with: {Convert.ToHexString(buffer.WrittenSpan[..3])}");
-```
-
-```text
-<?xml version="1.0" encoding="utf-8"?><Order/>
-<Order/>
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><Order/>
-<?xml version="1.1" encoding="utf-8"?><Order/>
-With a byte order mark, the output starts with: EFBBBF
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/24_WriteNamespacesAndMarkup.cs)
+See [The XML declaration](/guides/use-utf8xmlwriter#the-xml-declaration) and [Indent the output](/guides/use-utf8xmlwriter#indent-the-output).

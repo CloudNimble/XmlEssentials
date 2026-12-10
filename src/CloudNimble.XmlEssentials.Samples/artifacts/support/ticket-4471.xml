@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Exported from the help desk on Windows, so every line ends with CR LF. -->
+<Ticket id="4471" subject="Label printer	jams
+   on tray 2">
+  <Customer>Contoso Pharmacy</Customer>
+  <Body>The printer at the &lt;Seattle&gt; counter jams after 20 labels.
+We tried new rolls &amp; a restart.
+The screen says &#x201C;E-17 feed&#x201D;.</Body>
+</Ticket>

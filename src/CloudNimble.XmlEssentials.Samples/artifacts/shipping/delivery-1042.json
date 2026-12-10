@@ -1,0 +1,10 @@
+{
+  "carrier": "Contoso Freight",
+  "recipient": { "name": "Contoso Pharmacy", "phone": "+1 206 555 0142" },
+  "id": 1042,
+  "items": ["Keyboard", "Mouse", "Monitor stand"],
+  "signed": true,
+  "weight": 4.75,
+  "instructions": { "@lang": "en", "#text": "Leave at dock 4" },
+  "photo": null
+}

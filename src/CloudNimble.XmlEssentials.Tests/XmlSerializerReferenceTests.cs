@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using CloudNimble.Text.Xml;
 using CloudNimble.Text.Xml.Serialization;
+using CloudNimble.XmlEssentials.Tests.Converters;
 using CloudNimble.XmlEssentials.Tests.POCOs;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -102,6 +104,79 @@ namespace CloudNimble.XmlEssentials.Tests
         }
 
         [TestMethod]
+        public void IgnoreCycles_AncestorHandedToTheObjectConverterByACustomConverter_IsWrittenAsNil()
+        {
+            // The custom converter opens the element and hands the object to the built-in converter, which is the
+            // one that knows the object is still being written.
+            var root = new LinkedNode { Name = "root" };
+            root.Link = new NodeLink { Target = root };
+            XmlSerializer.Serialize(root, IgnoreCycles).Should().Be("<LinkedNode><Link><Target " + Nil + "/></Link><Name>root</Name></LinkedNode>");
+        }
+
+        [TestMethod]
+        public void IgnoreCycles_AncestorInAMemberAndItemWithTheirOwnConverter_IsHandedToTheConverter()
+        {
+            // A converter that writes the value whole is handed every value, as System.Text.Json hands it one: the
+            // parent is written as its name, not cut.
+            var node = new KeyedNode { Name = "root" };
+            node.Parent = node;
+            var xml = XmlSerializer.Serialize(node, IgnoreCycles);
+            xml.Should().Be("<KeyedNode><Name>root</Name><Parent>root</Parent></KeyedNode>");
+            XmlSerializer.Deserialize<KeyedNode>(xml, IgnoreCycles)!.Parent!.Name.Should().Be("root");
+
+            var options = new XmlSerializerOptions { OmitXmlDeclaration = true, ReferenceHandler = XmlReferenceHandler.IgnoreCycles };
+            options.Converters.Add(new ConvertedBaseNameConverter());
+            var derived = new ConvertedDerived { Name = "d" };
+            derived.Items.Add(derived);
+            derived.Single = derived;
+            XmlSerializer.Serialize(derived, options).Should().Be("<ConvertedDerived><Name>d</Name><Items>d</Items><Single>d</Single></ConvertedDerived>");
+        }
+
+        [TestMethod]
+        public void IgnoreCycles_DerivedSelfAsMemberAndItem_IsWrittenAsANullIs()
+        {
+            // The member and the item decide before a discriminator is written, so the element that stands for
+            // the dropped object is the one a null gets: no kind attribute.
+            var circle = new CycleCircle { Label = "c" };
+            circle.Back = circle;
+            circle.Items.Add(circle);
+            const string expected = "<PolyItemOfCycleShape><Item kind=\"circle\"><Back " + Nil + "/><Items " + Nil + "/><Label>c</Label></Item></PolyItemOfCycleShape>";
+            var xml = XmlSerializer.Serialize(new PolyItem<CycleShape> { Item = circle }, IgnoreCycles);
+            xml.Should().Be(expected);
+            XmlSerializer.Serialize(new PolyItem<CycleShape> { Item = new CycleCircle { Label = "c", Items = [null] } }, IgnoreCycles).Should().Be(expected);
+            var read = (CycleCircle)XmlSerializer.Deserialize<PolyItem<CycleShape>>(xml, IgnoreCycles)!.Item!;
+            read.Label.Should().Be("c");
+            read.Back.Should().BeNull();
+            read.Items.Should().Equal([null]);
+        }
+
+        [TestMethod]
+        public void IgnoreCycles_NeverNilMember_IsLeftOut()
+        {
+            // A member that is never nil has no form for null, so the object that closes the cycle is left out,
+            // and the document reads back under the same rule.
+            var node = new NeverNilNode { Name = "a" };
+            node.Child = node;
+            var xml = XmlSerializer.Serialize(node, IgnoreCycles);
+            xml.Should().Be("<NeverNilNode><Name>a</Name></NeverNilNode>");
+            var read = XmlSerializer.Deserialize<NeverNilNode>(xml, IgnoreCycles)!;
+            read.Name.Should().Be("a");
+            read.Child.Should().BeNull();
+        }
+
+        [TestMethod]
+        public void IgnoreCycles_NonNullableMemberWhenRespectingAnnotations_IsRefused()
+        {
+            // The cycle would leave a member that is never null holding null, so it is refused as a null there is.
+            var node = new NonNullNode { Name = "a" };
+            node.Child = node;
+            var options = new XmlSerializerOptions { OmitXmlDeclaration = true, ReferenceHandler = XmlReferenceHandler.IgnoreCycles, RespectNullableAnnotations = true };
+            FluentActions.Invoking(() => XmlSerializer.Serialize(node, options)).Should().ThrowExactly<XmlException>().Which.Message.Should().Be(
+                "The property or field 'Child' on type 'CloudNimble.XmlEssentials.Tests.POCOs.NonNullNode' doesn't allow getting null values. Consider updating its nullability annotation. Path: /NonNullNode.");
+            XmlSerializer.Serialize(node, IgnoreCycles).Should().Be("<NonNullNode><Child " + Nil + "/><Name>a</Name></NonNullNode>");
+        }
+
+        [TestMethod]
         public void IgnoreCycles_ObjectSharedByTwoBranches_IsWrittenInBoth()
         {
             var shared = new RefLeaf { Name = "c" };
@@ -165,11 +240,49 @@ namespace CloudNimble.XmlEssentials.Tests
         }
 
         [TestMethod]
+        public void IgnoreCycles_SelfAsDictionaryValue_IsWrittenAsNil()
+        {
+            var map = new RefMap { Name = "m" };
+            map.Map["self"] = map;
+            var xml = XmlSerializer.Serialize(map, IgnoreCycles);
+            xml.Should().Be("<RefMap><Map><self " + Nil + "/></Map><Name>m</Name></RefMap>");
+            var read = XmlSerializer.Deserialize<RefMap>(xml, IgnoreCycles)!;
+            read.Name.Should().Be("m");
+            read.Map.Should().Equal(new Dictionary<string, RefMap?> { ["self"] = null });
+        }
+
+        [TestMethod]
         public void IgnoreCycles_SelfAsMember_IsWrittenAsNil()
         {
             var node = new Node { Name = "root" };
             node.Child = node;
             XmlSerializer.Serialize(node, IgnoreCycles).Should().Be("<Node><Child " + Nil + "/><Name>root</Name></Node>");
+        }
+
+        [TestMethod]
+        public void IgnoreCycles_SelfAsMemberThatSkipsNull_IsLeftOut()
+        {
+            var node = new NullSkippingNode { Name = "a" };
+            node.Child = node;
+            XmlSerializer.Serialize(node, IgnoreCycles).Should().Be("<NullSkippingNode><Name>a</Name></NullSkippingNode>");
+        }
+
+        [TestMethod]
+        [DataRow(XmlIgnoreCondition.WhenWritingNull)]
+        [DataRow(XmlIgnoreCondition.WhenWritingNullReference)]
+        [DataRow(XmlIgnoreCondition.WhenWritingDefault)]
+        public void IgnoreCycles_SelfAsMemberUnderAnIgnoreConditionForNull_IsLeftOut(XmlIgnoreCondition condition)
+        {
+            // The dropped object is a null to the ignore condition, as in System.Text.Json; items of a collection
+            // are not members, so an item still stands as nil.
+            var options = new XmlSerializerOptions { OmitXmlDeclaration = true, ReferenceHandler = XmlReferenceHandler.IgnoreCycles, DefaultIgnoreCondition = condition };
+            var a = new Node { Name = "a" };
+            var b = new Node { Name = "b", Child = a };
+            a.Child = b;
+            XmlSerializer.Serialize(a, options).Should().Be("<Node><Child><Name>b</Name></Child><Name>a</Name></Node>");
+            var leaf = new RefLeaf { Name = "l" };
+            leaf.Children.Add(leaf);
+            XmlSerializer.Serialize(leaf, options).Should().Be("<RefLeaf><Children " + Nil + "/><Name>l</Name></RefLeaf>");
         }
 
         [TestMethod]

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Checkout>
+  <OrderId>1043</OrderId>
+  <Payment kind="transfer">
+    <Amount>499.50</Amount>
+    <Reference>FAB-2026-0315</Reference>
+  </Payment>
+</Checkout>

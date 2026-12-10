@@ -11,38 +11,54 @@ This isn't a migration in the usual sense. You don't replace `JsonSerializer` wi
 
 ## Start with what you know
 
-The following code serializes and deserializes an object with options, the way you'd write it with `JsonSerializer` and `JsonSerializerOptions`.
+A catalog API stores each item in a file and changes its price on request. The options are created once and kept in a static field, the way you'd keep a `JsonSerializerOptions`:
 
 <CodeGroup>
 
 ```csharp System.Text.Json
-var options = new JsonSerializerOptions
+private static readonly JsonSerializerOptions s_api = new()
 {
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     NewLine = "\n",
     PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
     WriteIndented = true,
 };
-
-string json = JsonSerializer.Serialize(item, options);
-
-CatalogItem? copy = JsonSerializer.Deserialize<CatalogItem>(json, options);
 ```
 
 ```csharp XmlEssentials
-var options = new XmlSerializerOptions
+private static readonly XmlSerializerOptions s_api = new()
 {
     DefaultIgnoreCondition = XmlIgnoreCondition.WhenWritingNull,
     NewLine = "\n",
     PropertyNamingPolicy = XmlNamingPolicy.CamelCase,
     WriteIndented = true,
 };
+```
 
-string xml = XmlSerializer.Serialize(item, options);
-output.WriteLine(xml);
+</CodeGroup>
 
-CatalogItem? copy = XmlSerializer.Deserialize<CatalogItem>(xml, options);
-output.WriteLine($"{copy!.DisplayName}: {copy.Tags.Count} tags");
+The method that changes a price reads the item, sets the price, and writes the item back:
+
+<CodeGroup>
+
+```csharp System.Text.Json
+CatalogItem item = JsonSerializer.Deserialize<CatalogItem>(File.ReadAllBytes(path), s_api)
+    ?? throw new InvalidDataException("The file holds a null item.");
+
+item.UnitPrice = price;
+
+using FileStream file = File.Create(path);
+JsonSerializer.Serialize(file, item, s_api);
+```
+
+```csharp XmlEssentials
+CatalogItem item = XmlSerializer.Deserialize<CatalogItem>(File.ReadAllBytes(path), s_api)
+    ?? throw new InvalidDataException("The file holds a nil item.");
+
+item.UnitPrice = price;
+
+using FileStream file = File.Create(path);
+XmlSerializer.Serialize(file, item, s_api);
 ```
 
 </CodeGroup>
@@ -61,23 +77,9 @@ public sealed class CatalogItem
 }
 ```
 
-The sample fills it in like this:
+Given a copy of `artifacts/catalog/catalog-item-7.xml` and the price `29.95`, the XmlEssentials method leaves this file, where only the price changed:
 
-```csharp Program.cs
-var item = new CatalogItem
-{
-    Id = 7,
-    DisplayName = "Desk lamp",
-    UnitPrice = 34.95m,
-    InStock = true,
-    Description = null,
-    Tags = ["office", "lighting"],
-};
-```
-
-The XmlEssentials code produces the following output:
-
-```text
+```xml
 <?xml version="1.0" encoding="utf-8"?>
 <catalogItem>
   <displayName>Desk lamp</displayName>
@@ -85,9 +87,8 @@ The XmlEssentials code produces the following output:
   <inStock>true</inStock>
   <tags>office</tags>
   <tags>lighting</tags>
-  <unitPrice>34.95</unitPrice>
+  <unitPrice>29.95</unitPrice>
 </catalogItem>
-Desk lamp: 2 tags
 ```
 
 Compare it with the JSON you'd expect, and four XML facts show up at once: the document starts with a declaration, the object has a name (`catalogItem`), the list is a repeated element with no brackets around it, and the `null` member is absent because of `WhenWritingNull`. The rest of this article explains each one.
@@ -228,7 +229,9 @@ public sealed class Article
     [XmlPropertyName("headline")]
     public string? Title { get; set; }
 }
+```
 
+```csharp ArticleAuthor.cs
 public sealed class ArticleAuthor
 {
     [XmlAttribute("email")]
@@ -248,11 +251,11 @@ var article = new Article
     Tags = ["xml", "dotnet"],
 };
 
-var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" };
-output.WriteLine(XmlSerializer.Serialize(article, options));
+using FileStream file = File.Create(path);
+XmlSerializer.Serialize(file, article, new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" });
 ```
 
-The code produces the following output:
+The file contains:
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
@@ -305,36 +308,38 @@ JSON has one way to say "no value": `null`. XML has three shapes, and they mean 
 - The element is present and **nil**: `<Description xsi:nil="true"/>`. The property is `null`.
 - The element is present and **empty**: `<DisplayName></DisplayName>` or `<DisplayName/>`. The property is an empty string.
 
-The following code writes a `null` string and an empty string with the default options and reads them back:
+The catalog editor saves drafts such as `artifacts/catalog/catalog-item-draft.xml`, whose description isn't written yet and whose display name was cleared:
+
+```xml
+<catalogItem xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <description xsi:nil="true"/>
+  <displayName></displayName>
+  <id>12</id>
+  <inStock>false</inStock>
+  <unitPrice>0</unitPrice>
+</catalogItem>
+```
 
 ```csharp Program.cs
-var item = new CatalogItem { Id = 7, Description = null, DisplayName = "" };
+CatalogItem item = XmlSerializer.Deserialize<CatalogItem>(File.ReadAllBytes(path), s_api)
+    ?? throw new InvalidDataException("The file holds a nil item.");
 
-var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" };
-string xml = XmlSerializer.Serialize(item, options);
-output.WriteLine(xml);
-
-CatalogItem? copy = XmlSerializer.Deserialize<CatalogItem>(xml, options);
-output.WriteLine($"Description is null: {copy!.Description is null}");
-output.WriteLine($"DisplayName is empty: {copy.DisplayName == ""}");
+output.WriteLine($"Item {item.Id}");
+output.WriteLine($"Description is null: {item.Description is null}");
+output.WriteLine($"DisplayName is empty: {item.DisplayName == ""}");
 ```
 
 The code produces the following output:
 
 ```text
-<?xml version="1.0" encoding="utf-8"?>
-<CatalogItem>
-  <Description xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:nil="true"/>
-  <DisplayName></DisplayName>
-  <Id>7</Id>
-  <InStock>false</InStock>
-  <UnitPrice>0</UnitPrice>
-</CatalogItem>
+Item 12
 Description is null: True
 DisplayName is empty: True
 ```
 
-`xsi:nil` is the XML Schema way to write `null`, and it's the default, which matches `JsonIgnoreCondition.Never`. `XmlSerializerOptions.DefaultIgnoreCondition` leaves a `null` member out, as `JsonSerializerOptions.DefaultIgnoreCondition` does. The empty `Tags` list is absent from this output for the reason given under [No arrays](#no-arrays). See [Null and nil](/guides/null-and-nil).
+`xsi:nil` is the XML Schema way to write `null`, and writing it is the default, which matches `JsonIgnoreCondition.Never`: `CatalogItem` with a `null` description is written as `<Description xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:nil="true"/>`. `XmlSerializerOptions.DefaultIgnoreCondition` leaves a `null` member out, as `JsonSerializerOptions.DefaultIgnoreCondition` does, and as `s_api` does. The draft has no `tags` element, so its `Tags` list is empty, for the reason given under [No arrays](#no-arrays). See [Null and nil](/guides/null-and-nil).
+
+`required` keeps the meaning it has in System.Text.Json: the element must be present, and it may still be nil. To say that an element is never nil, set `IsNullable = false` on its `[XmlElement]`, or on the `[XmlArray]` of a wrapped collection. See [Required is about the element, not the value](/guides/required-properties#required-is-about-the-element-not-the-value).
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/44_ComingFromSystemTextJson.cs)
 
@@ -342,31 +347,28 @@ DisplayName is empty: True
 
 JSON tells you the kind of a value: `3` is a number, `true` is a Boolean, `"3"` is a string. In XML, all three are text. `<Count>3</Count>` holds the characters `3`, and nothing in the document says whether that's a number.
 
-So there is no `JsonValueKind.Number` to test. The kind of an XML node tells you its structure (element, attribute, text), and you choose the type when you read:
+So there is no `JsonValueKind.Number` to test. The kind of an XML node tells you its structure (element, attribute, text), and you choose the type when you read. The following code reads `artifacts/catalog/catalog-item-7.xml` with no class:
 
 ```csharp Program.cs
-using XmlDocument document = XmlDocument.Parse("""<Reading sensor="A7"><Count>3</Count><Active>true</Active></Reading>""");
-XmlElement reading = document.RootElement;
+using FileStream file = File.OpenRead(path);
+using XmlDocument document = XmlDocument.Parse(file);
+XmlElement unitPrice = document.RootElement.GetChild("unitPrice");
+XmlElement inStock = document.RootElement.GetChild("inStock");
 
-XmlElement count = reading.GetChild("Count");
-output.WriteLine($"Count is {count.ValueKind}: text '{count.GetString()}', number {count.GetInt32() + 1}");
-
-XmlElement active = reading.GetChild("Active");
-output.WriteLine($"Active is {active.ValueKind}: text '{active.GetString()}', Boolean {active.GetBoolean()}");
-
-XmlElement sensor = reading.GetAttribute("sensor");
-output.WriteLine($"sensor is {sensor.ValueKind}: text '{sensor.GetString()}'");
+output.WriteLine($"unitPrice holds the text '{unitPrice.GetString()}', and GetDecimal reads {unitPrice.GetDecimal()}");
+output.WriteLine($"inStock holds the text '{inStock.GetString()}', and GetBoolean reads {inStock.GetBoolean()}");
+output.WriteLine($"Ten cost {unitPrice.GetDecimal() * 10}");
 ```
 
 The code produces the following output:
 
 ```text
-Count is Element: text '3', number 4
-Active is Element: text 'true', Boolean True
-sensor is Attribute: text 'A7'
+unitPrice holds the text '34.95', and GetDecimal reads 34.95
+inStock holds the text 'true', and GetBoolean reads True
+Ten cost 349.50
 ```
 
-`GetString` and `GetInt32` both succeed on the same element. The typed methods parse the lexical forms that XML Schema defines, which are culture-invariant: `true`, `false`, `1`, and `0` for a Boolean, `2026-03-14T09:30:00Z` for a date and time, `P1DT12H` for a `TimeSpan`. A value that isn't in the form is an `XmlException`. The serializer uses the same forms, so the type of your property decides how the text is read. See [Supported types](/guides/supported-types).
+`GetString` and `GetDecimal` both succeed on the same element. The typed methods parse the lexical forms that XML Schema defines, which are culture-invariant: `true`, `false`, `1`, and `0` for a Boolean, `2026-03-14T09:30:00Z` for a date and time, `P1DT12H` for a `TimeSpan`. A value that isn't in the form is an `XmlException`. The serializer uses the same forms, so the type of your property decides how the text is read. See [Supported types](/guides/supported-types).
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/44_ComingFromSystemTextJson.cs)
 

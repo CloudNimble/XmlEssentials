@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Settings version="2" xmlns:ui="urn:example:ui" ui:density="compact">
+  <Theme>Dark</Theme>
+  <Telemetry enabled="false" />
+  <ui:Font size="14">Cascadia Code</ui:Font>
+</Settings>

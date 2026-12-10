@@ -1,25 +1,27 @@
 ### Read the contract of a type
 
-The following example lists the members of `Order` as the serializer maps them. The type info comes from a source-generated context, which builds it from generated metadata. A context in the default mode gives the same list.
+The following example describes the order format a partner has to send, from the members of `PurchaseOrder` as the serializer maps them. The type info comes from a source-generated context, which builds it from generated metadata.
 
 ```csharp
-XmlTypeInfo<Order> metadata = MetadataOrderXmlContext.Default.Order;
+XmlTypeInfo<PurchaseOrder> contract = OrdersXmlContext.Default.PurchaseOrder;
 
-output.WriteLine($"Root element: {metadata.RootName.LocalName}");
-foreach (XmlPropertyInfo property in metadata.Properties)
+output.WriteLine($"<{contract.RootName.LocalName}> holds:");
+foreach (XmlPropertyInfo property in contract.Properties)
 {
-    string kind = property.IsAttribute ? "attribute" : "element";
-    output.WriteLine($"{property.Name.LocalName}: {kind}, {property.PropertyType.Name}");
+    output.WriteLine($"  <{property.Name.LocalName}> {property.PropertyType.Name}");
 }
 ```
 
 ```csharp
-public sealed class Order
+public sealed class PurchaseOrder
 {
+    public int Id { get; set; }
+
     public string? Customer { get; set; }
 
-    [XmlAttribute]
-    public int Id { get; set; }
+    public DateOnly Placed { get; set; }
+
+    public Address? ShipTo { get; set; }
 
     [XmlElement("Line")]
     public List<OrderLine> Lines { get; set; } = [];
@@ -29,10 +31,12 @@ public sealed class Order
 The code produces the following output:
 
 ```text
-Root element: Order
-Id: attribute, Int32
-Customer: element, String
-Line: element, List`1
+<PurchaseOrder> holds:
+  <Id> Int32
+  <Customer> String
+  <Placed> DateOnly
+  <ShipTo> Address
+  <Line> List`1
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/33_SourceGenerationModes.cs)

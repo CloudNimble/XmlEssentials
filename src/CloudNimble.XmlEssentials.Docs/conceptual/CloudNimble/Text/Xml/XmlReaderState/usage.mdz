@@ -2,10 +2,10 @@
 
 You use it in two places:
 
-1. Before the first block, create a state that holds your options:
+1. Before the first block, create a state. Pass your options to the constructor, `new XmlReaderState(options)`, or leave them out for the defaults:
 
    ```csharp
-   var state = new XmlReaderState(new XmlReaderOptions());
+   var state = new XmlReaderState();
    ```
 
 2. For every block, pass the state to the reader's constructor, and take the new state from `CurrentState` when `Read` returns `false`:

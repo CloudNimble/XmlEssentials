@@ -43,24 +43,23 @@ var options = new XmlSerializerOptions
 
 string xml = XmlSerializer.Serialize(warehouse, options);
 output.WriteLine(xml);
-
-Warehouse? copy = XmlSerializer.Deserialize<Warehouse>(xml, options);
-output.WriteLine($"{copy!.WarehouseCode}: {copy.LoadingDocks} docks");
 ```
 
 The code produces the following output:
 
 ```text
 <warehouse warehouseCode="SEA-2"><streetAddress>400 Dock Rd</streetAddress><loadingDocks>12</loadingDocks></warehouse>
-SEA-2: 12 docks
 ```
+
+The same options read the document back, because the converted names are the ones the serializer looks for.
 
 A policy of `null`, the default, leaves names unchanged. The built-in policies are static properties: `CamelCase`, `PascalCase`, `SnakeCaseLower`, `SnakeCaseUpper`, `KebabCaseLower`, and `KebabCaseUpper`. To define your own, derive from `XmlNamingPolicy` and override `ConvertName`.
 
 ## Remarks
 
-There is no identity policy. A [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null) policy on [XmlSerializerOptions](/api-reference/CloudNimble/Text/Xml/XmlSerializerOptions) leaves
-names unchanged, matching `System.Text.Json.JsonNamingPolicy`.
+Each built-in policy gives the name the `System.Text.Json.JsonNamingPolicy` of the same name gives, for every
+input, and a source-generated context gives the same names when it is compiled. A [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null) policy on
+[XmlSerializerOptions](/api-reference/CloudNimble/Text/Xml/XmlSerializerOptions) leaves names unchanged, as it does in System.Text.Json.
 
 ## Examples
 
@@ -68,27 +67,14 @@ The following examples show the built-in policies, separate policies for element
 
 ### The built-in policies
 
-```csharp
-const string name = "StreetAddress";
-
-output.WriteLine($"CamelCase:      {XmlNamingPolicy.CamelCase.ConvertName(name)}");
-output.WriteLine($"PascalCase:     {XmlNamingPolicy.PascalCase.ConvertName("streetAddress")}");
-output.WriteLine($"SnakeCaseLower: {XmlNamingPolicy.SnakeCaseLower.ConvertName(name)}");
-output.WriteLine($"SnakeCaseUpper: {XmlNamingPolicy.SnakeCaseUpper.ConvertName(name)}");
-output.WriteLine($"KebabCaseLower: {XmlNamingPolicy.KebabCaseLower.ConvertName(name)}");
-output.WriteLine($"KebabCaseUpper: {XmlNamingPolicy.KebabCaseUpper.ConvertName(name)}");
-```
-
-The code produces the following output:
-
-```text
-CamelCase:      streetAddress
-PascalCase:     StreetAddress
-SnakeCaseLower: street_address
-SnakeCaseUpper: STREET_ADDRESS
-KebabCaseLower: street-address
-KebabCaseUpper: STREET-ADDRESS
-```
+| Policy | `StreetAddress` becomes |
+| --- | --- |
+| `CamelCase` | `streetAddress` |
+| `PascalCase` | `StreetAddress` (and `streetAddress` becomes `StreetAddress`) |
+| `SnakeCaseLower` | `street_address` |
+| `SnakeCaseUpper` | `STREET_ADDRESS` |
+| `KebabCaseLower` | `street-address` |
+| `KebabCaseUpper` | `STREET-ADDRESS` |
 
 ### Different policies for elements and attributes
 
@@ -157,8 +143,9 @@ The code produces the following output:
 
 - A policy converts type names as well as member names, so it changes the document element. With `CamelCase`, a type named `Warehouse` is written as `<warehouse>`.
 - A policy doesn't convert names set with `[XmlRoot]`, `[XmlPropertyName]`, `[XmlElement]`, `[XmlAttribute]`, `[XmlArray]`, or `[XmlArrayItem]`, and it doesn't convert enumeration values.
-- `CamelCase` and `PascalCase` change only the first character. `CamelCase` turns `XMLParser` into `xMLParser`. `JsonNamingPolicy.CamelCase` lowercases the whole leading run of capitals instead.
-- The snake case and kebab case policies insert a separator before a capital that follows a lowercase letter, and before the last capital of a run that is followed by a lowercase letter. `XMLParser` becomes `xml_parser`. A digit doesn't start a new word.
+- Each built-in policy gives the name the `JsonNamingPolicy` of the same name gives, for every input. A type that is written as JSON with `JsonNamingPolicy.SnakeCaseLower` and as XML with `XmlNamingPolicy.SnakeCaseLower` gets the same names in both.
+- `CamelCase` lowercases the leading run of capitals, except the last capital of a run that a lowercase letter follows: `ID` becomes `id` and `XMLParser` becomes `xmlParser`.
+- The other policies split a name into words: a word starts at a capital that follows a lowercase letter, a digit or a space, and at the last capital of a run that a lowercase letter follows. A digit stays with the word before it. `XMLParser` becomes `xml_parser`, `Line2Address` becomes `line2_address`, and `PascalCase` turns `userID2` into `UserId2`. Spaces between words become one separator; any other character, such as `_` or `-`, is kept and starts a new word without a separator.
 - In a source-generated context, a policy is named with the [`XmlKnownNamingPolicy`](/api-reference/CloudNimble/Text/Xml/Serialization/XmlKnownNamingPolicy) enumeration, because an attribute argument has to be a constant.
 - The built-in policies are shared instances with no state.
 
@@ -189,7 +176,8 @@ public static CloudNimble.Text.Xml.XmlNamingPolicy CamelCase { get; }
 #### Property Value
 
 Type: `CloudNimble.Text.Xml.XmlNamingPolicy`
-A naming policy that converts the first character of a name to lowercase.
+A naming policy that lowercases the leading run of uppercase letters of a name, as
+`JsonNamingPolicy.CamelCase` does: `ID` is `id` and `XMLHttpRequest` is `xmlHttpRequest`.
 
 ### <Icon icon="tag" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> KebabCaseLower
 
@@ -204,7 +192,8 @@ public static CloudNimble.Text.Xml.XmlNamingPolicy KebabCaseLower { get; }
 #### Property Value
 
 Type: `CloudNimble.Text.Xml.XmlNamingPolicy`
-A naming policy that separates the words of a name with `-` and converts every character to lowercase.
+A naming policy that separates the words of a name with `-` and lowercases every letter, as
+`JsonNamingPolicy.KebabCaseLower` does: `XMLHttpRequest` is `xml-http-request`.
 
 ### <Icon icon="tag" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> KebabCaseUpper
 
@@ -219,7 +208,8 @@ public static CloudNimble.Text.Xml.XmlNamingPolicy KebabCaseUpper { get; }
 #### Property Value
 
 Type: `CloudNimble.Text.Xml.XmlNamingPolicy`
-A naming policy that separates the words of a name with `-` and converts every character to uppercase.
+A naming policy that separates the words of a name with `-` and uppercases every letter, as
+`JsonNamingPolicy.KebabCaseUpper` does: `XMLHttpRequest` is `XML-HTTP-REQUEST`.
 
 ### <Icon icon="tag" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> PascalCase
 
@@ -234,7 +224,9 @@ public static CloudNimble.Text.Xml.XmlNamingPolicy PascalCase { get; }
 #### Property Value
 
 Type: `CloudNimble.Text.Xml.XmlNamingPolicy`
-A naming policy that converts the first character of a name to uppercase.
+A naming policy that joins the words of a name with no separator, each with its first letter uppercase and the
+others lowercase, as `JsonNamingPolicy.PascalCase` does: `XMLHttpRequest` is `XmlHttpRequest`
+and `userID2` is `UserId2`.
 
 ### <Icon icon="tag" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> SnakeCaseLower
 
@@ -249,7 +241,8 @@ public static CloudNimble.Text.Xml.XmlNamingPolicy SnakeCaseLower { get; }
 #### Property Value
 
 Type: `CloudNimble.Text.Xml.XmlNamingPolicy`
-A naming policy that separates the words of a name with `_` and converts every character to lowercase.
+A naming policy that separates the words of a name with `_` and lowercases every letter, as
+`JsonNamingPolicy.SnakeCaseLower` does: `Line2Address` is `line2_address`.
 
 ### <Icon icon="tag" iconType="duotone" color="#419AC5" size={24} className="mr-2" /> SnakeCaseUpper
 
@@ -264,7 +257,8 @@ public static CloudNimble.Text.Xml.XmlNamingPolicy SnakeCaseUpper { get; }
 #### Property Value
 
 Type: `CloudNimble.Text.Xml.XmlNamingPolicy`
-A naming policy that separates the words of a name with `_` and converts every character to uppercase.
+A naming policy that separates the words of a name with `_` and uppercases every letter, as
+`JsonNamingPolicy.SnakeCaseUpper` does: `Line2Address` is `LINE2_ADDRESS`.
 
 ## Methods
 

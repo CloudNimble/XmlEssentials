@@ -1,15 +1,14 @@
 Create a reader over UTF-8 bytes (a `u8` literal, a `byte[]`, a `ReadOnlySpan<byte>`, or a `ReadOnlySequence<byte>`) and call `Read` until it returns `false`. After each call, `TokenType` says what the reader is on.
 
-```csharp
-ReadOnlySpan<byte> xml = """
-    <Order id="1042">
-      <Item>Keyboard</Item>
-      <Item>Mouse</Item>
-      <Total>129.90</Total>
-    </Order>
-    """u8;
+This loop totals a purchase order file in one pass, without creating an object for the order or its lines:
 
-var reader = new Utf8XmlReader(xml);
+```csharp
+byte[] utf8 = File.ReadAllBytes(path);
+int lines = 0;
+int quantity = 0;
+decimal total = 0;
+
+var reader = new Utf8XmlReader(utf8);
 while (reader.Read())
 {
     if (reader.TokenType is not XmlTokenType.StartElement)
@@ -17,29 +16,28 @@ while (reader.Read())
         continue;
     }
 
-    if (reader.LocalNameEquals("Order"u8))
-    {
-        while (reader.MoveToNextAttribute())
-        {
-            if (reader.LocalNameEquals("id"u8))
-            {
-                output.WriteLine($"Order {reader.GetInt32()}");
-            }
-        }
-
-        reader.MoveToElement();
-    }
-    else if (reader.LocalNameEquals("Item"u8))
+    if (reader.LocalNameEquals("Id"u8))
     {
         reader.Read();
-        output.WriteLine($"Item: {reader.GetString()}");
+        output.WriteLine($"Order {reader.GetInt32()}");
     }
-    else if (reader.LocalNameEquals("Total"u8))
+    else if (reader.LocalNameEquals("Line"u8))
+    {
+        lines++;
+    }
+    else if (reader.LocalNameEquals("Quantity"u8))
     {
         reader.Read();
-        output.WriteLine($"Total: {reader.GetDecimal()}");
+        quantity = reader.GetInt32();
+    }
+    else if (reader.LocalNameEquals("UnitPrice"u8))
+    {
+        reader.Read();
+        total += quantity * reader.GetDecimal();
     }
 }
+
+output.WriteLine($"{lines} lines, total {total}");
 ```
 
 The members you use most:

@@ -72,126 +72,125 @@ all writing by [Utf8XmlWriter](/api-reference/CloudNimble/Text/Xml/Utf8XmlWriter
 
 ## Examples
 
-The following examples come from the serialization samples, and each shows the output the code produces.
+The following examples come from the serialization samples, and each shows the output the code produces. The files they read are in the samples project's [*artifacts*](https://github.com/CloudNimble/XmlEssentials/tree/main/src/CloudNimble.XmlEssentials.Samples/artifacts) folder.
 
-### Serialize an object graph with indentation
+### Write an object graph to an indented file
 
 ```csharp
-var invoice = new Invoice
+var order = new PurchaseOrder
 {
-    Number = 7,
-    BillTo = new InvoiceCustomer { Name = "Contoso", Email = "ap@contoso.example" },
+    Id = 1047,
+    Customer = "Fabrikam Outfitters",
+    Placed = new DateOnly(2026, 3, 18),
+    ShipTo = new Address { Street = "77 Alder Street", City = "Portland", Region = "OR", PostalCode = "97205" },
     Lines =
     [
-        new InvoiceLine { Sku = "KB-101", Quantity = 2 },
-        new InvoiceLine { Sku = "MS-220", Quantity = 1 },
+        new OrderLine { Sku = "DK-310", Description = "USB-C dock & charger", Quantity = 5, UnitPrice = 129.99m },
+        new OrderLine { Sku = "CB-005", Description = "HDMI cable, 2 m", Quantity = 10, UnitPrice = 8.75m },
     ],
 };
 
 var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" };
 
-string xml = XmlSerializer.Serialize(invoice, options);
-output.WriteLine(xml);
+using FileStream file = File.Create(path);
+XmlSerializer.Serialize(file, order, options);
 ```
 
-The code produces the following output:
+The file contains:
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
-<Invoice>
-  <Number>7</Number>
-  <BillTo>
-    <Name>Contoso</Name>
-    <Email>ap@contoso.example</Email>
-  </BillTo>
-  <Lines>
-    <Sku>KB-101</Sku>
-    <Quantity>2</Quantity>
-  </Lines>
-  <Lines>
-    <Sku>MS-220</Sku>
-    <Quantity>1</Quantity>
-  </Lines>
-</Invoice>
+<PurchaseOrder>
+  <Id>1047</Id>
+  <Customer>Fabrikam Outfitters</Customer>
+  <Placed>2026-03-18</Placed>
+  <ShipTo>
+    <Street>77 Alder Street</Street>
+    <City>Portland</City>
+    <Region>OR</Region>
+    <PostalCode>97205</PostalCode>
+  </ShipTo>
+  <Line>
+    <Sku>DK-310</Sku>
+    <Description>USB-C dock &amp; charger</Description>
+    <Quantity>5</Quantity>
+    <UnitPrice>129.99</UnitPrice>
+  </Line>
+  <Line>
+    <Sku>CB-005</Sku>
+    <Description>HDMI cable, 2 m</Description>
+    <Quantity>10</Quantity>
+    <UnitPrice>8.75</UnitPrice>
+  </Line>
+</PurchaseOrder>
 ```
 
 ### Serialize to UTF-8 bytes
 
 ```csharp
-var customer = new InvoiceCustomer { Name = "Contoso", Email = "ap@contoso.example" };
+var status = new OrderStatus { OrderId = 1042, State = "Shipped", Carrier = "Contoso Freight", TrackingNumber = "CF-88412-7Q", Shipped = new DateTimeOffset(2026, 3, 16, 9, 42, 0, TimeSpan.Zero) };
 
-byte[] utf8 = XmlSerializer.SerializeToUtf8Bytes(customer);
+byte[] body = XmlSerializer.SerializeToUtf8Bytes(status);
 
-output.WriteLine($"{utf8.Length} bytes");
-output.WriteLine(Encoding.UTF8.GetString(utf8));
+output.WriteLine($"{body.Length} bytes");
+output.WriteLine(Encoding.UTF8.GetString(body));
 ```
 
 The code produces the following output:
 
 ```text
-126 bytes
-<?xml version="1.0" encoding="utf-8"?><InvoiceCustomer><Name>Contoso</Name><Email>ap@contoso.example</Email></InvoiceCustomer>
+262 bytes
+<?xml version="1.0" encoding="utf-8"?><OrderStatus xmlns="urn:contoso:orders:v1"><OrderId>1042</OrderId><State>Shipped</State><Carrier>Contoso Freight</Carrier><TrackingNumber>CF-88412-7Q</TrackingNumber><Shipped>2026-03-16T09:42:00+00:00</Shipped></OrderStatus>
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/06_SerializeToXml.cs)
 
-### Deserialize from a string
+### Read a file and reject the ones that don't fit
 
 ```csharp
-const string xml = """
-    <?xml version="1.0" encoding="utf-8"?>
-    <PurchaseOrder>
-      <Id>1042</Id>
-      <Customer>Contoso</Customer>
-      <Placed>2026-03-14</Placed>
-      <Total>129.90</Total>
-    </PurchaseOrder>
-    """;
-
-PurchaseOrder? order = XmlSerializer.Deserialize<PurchaseOrder>(xml);
-
-output.WriteLine($"Order {order!.Id} for {order.Customer}");
-output.WriteLine($"Placed {order.Placed:yyyy-MM-dd}");
-output.WriteLine($"Total is 129.90: {order.Total == 129.90m}");
-```
-
-The code produces the following output:
-
-```text
-Order 1042 for Contoso
-Placed 2026-03-14
-Total is 129.90: True
-```
-
-### Handle XML that doesn't fit the type
-
-```csharp
-string[] documents =
-[
-    "<Order><Id>1042</Id></Order>",
-    "<PurchaseOrder><Id>1042</PurchaseOrder>",
-    "<PurchaseOrder><Id>ten</Id></PurchaseOrder>",
-];
-
-foreach (string xml in documents)
+try
 {
-    try
-    {
-        XmlSerializer.Deserialize<PurchaseOrder>(xml);
-    }
-    catch (XmlException ex)
-    {
-        output.WriteLine(ex.Message);
-    }
+    using FileStream file = File.OpenRead(path);
+    PurchaseOrder order = XmlSerializer.Deserialize<PurchaseOrder>(file)
+        ?? throw new XmlException("The order is nil.");
+
+    output.WriteLine($"Accepted order {order.Id} from {order.Customer} with {order.Lines.Count} lines");
+}
+catch (XmlException ex)
+{
+    output.WriteLine($"Rejected {Path.GetFileName(path)}: {ex.Message}");
 }
 ```
 
+For *orders/purchase-order.xml*, *orders/purchase-order-bad-quantity.xml*, and *orders/invoice-1042.xml*, the code produces the following output:
+
+```text
+Accepted order 1042 from Contoso Pharmacy with 6 lines
+Rejected purchase-order-bad-quantity.xml: The value is not a valid integer. Path: /PurchaseOrder/Line[1]/Quantity | LineNumber: 21 | BytePositionInLine: 29.
+Rejected invoice-1042.xml: The root element does not match 'PurchaseOrder'. Path: /PurchaseOrder | LineNumber: 2 | BytePositionInLine: 10.
+```
+
+### Deserialize the result out of a SOAP response
+
+```csharp
+using FileStream file = File.OpenRead(path);
+using XmlDocument envelope = XmlDocument.Parse(file);
+
+XmlElement result = envelope.RootElement
+    .GetChild("Body", KnownNamespaces.Soap11["soap"])
+    .GetChild("GetOrderStatusResponse", "urn:contoso:orders:v1")
+    .GetChild("OrderStatus", "urn:contoso:orders:v1");
+
+OrderStatus? status = XmlSerializer.Deserialize<OrderStatus>(result);
+output.WriteLine(status is null
+    ? "The service has no such order."
+    : $"Order {status.OrderId} is {status.State} with {status.Carrier}, tracking number {status.TrackingNumber}");
+```
+
 The code produces the following output:
 
 ```text
-The root element does not match 'PurchaseOrder'. Path: /PurchaseOrder | LineNumber: 1 | BytePositionInLine: 8.
-End tag does not match start tag. Path: /PurchaseOrder/Id | LineNumber: 1 | BytePositionInLine: 40.
-The value is not a valid integer. Path: /PurchaseOrder/Id | LineNumber: 1 | BytePositionInLine: 28.
+Order 1042 is Shipped with Contoso Freight, tracking number CF-88412-7Q
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/07_DeserializeFromXml.cs)
@@ -208,96 +207,105 @@ The value is not a valid integer. Path: /PurchaseOrder/Id | LineNumber: 1 | Byte
 
 ## Patterns
 
-`XmlSerializer` works together with the reader, the writer, and the document types, so an object can be one part of a larger XML document.
+`XmlSerializer` works together with the reader, the writer, and the document types, so an object can be one part of a larger XML document. The examples use files from the samples project's [*artifacts*](https://github.com/CloudNimble/XmlEssentials/tree/main/src/CloudNimble.XmlEssentials.Samples/artifacts) folder.
 
 ### Embed serialized objects in a document you write yourself
 
-Open a [`Utf8XmlWriter`](/api-reference/CloudNimble/Text/Xml/Utf8XmlWriter), write the parts that aren't objects, and let the serializer write each object as one element.
+Open a [`Utf8XmlWriter`](/api-reference/CloudNimble/Text/Xml/Utf8XmlWriter), write the parts that aren't objects, and let the serializer write each object as one element. This example writes a SOAP envelope around a result object:
 
 ```csharp
-var buffer = new ArrayBufferWriter<byte>();
-var writerOptions = new XmlWriterOptions { Indented = true, NewLine = "\n" };
+string soap = KnownNamespaces.Soap11["soap"];
+var status = new OrderStatus { OrderId = 1042, State = "Shipped", Carrier = "Contoso Freight", TrackingNumber = "CF-88412-7Q", Shipped = new DateTimeOffset(2026, 3, 16, 9, 42, 0, TimeSpan.Zero) };
 
-using (var writer = new Utf8XmlWriter(buffer, writerOptions))
-{
-    writer.WriteStartElement("Customers");
-    XmlSerializer.Serialize(writer, new InvoiceCustomer { Name = "Contoso", Email = "ap@contoso.example" });
-    XmlSerializer.Serialize(writer, new InvoiceCustomer { Name = "Fabrikam", Email = "billing@fabrikam.example" });
-    writer.WriteEndElement();
-}
+using FileStream file = File.Create(path);
+using var writer = new Utf8XmlWriter(file, new XmlWriterOptions { Indented = true, NewLine = "\n" });
 
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
+writer.WriteStartElement("soap", "Envelope", soap);
+writer.WriteStartElement("soap", "Body", soap);
+XmlSerializer.Serialize(writer, status);
+writer.WriteEndElement();
+writer.WriteEndElement();
 ```
 
-The code produces the following output:
+The file contains:
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
-<Customers>
-  <InvoiceCustomer>
-    <Name>Contoso</Name>
-    <Email>ap@contoso.example</Email>
-  </InvoiceCustomer>
-  <InvoiceCustomer>
-    <Name>Fabrikam</Name>
-    <Email>billing@fabrikam.example</Email>
-  </InvoiceCustomer>
-</Customers>
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+    <OrderStatus xmlns="urn:contoso:orders:v1">
+      <OrderId>1042</OrderId>
+      <State>Shipped</State>
+      <Carrier>Contoso Freight</Carrier>
+      <TrackingNumber>CF-88412-7Q</TrackingNumber>
+      <Shipped>2026-03-16T09:42:00+00:00</Shipped>
+    </OrderStatus>
+  </soap:Body>
+</soap:Envelope>
 ```
 
 ### Deserialize the interesting elements of a large document
 
-Walk the document with a [`Utf8XmlReader`](/api-reference/CloudNimble/Text/Xml/Utf8XmlReader) and hand the serializer only the elements you want as objects. The reader is left on the end tag of the element that was read.
+Walk the document with a [`Utf8XmlReader`](/api-reference/CloudNimble/Text/Xml/Utf8XmlReader) and hand the serializer only the elements you want as objects. The reader is left on the end tag of the element that was read. This example pulls each `Reading` out of a day of boiler telemetry:
 
 ```csharp
-ReadOnlySpan<byte> utf8 = """
-    <Customers exported="2026-03-14">
-      <InvoiceCustomer><Name>Contoso</Name><Email>ap@contoso.example</Email></InvoiceCustomer>
-      <InvoiceCustomer><Name>Fabrikam</Name><Email>billing@fabrikam.example</Email></InvoiceCustomer>
-    </Customers>
-    """u8;
+byte[] utf8 = File.ReadAllBytes(path);
+int missing = 0;
 
 var reader = new Utf8XmlReader(utf8);
 while (reader.Read())
 {
-    if (reader.TokenType is XmlTokenType.StartElement && reader.LocalNameEquals("InvoiceCustomer"u8))
+    if (reader.TokenType is not XmlTokenType.StartElement || !reader.LocalNameEquals("Reading"u8))
     {
-        InvoiceCustomer? customer = XmlSerializer.Deserialize<InvoiceCustomer>(ref reader);
-        output.WriteLine($"{customer!.Name} <{customer.Email}>");
+        continue;
+    }
+
+    SensorReading? reading = XmlSerializer.Deserialize<SensorReading>(ref reader);
+    if (reading is null)
+    {
+        missing++;
+    }
+    else if (reading.Celsius > 85)
+    {
+        output.WriteLine($"{reading.Time:HH:mm} {reading.Sensor} is at {reading.Celsius} C");
     }
 }
+
+output.WriteLine($"{missing} reading missing");
 ```
 
-The code produces the following output:
+For *telemetry/boiler-readings.xml*, the code produces the following output:
 
 ```text
-Contoso <ap@contoso.example>
-Fabrikam <billing@fabrikam.example>
+12:00 boiler-1 is at 85.5 C
+12:30 boiler-1 is at 87.25 C
+13:30 boiler-1 is at 86 C
+1 reading missing
 ```
 
 ### Query first, then map
 
-Parse with [`XmlDocument`](/api-reference/CloudNimble/Text/Xml/XmlDocument), find an element, and deserialize that element.
+Parse with [`XmlDocument`](/api-reference/CloudNimble/Text/Xml/XmlDocument), find an element, and deserialize that element. This example takes the result out of a SOAP response:
 
 ```csharp
-const string xml = """
-    <Response status="ok">
-      <InvoiceCustomer><Name>Contoso</Name><Email>ap@contoso.example</Email></InvoiceCustomer>
-    </Response>
-    """;
+using FileStream file = File.OpenRead(path);
+using XmlDocument envelope = XmlDocument.Parse(file);
 
-using XmlDocument document = XmlDocument.Parse(xml);
-XmlElement element = document.RootElement.GetChild("InvoiceCustomer");
+XmlElement result = envelope.RootElement
+    .GetChild("Body", KnownNamespaces.Soap11["soap"])
+    .GetChild("GetOrderStatusResponse", "urn:contoso:orders:v1")
+    .GetChild("OrderStatus", "urn:contoso:orders:v1");
 
-InvoiceCustomer? customer = XmlSerializer.Deserialize<InvoiceCustomer>(element);
-
-output.WriteLine($"{customer!.Name} <{customer.Email}>");
+OrderStatus? status = XmlSerializer.Deserialize<OrderStatus>(result);
+output.WriteLine(status is null
+    ? "The service has no such order."
+    : $"Order {status.OrderId} is {status.State} with {status.Carrier}, tracking number {status.TrackingNumber}");
 ```
 
-The code produces the following output:
+For *soap/order-status-response.xml*, the code produces the following output:
 
 ```text
-Contoso <ap@contoso.example>
+Order 1042 is Shipped with Contoso Freight, tracking number CF-88412-7Q
 ```
 
 ## Considerations

@@ -1,13 +1,15 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using CloudNimble.Text.Xml;
+using CloudNimble.XmlEssentials.Samples.Models.Feeds;
 using CloudNimble.XmlEssentials.Samples.Models.Serialization;
 
 namespace CloudNimble.XmlEssentials.Samples
 {
 
     /// <summary>
-    /// Sample 12: serializes lists, arrays, and dictionaries, wrapped and unwrapped.
+    /// Sample 12: reads and writes lists, arrays, and dictionaries, wrapped and unwrapped.
     /// </summary>
     public static class SerializeCollections
     {
@@ -15,19 +17,24 @@ namespace CloudNimble.XmlEssentials.Samples
         #region Public Methods
 
         /// <summary>
-        /// Round-trips a <see cref="Playlist"/>, whose list is written as repeated elements with no wrapper.
+        /// Reads an RSS feed, whose items are repeated elements with no wrapper, into a list.
         /// </summary>
+        /// <param name="path">The path of an RSS feed, such as <c>artifacts/feeds/release-notes.rss</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void Run(TextWriter output)
+        /// <exception cref="InvalidDataException">The file holds a nil feed.</exception>
+        public static void Run(string path, TextWriter output)
         {
-            var playlist = new Playlist { Name = "Focus", Tracks = ["Blue in Green", "Naima", "Nardis"] };
-            var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n", OmitXmlDeclaration = true };
+            var options = new XmlSerializerOptions { PropertyNamingPolicy = XmlNamingPolicy.CamelCase };
 
-            string xml = XmlSerializer.Serialize(playlist, options);
-            output.WriteLine(xml);
+            using FileStream file = File.OpenRead(path);
+            RssFeed feed = XmlSerializer.Deserialize<RssFeed>(file, options)
+                ?? throw new InvalidDataException("The file holds a nil feed.");
 
-            Playlist? copy = XmlSerializer.Deserialize<Playlist>(xml, options);
-            output.WriteLine($"{copy!.Tracks.Count} tracks, last is {copy.Tracks[^1]}");
+            output.WriteLine($"{feed.Channel.Title}: {feed.Channel.Items.Count} releases, {feed.Channel.Items.Count(item => item.Category == "Fixes")} of them fixes");
+            foreach (RssItem item in feed.Channel.Items.Take(3))
+            {
+                output.WriteLine($"  {item.Title}");
+            }
         }
 
         /// <summary>
@@ -69,7 +76,7 @@ namespace CloudNimble.XmlEssentials.Samples
         }
 
         /// <summary>
-        /// Shows what is written for an empty and a null collection, wrapped and unwrapped, and what is read back.
+        /// Shows what is written for an empty and a null collection, wrapped and unwrapped.
         /// </summary>
         /// <param name="output">The writer that receives what the sample prints.</param>
         public static void EmptyAndNull(TextWriter output)
@@ -79,42 +86,39 @@ namespace CloudNimble.XmlEssentials.Samples
             output.WriteLine(XmlSerializer.Serialize(new Playlist { Name = "Empty", Tracks = [] }, options));
             output.WriteLine(XmlSerializer.Serialize(new Album { Title = "Empty", Tracks = [] }, options));
             output.WriteLine(XmlSerializer.Serialize(new Album { Title = "Null", Tracks = null }, options));
-
-            Album? empty = XmlSerializer.Deserialize<Album>("<Album><Title>Empty</Title><Tracks /></Album>");
-            output.WriteLine($"Wrapped and empty: {empty!.Tracks?.Count.ToString() ?? "null"}");
-
-            Album? missing = XmlSerializer.Deserialize<Album>("<Album><Title>Missing</Title></Album>");
-            output.WriteLine($"Wrapper missing: {missing!.Tracks?.Count.ToString() ?? "null"}");
         }
 
         /// <summary>
-        /// Round-trips an <see cref="AppSettings"/>, whose dictionary keys become element names.
+        /// Reads an application's settings file, whose dictionary keys are element names, changes one setting, and saves the file.
         /// </summary>
+        /// <param name="path">The path of a settings file to change, such as a copy of <c>artifacts/config/appsettings.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void Dictionaries(TextWriter output)
+        /// <exception cref="InvalidDataException">The file holds nil settings.</exception>
+        public static void Dictionaries(string path, TextWriter output)
         {
-            var settings = new AppSettings
+            var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" };
+
+            AppSettings settings;
+            using (FileStream file = File.OpenRead(path))
             {
-                Application = "Storefront",
-                Values = new Dictionary<string, string>
-                {
-                    ["Theme"] = "dark",
-                    ["PageSize"] = "20",
-                    ["Support email"] = "help@contoso.example",
-                },
-            };
+                settings = XmlSerializer.Deserialize<AppSettings>(file, options)
+                    ?? throw new InvalidDataException("The file holds nil settings.");
+            }
 
-            var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n", OmitXmlDeclaration = true };
+            foreach ((string key, string value) in settings.Values)
+            {
+                output.WriteLine($"{key} = {value}");
+            }
 
-            string xml = XmlSerializer.Serialize(settings, options);
-            output.WriteLine(xml);
-
-            AppSettings? copy = XmlSerializer.Deserialize<AppSettings>(xml, options);
-            output.WriteLine($"{copy!.Values.Count} values, support email is {copy.Values["Support email"]}");
+            settings.Values["Theme"] = "light";
+            using (FileStream file = File.Create(path))
+            {
+                XmlSerializer.Serialize(file, settings, options);
+            }
         }
 
         /// <summary>
-        /// Serializes an <see cref="AppSettings"/> with a naming policy for its dictionary keys, and reads the keys back.
+        /// Serializes an <see cref="AppSettings"/> with a naming policy for its dictionary keys.
         /// </summary>
         /// <param name="output">The writer that receives what the sample prints.</param>
         public static void DictionaryKeyPolicy(TextWriter output)
@@ -133,41 +137,10 @@ namespace CloudNimble.XmlEssentials.Samples
 
             string xml = XmlSerializer.Serialize(settings, options);
             output.WriteLine(xml);
-
-            AppSettings? copy = XmlSerializer.Deserialize<AppSettings>(xml, options);
-            output.WriteLine($"Keys read back: {string.Join(", ", copy!.Values.Keys)}");
         }
 
         /// <summary>
-        /// Round-trips a <see cref="StockReport"/>, whose members are declared with different collection types.
-        /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void CollectionTypes(TextWriter output)
-        {
-            var report = new StockReport
-            {
-                Counts = [12, 7],
-                Warehouses = ["SEA-2", "PDX-1"],
-                Skus = ["KB-101", "MS-220"],
-                Tags = ["weekly"],
-                Notes = ["Recount MS-220"],
-            };
-
-            var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-
-            string xml = XmlSerializer.Serialize(report, options);
-            output.WriteLine(xml);
-
-            StockReport? copy = XmlSerializer.Deserialize<StockReport>(xml, options);
-            output.WriteLine($"Counts: {copy!.Counts!.Length}");
-            output.WriteLine($"Warehouses is a List<string>: {copy.Warehouses is List<string>}");
-            output.WriteLine($"Skus is a List<string>: {copy.Skus is List<string>}");
-            output.WriteLine($"Tags: {copy.Tags!.Count}");
-            output.WriteLine($"Notes: {copy.Notes!.Count}");
-        }
-
-        /// <summary>
-        /// Round-trips a list and a dictionary as the document element.
+        /// Serializes a list, an array, and a dictionary as the document element.
         /// </summary>
         /// <param name="output">The writer that receives what the sample prints.</param>
         public static void RootCollections(TextWriter output)
@@ -180,12 +153,7 @@ namespace CloudNimble.XmlEssentials.Samples
                 new() { Sku = "MS-220", Quantity = 1 },
             };
 
-            string xml = XmlSerializer.Serialize(lines, options);
-            output.WriteLine(xml);
-
-            List<InvoiceLine>? copy = XmlSerializer.Deserialize<List<InvoiceLine>>(xml, options);
-            output.WriteLine($"{copy!.Count} lines");
-
+            output.WriteLine(XmlSerializer.Serialize(lines, options));
             output.WriteLine(XmlSerializer.Serialize(new[] { 1, 2, 3 }, options));
             output.WriteLine(XmlSerializer.Serialize(new Dictionary<string, int> { ["Width"] = 4, ["Height"] = 3 }, options));
         }

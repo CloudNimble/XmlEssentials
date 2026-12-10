@@ -26,63 +26,45 @@ Specifies the type of token that a [Utf8XmlReader](/api-reference/CloudNimble/Te
 
 ## Usage
 
-After each call to `Utf8XmlReader.Read` that returns `true`, `Utf8XmlReader.TokenType` says what the reader is on. Switch on it to decide which members to read.
+After each call to `Utf8XmlReader.Read` that returns `true`, `Utf8XmlReader.TokenType` says what the reader is on. Switch on it to decide which members to read. The sample reads the stylesheet a feed asks for and the HTML of each post, which the feed keeps in CDATA sections.
 
 ```csharp
-// Leave out comments and the white space between elements, so that the loop sees data only.
-var options = new XmlReaderOptions
-{
-    CommentHandling = XmlCommentHandling.Skip,
-    WhitespaceHandling = XmlWhitespaceHandling.Insignificant,
-};
+string? title = null;
 
-var reader = new Utf8XmlReader(xml, options);
+var reader = new Utf8XmlReader(File.ReadAllBytes(path));
 while (reader.Read())
 {
     switch (reader.TokenType)
     {
-        case XmlTokenType.StartElement:
-        case XmlTokenType.EndElement:
-            output.WriteLine($"{reader.TokenType} {Encoding.UTF8.GetString(reader.LocalNameSpan)} (depth {reader.CurrentDepth})");
+        case XmlTokenType.ProcessingInstruction when reader.LocalNameEquals("xml-stylesheet"u8):
+            output.WriteLine($"Stylesheet: {reader.GetString()}");
             break;
 
-        case XmlTokenType.Text:
+        case XmlTokenType.StartElement when reader.LocalNameEquals("title"u8):
+            reader.Read();
+            title = reader.GetString();
+            break;
+
         case XmlTokenType.CData:
-            output.WriteLine($"{reader.TokenType} \"{reader.GetString()}\" (depth {reader.CurrentDepth})");
-            break;
-
-        default:
-            output.WriteLine($"{reader.TokenType} (depth {reader.CurrentDepth})");
+            output.WriteLine($"{title}: {reader.ValueSpan.Length:N0} bytes of HTML");
             break;
     }
 }
 ```
 
-For the document below, the loop prints the token types in the order shown.
-
-```xml
-<?xml version="1.0" encoding="utf-8"?>
-<Order id="1042">
-  <Item>Keyboard</Item>
-  <Gift/>
-  <Note><![CDATA[Leave at <door>]]></Note>
-</Order>
-```
+For `artifacts/feeds/engineering-blog.rss`, the code produces the following output:
 
 ```text
-XmlDeclaration (depth 0)
-StartElement Order (depth 0)
-StartElement Item (depth 1)
-Text "Keyboard" (depth 2)
-EndElement Item (depth 1)
-StartElement Gift (depth 1)
-StartElement Note (depth 1)
-CData "Leave at <door>" (depth 2)
-EndElement Note (depth 1)
-EndElement Order (depth 0)
+Stylesheet: href="/feed.xsl" type="text/xsl"
+Barcode scanning on every Android phone: 257 bytes of HTML
+The night stock valuation was off by one cent: 4,492 bytes of HTML
+Searching 100,000 bins in under 200 ms: 176 bytes of HTML
+Exporting empty bins: 158 bytes of HTML
 ```
 
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/20_ReadTokensAndValues.cs)
+The feed also has an XML declaration, a comment, and indentation. The reader reports them as `XmlDeclaration`, `Comment`, and `Text` tokens, and the `switch` passes over them.
+
+[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/21_ReadMarkupAndHandleErrors.cs)
 
 | Token type | Members that describe it |
 | --- | --- |

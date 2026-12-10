@@ -143,12 +143,9 @@ namespace CloudNimble.XmlEssentials.Tests
             XmlSerializer.Deserialize<ClosedBox<int>>("<ClosedIntBox/>", options).Should().BeOfType<ClosedIntBox>();
             XmlSerializer.Deserialize<ClosedBox<int>>("<ClosedValueBox/>", options).Should().BeOfType<ClosedValueBox<int>>();
 
-            // A box of pairs has a derived type that takes two arguments, which the one argument of the box does not give it.
+            // A box of pairs has a derived type that takes two arguments, which it finds inside the one argument of the box.
             XmlSerializer.Serialize<ClosedBox<KeyValuePair<int, int>>>(new ClosedFull<KeyValuePair<int, int>>(), options).Should().Be("<ClosedFull><Value><Key>0</Key><Value>0</Value></Value></ClosedFull>");
-            FluentActions.Invoking(() => XmlSerializer.Serialize<ClosedBox<KeyValuePair<int, int>>>(new ClosedPairBox<int, int>(), options))
-                .Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
-                    "The type '" + Closed + "ClosedPairBox`2[System.Int32,System.Int32]' is not a declared derived type of " +
-                    "'" + Closed + "ClosedBox`1[System.Collections.Generic.KeyValuePair`2[System.Int32,System.Int32]]'.");
+            RoundTrip<ClosedBox<KeyValuePair<int, string>>>(new ClosedPairBox<int, string>()).Should().Be("<ClosedPairBox/> " + Closed + "ClosedPairBox`2[System.Int32,System.String]");
 
             // A box of strings: the box of integers, and the box that takes only value types, are not its derived types.
             XmlSerializer.Serialize<ClosedBox<string>>(new ClosedFull<string> { Value = "v" }, options).Should().Be("<ClosedFull><Value>v</Value></ClosedFull>");
@@ -156,6 +153,66 @@ namespace CloudNimble.XmlEssentials.Tests
                 .Should().ThrowExactly<XmlException>().Which.Message.Should().Be("The root element does not match 'ClosedBoxOfString'. Path: /ClosedBoxOfString | LineNumber: 1 | BytePositionInLine: 16.");
             FluentActions.Invoking(() => XmlSerializer.Deserialize<ClosedBox<string>>("<ClosedValueBox/>", options))
                 .Should().ThrowExactly<XmlException>().Which.Message.Should().Be("The root element does not match 'ClosedBoxOfString'. Path: /ClosedBoxOfString | LineNumber: 1 | BytePositionInLine: 18.");
+        }
+
+        [TestMethod]
+        public void GenericDerivedType_ThatPassesItsTypeParametersInAnotherOrder_TakesTheArgumentsItPassesToTheBase()
+        {
+            RoundTrip<ClosedDuo<int, string>>(new ClosedSame<int, string>()).Should().Be("<ClosedSame/> " + Closed + "ClosedSame`2[System.Int32,System.String]");
+            RoundTrip<ClosedDuo<int, string>>(new ClosedFlip<string, int> { First = "a" })
+                .Should().Be("<ClosedFlip><First>a</First></ClosedFlip> " + Closed + "ClosedFlip`2[System.String,System.Int32]");
+        }
+
+        [TestMethod]
+        public void GenericDerivedType_ThatFixesATypeArgument_IsADerivedTypeOfABaseWithThatArgumentOnly()
+        {
+            RoundTrip<ClosedDuo<string, int>>(new ClosedHalf<string>()).Should().Be("<ClosedHalf/> " + Closed + "ClosedHalf`1[System.String]");
+            Refused<ClosedDuo<string, string>>("<ClosedHalf/>").Should().Be("The root element does not match 'ClosedDuoOfStringString'. Path: /ClosedDuoOfStringString | LineNumber: 1 | BytePositionInLine: 14.");
+        }
+
+        [TestMethod]
+        public void GenericDerivedType_ThatPassesATypeParameterTwice_IsADerivedTypeOfABaseWhoseArgumentsAgree()
+        {
+            RoundTrip<ClosedDuo<int, int>>(new ClosedTwin<int>()).Should().Be("<ClosedTwin/> " + Closed + "ClosedTwin`1[System.Int32]");
+            Refused<ClosedDuo<int, string>>("<ClosedTwin/>").Should().Be("The root element does not match 'ClosedDuoOfInt32String'. Path: /ClosedDuoOfInt32String | LineNumber: 1 | BytePositionInLine: 14.");
+        }
+
+        [TestMethod]
+        public void GenericDerivedType_ThatPassesATypeParameterInsideAnotherType_FindsItsArgumentThere()
+        {
+            RoundTrip<ClosedDuo<List<int>, int>>(new ClosedWrap<int>()).Should().Be("<ClosedWrap/> " + Closed + "ClosedWrap`1[System.Int32]");
+            RoundTrip<ClosedDuo<int[], int>>(new ClosedArray<int>()).Should().Be("<ClosedArray/> " + Closed + "ClosedArray`1[System.Int32]");
+
+            // The type around the parameter must be the same: a set is not a list, a two-dimensional array is not an
+            // array of one, and the item of the list must agree with the other argument.
+            Refused<ClosedDuo<HashSet<int>, int>>("<ClosedWrap/>").Should().Be("The root element does not match 'ClosedDuoOfHashSetOfInt32Int32'. Path: /ClosedDuoOfHashSetOfInt32Int32 | LineNumber: 1 | BytePositionInLine: 14.");
+            Refused<ClosedDuo<int, int>>("<ClosedWrap/>").Should().Be("The root element does not match 'ClosedDuoOfInt32Int32'. Path: /ClosedDuoOfInt32Int32 | LineNumber: 1 | BytePositionInLine: 14.");
+            Refused<ClosedDuo<List<int>, string>>("<ClosedWrap/>").Should().Be("The root element does not match 'ClosedDuoOfListOfInt32String'. Path: /ClosedDuoOfListOfInt32String | LineNumber: 1 | BytePositionInLine: 14.");
+            Refused<ClosedDuo<int[,], int>>("<ClosedArray/>").Should().Be("The root element does not match 'ClosedDuoOfArrayOfInt32Int32'. Path: /ClosedDuoOfArrayOfInt32Int32 | LineNumber: 1 | BytePositionInLine: 15.");
+        }
+
+        [TestMethod]
+        public void GenericDerivedType_OfAClosedDerivedType_TakesTheArgumentsTheIntermediateTypeTakes()
+        {
+            RoundTrip<ClosedDuo<string, long>>(new ClosedLeaf<string>()).Should().Be("<ClosedLeaf/> " + Closed + "ClosedLeaf`1[System.String]");
+            RoundTrip<ClosedMid<string>>(new ClosedLeaf<string>()).Should().Be("<ClosedLeaf/> " + Closed + "ClosedLeaf`1[System.String]");
+        }
+
+        [TestMethod]
+        public void DerivedType_NestedInAGenericType_TakesTheArgumentOfTheTypeThatHoldsIt()
+        {
+            RoundTrip<ClosedDuo<string, short>>(new ClosedOuter<string>.ClosedInner()).Should().Be("<ClosedInner/> " + Closed + "ClosedOuter`1+ClosedInner[System.String]");
+        }
+
+        [TestMethod]
+        public void GenericDerivedType_WhoseConstraintTheArgumentsBreak_IsLeftOut()
+        {
+            RoundTrip<ClosedDuo<int, string>>(new ClosedValued<int, string>()).Should().Be("<ClosedValued/> " + Closed + "ClosedValued`2[System.Int32,System.String]");
+            Refused<ClosedDuo<string, int>>("<ClosedValued/>").Should().Be("The root element does not match 'ClosedDuoOfStringInt32'. Path: /ClosedDuoOfStringInt32 | LineNumber: 1 | BytePositionInLine: 16.");
+            RoundTrip<ClosedDuo<int, string>>(new ClosedPlain<int, string>()).Should().Be("<ClosedPlain/> " + Closed + "ClosedPlain`2[System.Int32,System.String]");
+
+            // A value type that holds a reference is not unmanaged, which C# requires and the runtime does not check.
+            Refused<ClosedDuo<ClosedNamedPoint, int>>("<ClosedPlain/>").Should().Be("The root element does not match 'ClosedDuoOfClosedNamedPointInt32'. Path: /ClosedDuoOfClosedNamedPointInt32 | LineNumber: 1 | BytePositionInLine: 15.");
         }
 
         [TestMethod]
@@ -178,6 +235,39 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             return new XmlSerializerOptions { InferClosedTypePolymorphism = true, OmitXmlDeclaration = true };
         }
+
+#if NET11_0_OR_GREATER
+        /// <summary>
+        /// Reads a document as a closed type and returns the message it is refused with.
+        /// </summary>
+        /// <typeparam name="T">The closed type.</typeparam>
+        /// <param name="xml">A document whose root names a type that is not a derived type of <typeparamref name="T"/>.</param>
+        /// <returns>The message of the exception.</returns>
+        private static string Refused<T>(string xml)
+        {
+            try
+            {
+                return "read " + XmlSerializer.Deserialize<T>(xml, Inferring())!.GetType();
+            }
+            catch (XmlException ex)
+            {
+                return ex.Message;
+            }
+        }
+
+        /// <summary>
+        /// Writes a value as a closed type, reads the document back, and returns the document and the type that was read.
+        /// </summary>
+        /// <typeparam name="T">The closed type.</typeparam>
+        /// <param name="value">A value of a derived type.</param>
+        /// <returns>The document, a space, and the type of the value that was read.</returns>
+        private static string RoundTrip<T>(T value)
+        {
+            var options = Inferring();
+            var xml = XmlSerializer.Serialize(value, options);
+            return xml + " " + XmlSerializer.Deserialize<T>(xml, options)!.GetType();
+        }
+#endif
 
         #endregion
 

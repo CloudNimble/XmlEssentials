@@ -340,7 +340,8 @@ namespace CloudNimble.Text.Xml
         /// The property is set after this instance has become read-only.
         /// </exception>
         /// <remarks>
-        /// A namespace set on the type with <see cref="XmlRootAttribute"/> takes precedence over this value.
+        /// A namespace set on the type with <see cref="XmlRootAttribute"/>, or on a base type that the type takes its
+        /// namespace from with <see cref="XmlRootAttribute.InheritNamespace"/>, takes precedence over this value.
         /// </remarks>
         public string? DefaultNamespace
         {
@@ -1052,6 +1053,13 @@ namespace CloudNimble.Text.Xml
         /// member the document leaves out is not checked. The items of a collection, the values of a dictionary, the
         /// document root, a member compiled without nullable annotations, and a member whose type is an unconstrained
         /// type parameter are not checked either.
+        /// </para>
+        /// <para>
+        /// The option is independent of whether a member is required and of whether its element may be nil, as in
+        /// <c>System.Text.Json</c>, where <see langword="required"/> is about presence and the annotation about null. A
+        /// required member whose type is annotated as nullable accepts <c>xsi:nil</c> under this option; one annotated as
+        /// non-nullable refuses it. <c>IsNullable = false</c> on <see cref="XmlElementAttribute"/> or
+        /// <see cref="XmlArrayAttribute"/> refuses <c>xsi:nil</c> whatever this option is.
         /// </para>
         /// </remarks>
         public bool RespectNullableAnnotations

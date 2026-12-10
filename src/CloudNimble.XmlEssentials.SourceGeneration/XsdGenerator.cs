@@ -34,7 +34,7 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
                     fileOptions.TryGetValue("build_metadata.AdditionalFiles.XmlEssentialsNamespace", out var ns);
                     fileOptions.TryGetValue("build_metadata.AdditionalFiles.XmlEssentialsContext", out var contextName);
                     options.GlobalOptions.TryGetValue("build_property.RootNamespace", out var rootNamespace);
-                    var content = text.GetText(token)?.ToString() ?? "";
+                    var content = text.GetText(token)?.ToString();
                     var namespaceName = ns ?? "";
                     if (string.IsNullOrWhiteSpace(namespaceName))
                     {
@@ -60,19 +60,9 @@ namespace CloudNimble.XmlEssentials.SourceGeneration
         /// <param name="files">The AdditionalFiles.</param>
         internal static void Emit(SourceProductionContext context, ImmutableArray<XsdFileInput> files)
         {
-            var list = new List<XsdFileInput>(files.Length);
-            foreach (var file in files)
-            {
-                if (string.IsNullOrWhiteSpace(file.Text))
-                {
-                    continue;
-                }
-
-                list.Add(file);
-            }
-
+            // An empty file is not a schema either, and is reported as one that is not well-formed.
             var diagnostics = new List<Diagnostic>();
-            var (pocos, contexts) = XsdParser.Build(list, diagnostics);
+            var (pocos, contexts) = XsdParser.Build([.. files], diagnostics);
             foreach (var diagnostic in diagnostics)
             {
                 context.ReportDiagnostic(diagnostic);

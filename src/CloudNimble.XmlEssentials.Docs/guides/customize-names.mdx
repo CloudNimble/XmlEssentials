@@ -33,25 +33,39 @@ public sealed class CatalogItem
 }
 ```
 
+A supplier's product feed, [*artifacts/catalog/products.xml*](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/artifacts/catalog/products.xml), uses those names: `<catalog>` holds ten `<product sku="...">` elements, each with a `<title>` and a `<unit-price>`. `ProductCatalog` is `[XmlRoot("catalog")]` with a `List<CatalogItem>` marked `[XmlElement("product")]`. The code that reads the feed doesn't mention a single XML name:
+
 ```csharp Program.cs
-var item = new CatalogItem { Sku = "KB-101", Name = "Keyboard", UnitPrice = 49.95m };
+using FileStream file = File.OpenRead(path);
+ProductCatalog catalog = XmlSerializer.Deserialize<ProductCatalog>(file)
+    ?? throw new InvalidDataException("The file holds a nil catalog.");
+
+foreach (CatalogItem item in catalog.Products)
+{
+    output.WriteLine($"{item.Sku}: {item.Name} at {item.UnitPrice}");
+}
+
 var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-
-string xml = XmlSerializer.Serialize(item, options);
-output.WriteLine(xml);
-
-CatalogItem? copy = XmlSerializer.Deserialize<CatalogItem>(xml, options);
-output.WriteLine($"{copy!.Sku}: {copy.Name}");
+output.WriteLine(XmlSerializer.Serialize(catalog.Products[0], options));
 ```
 
 The code produces the following output:
 
 ```text
-<product sku="KB-101"><title>Keyboard</title><unit-price>49.95</unit-price></product>
-KB-101: Keyboard
+KB-101: Wireless keyboard at 49.95
+MS-220: Ergonomic mouse at 34.50
+MN-270: 27-inch monitor at 289.00
+MN-340: 34-inch curved monitor at 449.00
+DK-310: USB-C dock at 129.99
+HS-115: Noise-cancelling headset at 79.00
+WC-080: 1080p webcam at 59.95
+CB-005: HDMI cable, 2 m at 8.75
+CB-012: USB-C cable, 1 m at 12.50
+LS-020: Laptop stand at 39.00
+<product sku="KB-101"><title>Wireless keyboard</title><unit-price>49.95</unit-price></product>
 ```
 
-The same names are used to read the XML back. A name you set with an attribute is used exactly as written: a naming policy doesn't change it. When a member has both `[XmlPropertyName]` and a name on `[XmlAttribute]`, `[XmlElement]`, or `[XmlArray]`, `[XmlPropertyName]` wins.
+The same names are used to write, as the last line shows. A name you set with an attribute is used exactly as written: a naming policy doesn't change it. When a member has both `[XmlPropertyName]` and a name on `[XmlAttribute]`, `[XmlElement]`, or `[XmlArray]`, `[XmlPropertyName]` wins.
 
 Only a simple value can be an XML attribute: a string, a number, a Boolean, a date or time, a GUID, a URI, an enumeration, and the nullable forms of those (the full list is in [Supported types](/guides/supported-types)). `[XmlAttribute]` on an object or a collection makes the serializer throw a `NotSupportedException` the first time it uses the type. An attribute whose value is `null` is left out.
 
@@ -172,19 +186,15 @@ var options = new XmlSerializerOptions
 
 string xml = XmlSerializer.Serialize(warehouse, options);
 output.WriteLine(xml);
-
-Warehouse? copy = XmlSerializer.Deserialize<Warehouse>(xml, options);
-output.WriteLine($"{copy!.WarehouseCode}: {copy.LoadingDocks} docks");
 ```
 
 The code produces the following output:
 
 ```text
 <warehouse warehouseCode="SEA-2"><streetAddress>400 Dock Rd</streetAddress><loadingDocks>12</loadingDocks></warehouse>
-SEA-2: 12 docks
 ```
 
-Use the same options to deserialize, because the converted names are the ones the serializer looks for.
+Use the same options to deserialize, because the converted names are the ones the serializer looks for. [Serialize collections](/guides/collections) reads an RSS feed, whose names are camelCase, this way.
 
 ### Use different policies for elements and attributes
 
@@ -214,29 +224,16 @@ The code produces the following output:
 
 [`XmlNamingPolicy`](/api-reference/CloudNimble/Text/Xml/XmlNamingPolicy) has six built-in policies. A policy of `null`, the default, leaves names unchanged.
 
-```csharp Program.cs
-const string name = "StreetAddress";
+| Policy | `StreetAddress` becomes |
+| --- | --- |
+| `CamelCase` | `streetAddress` |
+| `PascalCase` | `StreetAddress` (and `streetAddress` becomes `StreetAddress`) |
+| `SnakeCaseLower` | `street_address` |
+| `SnakeCaseUpper` | `STREET_ADDRESS` |
+| `KebabCaseLower` | `street-address` |
+| `KebabCaseUpper` | `STREET-ADDRESS` |
 
-output.WriteLine($"CamelCase:      {XmlNamingPolicy.CamelCase.ConvertName(name)}");
-output.WriteLine($"PascalCase:     {XmlNamingPolicy.PascalCase.ConvertName("streetAddress")}");
-output.WriteLine($"SnakeCaseLower: {XmlNamingPolicy.SnakeCaseLower.ConvertName(name)}");
-output.WriteLine($"SnakeCaseUpper: {XmlNamingPolicy.SnakeCaseUpper.ConvertName(name)}");
-output.WriteLine($"KebabCaseLower: {XmlNamingPolicy.KebabCaseLower.ConvertName(name)}");
-output.WriteLine($"KebabCaseUpper: {XmlNamingPolicy.KebabCaseUpper.ConvertName(name)}");
-```
-
-The code produces the following output:
-
-```text
-CamelCase:      streetAddress
-PascalCase:     StreetAddress
-SnakeCaseLower: street_address
-SnakeCaseUpper: STREET_ADDRESS
-KebabCaseLower: street-address
-KebabCaseUpper: STREET-ADDRESS
-```
-
-`CamelCase` and `PascalCase` change only the first character. The other four also insert a separator at each word boundary.
+Each policy gives the name the `System.Text.Json` policy of the same name gives, so a type has the same names in XML and in JSON. `CamelCase` lowercases the leading run of capitals, so `ID` becomes `id` and `XMLParser` becomes `xmlParser`. The other five split the name into words, the snake and kebab cases with a separator between them: `XMLParser` becomes `xml_parser`, and a digit stays with the word before it, so `Line2Address` becomes `line2_address`. `PascalCase` capitalizes each word and lowercases the rest, so `userID2` becomes `UserId2`.
 
 ### Write your own naming policy
 
@@ -311,15 +308,10 @@ An enumeration value is written as the name of the C# member. Set `EnumHandling`
 ```csharp Program.cs
 var parcel = new Parcel { TrackingNumber = "1Z999", Status = ParcelStatus.InTransit };
 
-var byName = new XmlSerializerOptions { OmitXmlDeclaration = true, PropertyNamingPolicy = XmlNamingPolicy.CamelCase };
-output.WriteLine(XmlSerializer.Serialize(parcel, byName));
+output.WriteLine(XmlSerializer.Serialize(parcel, XmlSerializerOptions.Web));
 
 var byNumber = new XmlSerializerOptions { OmitXmlDeclaration = true, EnumHandling = XmlEnumHandling.Integer };
 output.WriteLine(XmlSerializer.Serialize(parcel, byNumber));
-
-Parcel? fromName = XmlSerializer.Deserialize<Parcel>("<Parcel><Status>Delivered</Status></Parcel>");
-Parcel? fromNumber = XmlSerializer.Deserialize<Parcel>("<Parcel><Status>2</Status></Parcel>");
-output.WriteLine($"{fromName!.Status}, {fromNumber!.Status}");
 ```
 
 ```csharp Parcel.cs
@@ -343,10 +335,11 @@ The code produces the following output:
 ```text
 <parcel><trackingNumber>1Z999</trackingNumber><status>InTransit</status></parcel>
 <Parcel><TrackingNumber>1Z999</TrackingNumber><Status>1</Status></Parcel>
-Delivered, Delivered
 ```
 
-The first line shows that a naming policy renames elements but not enumeration values: the value is still `InTransit`.
+A carrier's feed that says `<Status>Delivered</Status>` and one that says `<Status>2</Status>` both read as `ParcelStatus.Delivered`, whatever `EnumHandling` is set to.
+
+The first line is written with `XmlSerializerOptions.Web`, whose camel-case naming policy renames elements but not enumeration values: the value is still `InTransit`.
 
 ### Rename a value
 
@@ -396,7 +389,27 @@ For each member, the serializer takes the first of these that is set:
 2. The name in `[XmlAttribute]`, `[XmlElement]`, or `[XmlArray]`.
 3. The C# member name, converted by `AttributeNamingPolicy` or `ElementNamingPolicy`, or by `PropertyNamingPolicy` when the more specific policy is `null`.
 
-For the document element, it's the name in `[XmlRoot]`, or else the type name converted by the element policy. The type name of a built-in type is its XML Schema name (`int`, `string`, `dateTime`). A collection is `ArrayOf` followed by the name of its items, so a `List<InvoiceLine>` at the root is `ArrayOfInvoiceLine` and an `int[]` is `ArrayOfInt`. Any other generic type has its name spelled out with the .NET names of its arguments, such as `DictionaryOfStringInt32`.
+For the document element, it's the name in `[XmlRoot]`, or else the type name converted by the element policy. `[XmlRoot]` names only the type it's on, as in `System.Xml.Serialization`: a class derived from one marked `[XmlRoot("rss")]` is named for itself, `<Feed>` for a `Feed`, and is in no namespace unless its own `[XmlRoot]` or `DefaultNamespace` sets one. The type name of a built-in type is its XML Schema name (`int`, `string`, `dateTime`). A collection is `ArrayOf` followed by the name of its items, so a `List<InvoiceLine>` at the root is `ArrayOfInvoiceLine` and an `int[]` is `ArrayOfInt`. Any other generic type has its name spelled out with the .NET names of its arguments, such as `DictionaryOfStringInt32`.
+
+To keep a derived class in the namespace of its base class, set `InheritNamespace` on its own `[XmlRoot]`. Only the namespace is inherited; the element is still named for the derived class, or by `ElementName`:
+
+```csharp
+[XmlRoot("rss", Namespace = "urn:news")]
+public class NewsBase
+{
+    public string? Title { get; set; }
+}
+
+[XmlRoot(InheritNamespace = true)]
+public class NewsFeed : NewsBase
+{
+}
+
+// <NewsFeed xmlns="urn:news"><Title>News</Title></NewsFeed>
+XmlSerializer.Serialize(new NewsFeed { Title = "News" }, new XmlSerializerOptions { OmitXmlDeclaration = true });
+```
+
+The namespace is the one the base class's document element has: the base's `Namespace`, or, when the base also sets `InheritNamespace`, the namespace of its own base, and so on. A base class with no namespace of its own is in `DefaultNamespace`, and so is the derived class. `InheritNamespace` can't be combined with `Namespace` (an empty string included), and needs a base class other than `object`, so it can't be used on a struct or an interface. The serializer throws an `InvalidOperationException` for either when it first uses the type, and the analyzers report them at compile time as `XMLESS3100` and `XMLESS3101`.
 
 Two members of one type can't have the same attribute name in the same namespace, or the same element name in the same namespace. The serializer throws an `InvalidOperationException` when it first uses such a type, with a message such as `The type maps more than one member to the element name 'Name'.`
 

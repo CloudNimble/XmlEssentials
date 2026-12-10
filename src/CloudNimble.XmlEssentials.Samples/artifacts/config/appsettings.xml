@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AppSettings>
+  <Application>Storefront</Application>
+  <Values>
+    <Theme>dark</Theme>
+    <PageSize>20</PageSize>
+    <Currency>USD</Currency>
+    <CheckoutTimeoutSeconds>900</CheckoutTimeoutSeconds>
+    <Key>Support email</Key>
+    <Value>help@contoso.example</Value>
+  </Values>
+</AppSettings>

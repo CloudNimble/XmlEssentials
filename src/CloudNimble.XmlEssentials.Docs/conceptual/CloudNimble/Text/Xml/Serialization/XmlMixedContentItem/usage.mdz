@@ -1,31 +1,29 @@
 `XmlMixedContentItem` is the abstract base of the two kinds of item in a mixed-content list: `XmlMixedText` for a run of text and `XmlMixedElement` for a child element. Use it as the element type of the list that you mark with `[XmlMixed]`, and use pattern matching to tell the items apart.
 
-```csharp
-string xml = "<Paragraph>Press <Key>Ctrl</Key> and <Key>S</Key> to save.</Paragraph>";
+The following code renders a help topic with markup in its text, such as `Press <Key>Ctrl</Key>+<Key>S</Key> to save.`, as plain text:
 
-Paragraph? paragraph = XmlSerializer.Deserialize<Paragraph>(xml);
-foreach (XmlMixedContentItem item in paragraph!.Content)
+```csharp
+foreach (XmlMixedContentItem item in topic.Content)
 {
     switch (item)
     {
         case XmlMixedText text:
-            output.WriteLine($"Text: \"{text.Text}\"");
+            output.Write(text.Text);
+            break;
+        case XmlMixedElement { Element: { LocalName: "Key" } key }:
+            output.Write($"[{key.InnerText}]");
             break;
         case XmlMixedElement { Element: { } element }:
-            output.WriteLine($"Element: {element.LocalName} = {element.InnerText}");
+            output.Write(element.InnerText);
             break;
     }
 }
 ```
 
-The loop prints the following:
+For *artifacts/help/save-your-work.xml*, the loop prints the following:
 
 ```text
-Text: "Press "
-Element: Key = Ctrl
-Text: " and "
-Element: Key = S
-Text: " to save."
+Press [Ctrl]+[S] to save. Saved files go to Documents/Contoso.
 ```
 
 The class has no members of its own. The serializer writes only `XmlMixedText` and `XmlMixedElement` items, and skips an item of any other derived type.

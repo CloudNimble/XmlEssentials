@@ -1,1 +1,4 @@
 src/CloudNimble.XmlEssentials.Tests/Fixtures/** -text
+src/CloudNimble.XmlEssentials.Tests/Baselines/** text eol=lf
+src/CloudNimble.XmlEssentials.Samples/artifacts/** -text
+scripts/*.sh text eol=lf

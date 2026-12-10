@@ -1,14 +1,14 @@
 using System.IO;
-using System.Text;
 using CloudNimble.Text.Xml;
-using CloudNimble.XmlEssentials.Samples.Models.Advanced;
+using CloudNimble.Text.Xml.Serialization;
+using CloudNimble.XmlEssentials.Samples.Models.Fulfillment;
 
 namespace CloudNimble.XmlEssentials.Samples
 {
 
     /// <summary>
-    /// Sample 31: the same serializer call made with reflection, with a source-generated context, and
-    /// through an interceptor.
+    /// Sample 31: reads the same purchase order with reflection, with a source-generated context, and through an
+    /// interceptor.
     /// </summary>
     public static class ReflectionVsSourceGeneration
     {
@@ -16,64 +16,52 @@ namespace CloudNimble.XmlEssentials.Samples
         #region Public Methods
 
         /// <summary>
-        /// Serializes a type that no context lists, so the serializer maps it with reflection.
+        /// Reads a purchase order with options and no context, so the serializer builds the contract with reflection.
         /// </summary>
+        /// <param name="path">The path of a purchase order file, such as <c>artifacts/orders/purchase-order.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void Run(TextWriter output)
+        /// <exception cref="InvalidDataException">The file holds a nil order.</exception>
+        public static void Run(string path, TextWriter output)
         {
-            var receipt = new Receipt { Number = 77, Paid = 129.90m };
-            var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
+            var options = new XmlSerializerOptions();
 
-            string xml = XmlSerializer.Serialize(receipt, options);
-            output.WriteLine(xml);
+            using FileStream file = File.OpenRead(path);
+            PurchaseOrder order = XmlSerializer.Deserialize<PurchaseOrder>(file, options)
+                ?? throw new InvalidDataException("The file holds a nil order.");
 
-            Receipt? copy = XmlSerializer.Deserialize<Receipt>(xml, options);
-            output.WriteLine($"Receipt {copy!.Number}: {copy.Paid}");
-            output.WriteLine(options.TypeInfoResolver!.GetType().Name);
+            output.WriteLine($"Order {order.Id} from {order.Customer}: {order.Lines.Count} lines");
+            output.WriteLine($"Read with reflection: {options.TypeInfoResolver is DefaultXmlTypeInfoResolver}");
         }
 
         /// <summary>
-        /// Shows that a call that passes no options and no type info is redirected to the generated context that lists the
-        /// type, and that a call that passes options runs as it is written.
+        /// Reads a purchase order with an interceptor: the call names only the type, and the generator redirects it to the
+        /// context that lists the type.
         /// </summary>
+        /// <param name="path">The path of a purchase order file, such as <c>artifacts/orders/purchase-order.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void Interceptors(TextWriter output)
+        /// <exception cref="InvalidDataException">The file holds a nil order.</exception>
+        public static void Interceptors(string path, TextWriter output)
         {
-            var shipment = new Shipment { OrderId = 1042, Carrier = "Contoso Freight" };
+            using FileStream file = File.OpenRead(path);
+            PurchaseOrder order = XmlSerializer.Deserialize<PurchaseOrder>(file)
+                ?? throw new InvalidDataException("The file holds a nil order.");
 
-            string xml = XmlSerializer.Serialize(shipment);
-            output.WriteLine(xml);
-
-            Shipment? copy = XmlSerializer.Deserialize<Shipment>(Encoding.UTF8.GetBytes(xml));
-            output.WriteLine($"Shipment {copy!.OrderId}: {copy.Carrier}");
-
-            var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-            output.WriteLine(XmlSerializer.Serialize(shipment, options));
-            output.WriteLine(options.TypeInfoResolver!.GetType().Name);
+            output.WriteLine($"Order {order.Id} from {order.Customer}: {order.Lines.Count} lines");
         }
 
         /// <summary>
-        /// Serializes and deserializes an order with the type info of a source-generated context.
+        /// Reads a purchase order with the type info of a source-generated context, so no reflection runs.
         /// </summary>
+        /// <param name="path">The path of a purchase order file, such as <c>artifacts/orders/purchase-order.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void SourceGeneration(TextWriter output)
+        /// <exception cref="InvalidDataException">The file holds a nil order.</exception>
+        public static void SourceGeneration(string path, TextWriter output)
         {
-            var order = new Order
-            {
-                Id = 1042,
-                Customer = "Ada",
-                Lines =
-                [
-                    new OrderLine { Sku = "KB-01", Quantity = 1 },
-                    new OrderLine { Sku = "MS-02", Quantity = 2 },
-                ],
-            };
+            using FileStream file = File.OpenRead(path);
+            PurchaseOrder order = XmlSerializer.Deserialize(file, OrdersXmlContext.Default.PurchaseOrder)
+                ?? throw new InvalidDataException("The file holds a nil order.");
 
-            string xml = XmlSerializer.Serialize(order, OrderXmlContext.Default.Order);
-            output.WriteLine(xml);
-
-            Order? copy = XmlSerializer.Deserialize(xml, OrderXmlContext.Default.Order);
-            output.WriteLine($"Order {copy!.Id} for {copy.Customer}: {copy.Lines.Count} lines");
+            output.WriteLine($"Order {order.Id} from {order.Customer}: {order.Lines.Count} lines");
         }
 
         #endregion

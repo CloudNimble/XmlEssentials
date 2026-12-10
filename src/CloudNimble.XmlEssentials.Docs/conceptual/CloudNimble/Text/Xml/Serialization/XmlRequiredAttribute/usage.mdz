@@ -13,33 +13,26 @@ public sealed class Registration
 ```
 
 ```csharp
-string[] documents =
-[
-    "<Registration><Email>ada@contoso.example</Email><Plan>pro</Plan></Registration>",
-    "<Registration><Plan>pro</Plan></Registration>",
-    "<Registration><Email>ada@contoso.example</Email></Registration>",
-];
-
-foreach (string xml in documents)
+try
 {
-    try
-    {
-        Registration? registration = XmlSerializer.Deserialize<Registration>(xml);
-        output.WriteLine($"{registration!.Email} chose {registration.Plan}");
-    }
-    catch (XmlException ex)
-    {
-        output.WriteLine(ex.Message);
-    }
+    using FileStream file = File.OpenRead(path);
+    Registration registration = XmlSerializer.Deserialize<Registration>(file)
+        ?? throw new XmlException("The registration is nil.");
+
+    output.WriteLine($"'{registration.Email}' chose {registration.Plan ?? "no plan"}");
+}
+catch (XmlException ex)
+{
+    output.WriteLine($"Rejected {Path.GetFileName(path)}: {ex.Message}");
 }
 ```
 
-The code produces the following output:
+Run on a complete registration, one without `Email`, and one without `Plan`, the code produces the following output:
 
 ```text
-ada@contoso.example chose pro
-The required member 'Email' is missing. Path: /Registration | LineNumber: 1 | BytePositionInLine: 46.
-The required member 'Plan' is missing. Path: /Registration | LineNumber: 1 | BytePositionInLine: 64.
+'ada@contoso.example' chose pro
+Rejected missing-email.xml: The required member 'Email' is missing. Path: /Registration | LineNumber: 5 | BytePositionInLine: 16.
+Rejected missing-plan.xml: The required member 'Plan' is missing. Path: /Registration | LineNumber: 4 | BytePositionInLine: 16.
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/10_RequiredProperties.cs)

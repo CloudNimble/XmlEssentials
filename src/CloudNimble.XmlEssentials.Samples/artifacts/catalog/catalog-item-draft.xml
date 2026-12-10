@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A draft from the catalog editor: the description isn't written yet, and the display name was cleared. -->
+<catalogItem xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <description xsi:nil="true"/>
+  <displayName></displayName>
+  <id>12</id>
+  <inStock>false</inStock>
+  <unitPrice>0</unitPrice>
+</catalogItem>

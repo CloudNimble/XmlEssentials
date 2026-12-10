@@ -28,26 +28,9 @@ Represents a mutable XML attribute. This class cannot be inherited.
 
 `XmlAttributeNode` is an attribute in the mutable tree: a `LocalName`, a `Value`, and, for an attribute in a namespace, a `NamespaceUri` and a `Prefix`. Attributes live in the `Attributes` list of an `XmlElementNode`.
 
-Most code doesn't create one directly. `XmlElementNode.SetAttribute` creates or updates an attribute, and `Attributes["name"]` returns the node so that you can read or change its `Value`. Construct an `XmlAttributeNode` yourself when you need to choose the prefix.
+Most code doesn't create one directly. `XmlElementNode.SetAttribute` creates or updates an attribute, as the [project file sample](/guides/use-xmlnode#change-a-file-and-save-it) does with `reference.SetAttribute("Version", version)`, and `Attributes["name"]` returns the node so that you can read or change its `Value`. Construct an `XmlAttributeNode` yourself when you need to choose the prefix, or to declare a namespace prefix once on an ancestor: the [sitemap sample](/guides/use-xmlnode#build-a-tree) adds `new XmlAttributeNode("xhtml", xhtml, XmlNamespaces.Xmlns, "xmlns")` to its root element, which is written as `xmlns:xhtml="http://www.w3.org/1999/xhtml"`.
 
-```csharp
-var order = (XmlElementNode)XmlNode.Parse("""<Order id="1042" status="open" draft="true"/>""")!;
-
-order.SetAttribute("status", "shipped");
-order.SetAttribute("carrier", "Contoso Freight");
-order.Attributes["id"]!.Value = "1043";
-
-XmlAttributeNode draft = order.Attributes["draft"]!;
-order.Attributes.Remove(draft);
-
-output.WriteLine(order.ToString());
-```
-
-The code produces the following output:
-
-```xml
-<Order id="1043" status="shipped" carrier="Contoso Freight"/>
-```
+A `null` value is stored as an empty string. `ToString` on an attribute on its own throws `Attributes must be written on an open start tag.`, because an attribute can't stand outside an element. Read `Value` instead.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/30_ChangeWithXmlNode.cs)
 

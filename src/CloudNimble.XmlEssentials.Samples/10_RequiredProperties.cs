@@ -7,7 +7,7 @@ namespace CloudNimble.XmlEssentials.Samples
 {
 
     /// <summary>
-    /// Sample 10: makes <see cref="XmlSerializer"/> reject XML that lacks a member, or that holds a member the type does not have.
+    /// Sample 10: rejects posted documents that lack a required member or hold one the type doesn't map.
     /// </summary>
     public static class RequiredProperties
     {
@@ -15,108 +15,82 @@ namespace CloudNimble.XmlEssentials.Samples
         #region Public Methods
 
         /// <summary>
-        /// Deserializes a <see cref="Registration"/> from XML that lacks each required member in turn.
+        /// Reads a posted <see cref="Registration"/>, whose <c>Email</c> and <c>Plan</c> are required, and rejects one that leaves either out.
         /// </summary>
+        /// <param name="path">The path of a posted registration, such as <c>artifacts/registrations/complete.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void Run(TextWriter output)
+        public static void Run(string path, TextWriter output)
         {
-            string[] documents =
-            [
-                "<Registration><Email>ada@contoso.example</Email><Plan>pro</Plan></Registration>",
-                "<Registration><Plan>pro</Plan></Registration>",
-                "<Registration><Email>ada@contoso.example</Email></Registration>",
-            ];
-
-            foreach (string xml in documents)
+            try
             {
-                try
-                {
-                    Registration? registration = XmlSerializer.Deserialize<Registration>(xml);
-                    output.WriteLine($"{registration!.Email} chose {registration.Plan}");
-                }
-                catch (XmlException ex)
-                {
-                    output.WriteLine(ex.Message);
-                }
+                using FileStream file = File.OpenRead(path);
+                Registration registration = XmlSerializer.Deserialize<Registration>(file)
+                    ?? throw new XmlException("The registration is nil.");
+
+                output.WriteLine($"'{registration.Email}' chose {registration.Plan ?? "no plan"}");
+            }
+            catch (XmlException ex)
+            {
+                output.WriteLine($"Rejected {Path.GetFileName(path)}: {ex.Message}");
             }
         }
 
         /// <summary>
-        /// Deserializes a <see cref="Registration"/> whose required member is present but nil, and one whose required member is empty.
+        /// Reads a <see cref="Coupon"/>, a positional record whose <c>Code</c> parameter has no default value.
         /// </summary>
+        /// <param name="path">The path of a coupon, such as <c>artifacts/coupons/spring.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void NilAndEmpty(TextWriter output)
+        public static void ConstructorParameters(string path, TextWriter output)
         {
-            const string nil = """
-                <Registration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
-                  <Email xsi:nil="true" />
-                  <Plan>pro</Plan>
-                </Registration>
-                """;
-
             try
             {
-                XmlSerializer.Deserialize<Registration>(nil);
+                using FileStream file = File.OpenRead(path);
+                Coupon coupon = XmlSerializer.Deserialize<Coupon>(file)
+                    ?? throw new XmlException("The coupon is nil.");
+
+                output.WriteLine($"{coupon.Code}: {coupon.PercentOff}% off");
             }
             catch (XmlException ex)
             {
-                output.WriteLine(ex.Message);
+                output.WriteLine($"Rejected {Path.GetFileName(path)}: {ex.Message}");
             }
-
-            Registration? empty = XmlSerializer.Deserialize<Registration>("<Registration><Email /><Plan>pro</Plan></Registration>");
-            output.WriteLine($"Email is empty: {empty!.Email.Length == 0}");
         }
 
         /// <summary>
-        /// Deserializes a <see cref="Coupon"/>, whose constructor parameters are required unless they have a default value.
+        /// Reads a <see cref="Coupon"/> with required constructor parameters turned off, so a missing parameter receives the default value of its type.
         /// </summary>
+        /// <param name="path">The path of a coupon, such as <c>artifacts/coupons/missing-code.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void ConstructorParameters(TextWriter output)
+        /// <exception cref="InvalidDataException">The file holds a nil coupon.</exception>
+        public static void MissingParametersAllowed(string path, TextWriter output)
         {
-            Coupon? coupon = XmlSerializer.Deserialize<Coupon>("<Coupon><Code>SPRING</Code></Coupon>");
-            output.WriteLine($"{coupon!.Code}: {coupon.PercentOff}% off");
-
-            try
-            {
-                XmlSerializer.Deserialize<Coupon>("<Coupon><PercentOff>25</PercentOff></Coupon>");
-            }
-            catch (XmlException ex)
-            {
-                output.WriteLine(ex.Message);
-            }
-
             var options = new XmlSerializerOptions { RespectRequiredConstructorParameters = false };
-            Coupon? lenient = XmlSerializer.Deserialize<Coupon>("<Coupon><PercentOff>25</PercentOff></Coupon>", options);
-            output.WriteLine($"{lenient!.Code ?? "(null)"}: {lenient.PercentOff}% off");
+
+            using FileStream file = File.OpenRead(path);
+            Coupon coupon = XmlSerializer.Deserialize<Coupon>(file, options)
+                ?? throw new InvalidDataException("The file holds a nil coupon.");
+
+            output.WriteLine($"Code is null: {coupon.Code is null}, {coupon.PercentOff}% off");
         }
 
         /// <summary>
-        /// Deserializes XML that holds an element and an attribute that <see cref="Registration"/> does not map, with and without rejecting them.
+        /// Reads a posted <see cref="Registration"/> and rejects one that holds an element or attribute the type doesn't map.
         /// </summary>
+        /// <param name="path">The path of a posted registration, such as <c>artifacts/registrations/with-coupon.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void UnmappedMembers(TextWriter output)
+        public static void UnmappedMembers(string path, TextWriter output)
         {
-            string[] documents =
-            [
-                "<Registration><Email>ada@contoso.example</Email><Plan>pro</Plan><Coupon>SPRING</Coupon></Registration>",
-                "<Registration source=\"web\"><Email>ada@contoso.example</Email><Plan>pro</Plan></Registration>",
-            ];
-
             var options = new XmlSerializerOptions { UnmappedMemberHandling = XmlUnmappedMemberHandling.Disallow };
 
-            foreach (string xml in documents)
+            try
             {
-                Registration? registration = XmlSerializer.Deserialize<Registration>(xml);
-                output.WriteLine($"Skip: {registration!.Email} chose {registration.Plan}");
-
-                try
-                {
-                    XmlSerializer.Deserialize<Registration>(xml, options);
-                }
-                catch (XmlException ex)
-                {
-                    output.WriteLine($"Disallow: {ex.Message}");
-                }
+                using FileStream file = File.OpenRead(path);
+                XmlSerializer.Deserialize<Registration>(file, options);
+                output.WriteLine($"Accepted {Path.GetFileName(path)}");
+            }
+            catch (XmlException ex)
+            {
+                output.WriteLine($"Rejected {Path.GetFileName(path)}: {ex.Message}");
             }
         }
 

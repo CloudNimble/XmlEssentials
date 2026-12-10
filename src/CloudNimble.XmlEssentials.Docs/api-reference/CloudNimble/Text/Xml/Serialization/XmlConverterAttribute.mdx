@@ -32,34 +32,52 @@ Apply `[XmlConverter]` to a class, struct, or enumeration to name the converter 
 [XmlConverter<GeoPointConverter>]
 public readonly struct GeoPoint
 {
+    public double Latitude { get; }
+
+    public double Longitude { get; }
+
     public GeoPoint(double latitude, double longitude)
     {
         Latitude = latitude;
         Longitude = longitude;
     }
-
-    public double Latitude { get; }
-
-    public double Longitude { get; }
 }
 ```
 
+The following example reads the warehouse list in `artifacts/shipping/warehouses.xml`, whose `Location` elements hold a `Lat` and a `Lon` child, with no options:
+
 ```csharp
-var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-var warehouse = new Warehouse { Name = "North", Location = new GeoPoint(47.61, -122.33) };
+using FileStream file = File.OpenRead(path);
+WarehouseDirectory directory = XmlSerializer.Deserialize<WarehouseDirectory>(file)
+    ?? throw new InvalidDataException("The file holds a nil warehouse list.");
 
-string xml = XmlSerializer.Serialize(warehouse, options);
-output.WriteLine(xml);
-
-Warehouse? copy = XmlSerializer.Deserialize<Warehouse>(xml, options);
-output.WriteLine($"{copy!.Name}: {copy.Location.Latitude}, {copy.Location.Longitude}");
+foreach (Warehouse warehouse in directory.Warehouses)
+{
+    output.WriteLine($"{warehouse.Name}: {warehouse.Location.Latitude}, {warehouse.Location.Longitude}");
+}
 ```
 
 The code produces the following output:
 
 ```text
-<Warehouse><Location><Lat>47.61</Lat><Lon>-122.33</Lon></Location><Name>North</Name></Warehouse>
-North: 47.61, -122.33
+SEA-1: 47.5806, -122.3343
+SEA-2: 47.3809, -122.2348
+PDX-1: 45.5898, -122.5951
+SFO-1: 37.7272, -122.3913
+DEN-1: 39.7392, -104.9903
+```
+
+Writing doesn't need the converter registered either. With `WriteIndented` set, a new site, `new Warehouse { Name = "LAX-1", Location = new GeoPoint(33.9416, -118.4085) }`, is written with its position as the same `Lat` and `Lon` children:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<Warehouse>
+  <Name>LAX-1</Name>
+  <Location>
+    <Lat>33.9416</Lat>
+    <Lon>-118.4085</Lon>
+  </Location>
+</Warehouse>
 ```
 
 The converter type must derive from `XmlConverter<T>` or `XmlConverterFactory` and have a public parameterless constructor. The attribute is the counterpart of `JsonConverterAttribute` in System.Text.Json.

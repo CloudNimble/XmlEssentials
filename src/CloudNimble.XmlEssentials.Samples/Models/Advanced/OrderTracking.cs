@@ -1,8 +1,10 @@
+using CloudNimble.Text.Xml.Serialization;
+
 namespace CloudNimble.XmlEssentials.Samples.Models.Advanced
 {
 
     /// <summary>
-    /// The state of one order, with two enumeration members.
+    /// The state of one order, with two enumeration members. Its elements are written in the carrier's order.
     /// </summary>
     public sealed class OrderTracking
     {
@@ -15,8 +17,9 @@ namespace CloudNimble.XmlEssentials.Samples.Models.Advanced
         public int OrderId { get; set; }
 
         /// <summary>
-        /// Gets or sets how urgent the order is.
+        /// Gets or sets how urgent the order is, written last, as the carrier writes it.
         /// </summary>
+        [XmlPropertyOrder(1)]
         public Priority Priority { get; set; }
 
         /// <summary>

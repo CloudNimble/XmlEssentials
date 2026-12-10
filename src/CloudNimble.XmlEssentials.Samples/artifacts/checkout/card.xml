@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Checkout>
+  <OrderId>1042</OrderId>
+  <Payment kind="card">
+    <Amount>1465.28</Amount>
+    <LastFour>4242</LastFour>
+  </Payment>
+</Checkout>

@@ -149,7 +149,6 @@ public enum XmlUnknownDerivedTypeHandling
 XML-specific:
 
 ```csharp
-[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Interface, AllowMultiple = false)]
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Interface, AllowMultiple = true)]
 public sealed class XmlNamespaceDeclarationAttribute : Attribute
 {
@@ -158,11 +157,15 @@ public sealed class XmlNamespaceDeclarationAttribute : Attribute
     public string NamespaceUri { get; }
 }
 
+// Names only the type it is applied to; a derived type is named for itself (09, root element, rule 5).
+// InheritNamespace (default false) takes the namespace of the base type's document element (09, root element, rule 6).
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Interface, AllowMultiple = false, Inherited = false)]
 public sealed class XmlRootAttribute : Attribute
 {
     public XmlRootAttribute();
     public XmlRootAttribute(string elementName);
     public string? ElementName { get; set; }
+    public bool InheritNamespace { get; set; }
     public string? Namespace { get; set; }
 }
 
@@ -185,7 +188,7 @@ public class XmlElementAttribute : Attribute
     public string? ElementName { get; set; }
     public string? Namespace { get; set; }
     public int Order { get; set; } // reads 0 when unset; unset is placed as 0 (K36)
-    public bool IsNullable { get; set; }
+    public bool IsNullable { get; set; } // reads false when unset; counts only when set; false = never nil (09)
     public virtual Type? Type { get; }
 }
 
@@ -204,6 +207,7 @@ public sealed class XmlArrayAttribute : Attribute
     public XmlArrayAttribute();
     public XmlArrayAttribute(string elementName);
     public string? ElementName { get; set; }
+    public bool IsNullable { get; set; } // as XmlElementAttribute.IsNullable, for the wrapper of a collection (09)
     public string? Namespace { get; set; }
     public int Order { get; set; } // reads 0 when unset; unset is placed as 0 (K36)
 }
@@ -254,7 +258,7 @@ Context attributes: [serializer page](07-api-serializer.md#type-info--context). 
 | Known derived type | `[XmlDerivedType]` |
 | BCL known-types (`System.Xml.Serialization.XmlIncludeAttribute`) | **not used, not honored** |
 
-XMLESS007 (generator): `System.Xml.Serialization.XmlIncludeAttribute` present on this **type graph** (typically on the **class**, BCL muscle memory). Message: use `[XmlDerivedType]`. Optionally also our `[XmlInclude]` on a type (invalid target). The runtime library does not reference BCL XML; the generator inspects consumer symbols.
+XMLESS4000 (generator): `System.Xml.Serialization.XmlIncludeAttribute` present on this **type graph** (typically on the **class**, BCL muscle memory). Message: use `[XmlDerivedType]`. Optionally also our `[XmlInclude]` on a type (invalid target). The runtime library does not reference BCL XML; the generator inspects consumer symbols.
 
 ---
 

@@ -1,87 +1,56 @@
-### Limit untrusted input
+### Accept an upload only within limits
 
-A limit that is exceeded throws an `XmlException` whose message names the limit.
+A limit that is exceeded makes `Parse` throw an `XmlException` whose message names the limit, such as `MaxDepth exceeded (16).`, and makes `TryParse` return `false`. The sample accepts an upload only when it's a well-formed document within two limits suited to input from outside.
 
 ```csharp
-var options = new XmlDocumentOptions
-{
-    MaxDepth = 2,
-    MaxDocumentByteCount = 64,
-};
+var limits = new XmlDocumentOptions { MaxDepth = 16, MaxDocumentByteCount = 1024 * 1024 };
 
-try
+if (!XmlDocument.TryParse(File.ReadAllBytes(path), limits, out XmlDocument? upload))
 {
-    using XmlDocument tooDeep = XmlDocument.Parse("<a><b><c/></b></a>", options);
-}
-catch (XmlException ex)
-{
-    output.WriteLine(ex.Message);
+    output.WriteLine($"Rejected {Path.GetFileName(path)}");
+    return;
 }
 
-try
+using (upload)
 {
-    using XmlDocument tooLarge = XmlDocument.Parse($"<a>{new string('x', 100)}</a>", options);
-}
-catch (XmlException ex)
-{
-    output.WriteLine(ex.Message);
+    output.WriteLine($"Accepted {Path.GetFileName(path)}: a {upload.RootElement.LocalName}");
 }
 ```
 
-The code produces the following output:
+| File in `artifacts/orders` | Output |
+| --- | --- |
+| `purchase-order.xml` | `Accepted purchase-order.xml: a PurchaseOrder` |
+| `purchase-order-mismatched-tag.xml` | `Rejected purchase-order-mismatched-tag.xml` |
+| `purchase-order-with-dtd.xml` | `Rejected purchase-order-with-dtd.xml` |
 
-```text
-MaxDepth exceeded (2).
-MaxDocumentByteCount exceeded (64).
-```
+[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/26_ParseWithXmlDocument.cs)
 
 ### Leave out white space between elements
 
-By default the indentation of a document is kept as `Text` nodes. `Insignificant` leaves it out.
+By default the indentation of a document is kept as `Text` nodes, so that writing it back keeps its layout. `Insignificant` leaves it out, for a document you write in a layout of your own. The sample saves the payload of a SOAP response with the writer's indentation instead of the response's.
 
 ```csharp
-const string xml = """
-    <Order>
-      <Item>Keyboard</Item>
-      <Item>Mouse</Item>
-    </Order>
-    """;
+var dropIndentation = new XmlDocumentOptions { WhitespaceHandling = XmlWhitespaceHandling.Insignificant };
 
-using (XmlDocument document = XmlDocument.Parse(xml))
-{
-    XmlElement order = document.RootElement;
-    output.WriteLine($"Significant (the default): {CountChildren(order)} children");
-    foreach (XmlElement child in order.EnumerateChildren())
-    {
-        output.WriteLine($"  {child.ValueKind}");
-    }
+using XmlDocument response = XmlDocument.Parse(File.ReadAllBytes(responsePath), dropIndentation);
+XmlElement result = response.RootElement.GetChild("Body", KnownNamespaces.Soap11["soap"]).GetChild("GetOrderStatusResponse");
 
-    output.WriteLine($"  Text of the root: '{order.GetString()!.Replace("\n", "\\n")}'");
-    output.WriteLine($"  Text of the first Item: '{order.GetChild("Item").GetString()}'");
-}
-
-var options = new XmlDocumentOptions { WhitespaceHandling = XmlWhitespaceHandling.Insignificant };
-using (XmlDocument document = XmlDocument.Parse(xml, options))
-{
-    XmlElement order = document.RootElement;
-    output.WriteLine($"Insignificant: {CountChildren(order)} children");
-    output.WriteLine($"  Text of the root: '{order.GetString()}'");
-}
+using FileStream file = File.Create(payloadPath);
+using var writer = new Utf8XmlWriter(file, new XmlWriterOptions { Indented = true, NewLine = "\n" });
+result.GetChild("OrderStatus").WriteTo(writer);
 ```
 
-The code produces the following output:
+For `artifacts/soap/order-status-response.xml`, the file contains:
 
-```text
-Significant (the default): 5 children
-  Text
-  Element
-  Text
-  Element
-  Text
-  Text of the root: '\n  Keyboard\n  Mouse\n'
-  Text of the first Item: 'Keyboard'
-Insignificant: 2 children
-  Text of the root: 'KeyboardMouse'
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<OrderStatus xmlns="urn:contoso:orders:v1">
+  <OrderId>1042</OrderId>
+  <State>Shipped</State>
+  <Carrier>Contoso Freight</Carrier>
+  <TrackingNumber>CF-88412-7Q</TrackingNumber>
+  <Shipped>2026-03-16T09:42:00Z</Shipped>
+</OrderStatus>
 ```
 
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/26_ParseWithXmlDocument.cs)
+[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/28_WriteAndConvertXmlDocument.cs)

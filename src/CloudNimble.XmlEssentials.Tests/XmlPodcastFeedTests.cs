@@ -2,9 +2,11 @@ using System;
 using System.Buffers;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text;
 using CloudNimble.Text.Xml;
+using CloudNimble.XmlEssentials.Tests.Converters;
 using CloudNimble.XmlEssentials.Tests.POCOs.Podcast;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -19,9 +21,10 @@ namespace CloudNimble.XmlEssentials.Tests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Every value is checked against <c>whatsyourstorypod.values.txt</c>: one line for each attribute and each
-    /// element with text, as <c>path=value</c>, sorted. That file was written by <c>System.Xml.Linq</c> in a
-    /// script outside this repository's runtime and tests, so it does not depend on this library. A path names
+    /// Every value is checked against <c>Baselines/PodcastFeedValues.txt</c>: one line for each attribute and each
+    /// element with text, as <c>path=value</c>, sorted. <see cref="FixtureBaselines.WritePodcastFeedValues(string)"/>
+    /// writes that file with <c>System.Xml.Linq</c> when baselines are generated, so it does not depend on this
+    /// library. A path names
     /// each element with the prefix the feed uses and its position among the siblings of the same name; a line
     /// feed in a value is written as a backslash and <c>n</c>.
     /// </para>
@@ -40,7 +43,7 @@ namespace CloudNimble.XmlEssentials.Tests
         private const string XmlnsNamespace = "http://www.w3.org/2000/xmlns/";
 
         private static readonly Lazy<string[]> ExpectedValues = new(() =>
-            Encoding.UTF8.GetString(XmlFixtureDocumentTests.Read("captivate/whatsyourstorypod.values.txt")).Split('\n', StringSplitOptions.RemoveEmptyEntries));
+            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Baselines", FixtureBaselines.PodcastFeedValuesFile), Encoding.UTF8).Split('\n', StringSplitOptions.RemoveEmptyEntries));
 
         private static readonly Lazy<byte[]> Feed = new(() => XmlFixtureDocumentTests.Read("captivate/whatsyourstorypod.rss"));
 
@@ -425,7 +428,7 @@ namespace CloudNimble.XmlEssentials.Tests
         }
 
         /// <summary>
-        /// Lists the values of a document as <c>whatsyourstorypod.values.txt</c> lists them, with the reader.
+        /// Lists the values of a document as <c>Baselines/PodcastFeedValues.txt</c> lists them, with the reader.
         /// </summary>
         private static string[] ValuesOf(ReadOnlySpan<byte> xml)
         {
@@ -479,7 +482,7 @@ namespace CloudNimble.XmlEssentials.Tests
         }
 
         /// <summary>
-        /// Lists the values of a deserialized feed as <c>whatsyourstorypod.values.txt</c> lists them: each
+        /// Lists the values of a deserialized feed as <c>Baselines/PodcastFeedValues.txt</c> lists them: each
         /// member under the path of the element or attribute it is mapped to.
         /// </summary>
         private static string[] ValuesOf(PodcastRss rss)

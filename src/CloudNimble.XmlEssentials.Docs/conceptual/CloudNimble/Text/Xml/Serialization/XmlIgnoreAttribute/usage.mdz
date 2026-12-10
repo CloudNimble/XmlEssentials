@@ -12,22 +12,25 @@ public sealed class UserAccount
 }
 ```
 
+This sample reads a posted sign-up form that holds a `Password` element, then writes the account:
+
 ```csharp
-var account = new UserAccount { UserName = "ada", Password = "hunter2", Email = "ada@contoso.example" };
+using FileStream file = File.OpenRead(path);
+UserAccount signup = XmlSerializer.Deserialize<UserAccount>(file)
+    ?? throw new InvalidDataException("The file holds a nil account.");
+
+output.WriteLine($"{signup.UserName} <{signup.Email}>, password read: {signup.Password is not null}");
+
+signup.Password = "a hash the server computed";
 var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-
-output.WriteLine(XmlSerializer.Serialize(account, options));
-
-UserAccount? copy = XmlSerializer.Deserialize<UserAccount>(
-    "<UserAccount><UserName>ada</UserName><Password>injected</Password></UserAccount>");
-output.WriteLine($"Password: {copy!.Password ?? "(null)"}");
+output.WriteLine(XmlSerializer.Serialize(signup, options));
 ```
 
 The code produces the following output:
 
 ```text
+ada <ada@contoso.example>, password read: False
 <UserAccount><UserName>ada</UserName><Email>ada@contoso.example</Email></UserAccount>
-Password: (null)
 ```
 
 Set `Condition` to leave the member out only when it has no value:

@@ -9,7 +9,7 @@ namespace CloudNimble.XmlEssentials.Tests
 {
 
     /// <summary>
-    /// Guards the runtime assembly against BCL XML references.
+    /// Guards the runtime assembly and the unit tests against BCL XML references.
     /// </summary>
     [TestClass]
     public class ForbiddenReferencesTests
@@ -35,12 +35,21 @@ namespace CloudNimble.XmlEssentials.Tests
 
         /// <summary>
         /// The unit tests must not use BCL XML either: an expected value parsed by it would hide a defect both share.
+        /// The only references allowed are the two <see cref="FixtureBaselines"/> needs.
         /// </summary>
+        /// <remarks>
+        /// <see cref="FixtureBaselines"/> uses <c>System.Xml.XmlReader</c> and <c>System.Xml.Linq</c> with the
+        /// repository owner's explicit permission, as a one-time override of the rule, to write the fixture baselines
+        /// when baselines are generated. They come from <c>System.Xml.ReaderWriter</c> and <c>System.Xml.XDocument</c>.
+        /// That permission covers
+        /// those two baseline generators only. It does not allow BCL XML anywhere else in the tests, and a change to
+        /// the expected list below needs the same explicit permission.
+        /// </remarks>
         [TestMethod]
-        public void TestAssembly_DoesNotReferenceBclXml()
+        public void TestAssembly_ReferencesBclXml_OnlyForTheFixtureBaselines()
         {
             var names = typeof(ForbiddenReferencesTests).Assembly.GetReferencedAssemblies().Select(static a => a.Name!);
-            names.Where(static n => n.StartsWith("System.Xml", StringComparison.Ordinal) || n is "System.Private.Xml").Should().BeEmpty();
+            names.Where(static n => n.StartsWith("System.Xml", StringComparison.Ordinal) || n is "System.Private.Xml").Should().BeEquivalentTo("System.Xml.ReaderWriter", "System.Xml.XDocument");
         }
 
         #endregion

@@ -28,7 +28,7 @@ Unchanged: no BCL attributes; no `XmlDataSerializer`; no community libs as deps;
 
 ## 12. Coverage bar and test host
 
-**Accepted MTP** (match ClaudeEssentials `global.json`). Collection: `Microsoft.Testing.Extensions.CodeCoverage` (`dotnet test --coverage`). Fail gate: `coverage-gate.cs` (the coverage extension does **not** fail on line 100%). Rejected: VSTest `coverlet.runsettings` under MTP.
+**Accepted MTP** (match ClaudeEssentials `global.json`). Collection: `Microsoft.Testing.Extensions.CodeCoverage` (named Cobertura files from `scripts/collect-coverage.ps1`, SDK `--coverage` per test project). Fail gate: repo-local **DotCov.Tool**, `dotnet dotcov check` on each named file (Tests 100/100, Tests.SourceGeneration 100/100, Samples 99.5/97.5; the coverage extension does **not** fail on its own). Rejected: VSTest `coverlet.runsettings` under MTP; `--coverage` in `TestingPlatformCommandLineArguments` (breaks the `dotnet test` handshake); a single shared `--coverage-output` path; `dotcov check` on a directory of reports (merges hosts); `coverage-gate.cs`. Process: [testing](14-testing.md#coverage-files-and-the-gate).
 
 ## 13. Separate generator package vs in-nupkg
 

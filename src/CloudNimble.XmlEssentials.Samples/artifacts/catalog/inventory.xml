@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nightly stock export from the warehouse system. Each item keeps its price history, which the shop doesn't need. -->
+<inv:Inventory xmlns:inv="urn:contoso:inventory" xmlns:audit="urn:contoso:audit" warehouse="SEA-2">
+  <inv:Item sku="KB-101" discontinued="false" bin="A-12">
+    <inv:Name>Wireless keyboard</inv:Name>
+    <inv:Price>49.95</inv:Price>
+    <inv:OnHand>120</inv:OnHand>
+    <inv:History>
+      <inv:Change date="2026-01-05">Price lowered from 54.95</inv:Change>
+    </inv:History>
+  </inv:Item>
+  <inv:Item sku="MS-220" discontinued="false" bin="A-14">
+    <inv:Name>Ergonomic mouse</inv:Name>
+    <inv:Price>34.50</inv:Price>
+    <inv:OnHand>6</inv:OnHand>
+    <audit:Counted>2026-03-20</audit:Counted>
+  </inv:Item>
+  <inv:Item sku="MN-270" discontinued="false" bin="C-02">
+    <inv:Name>27-inch monitor</inv:Name>
+    <inv:Price>289.00</inv:Price>
+    <inv:OnHand>14</inv:OnHand>
+    <inv:History>
+      <inv:Change date="2025-11-28">Price lowered from 319.00</inv:Change>
+      <inv:Change date="2026-01-02">Price raised from 279.00</inv:Change>
+    </inv:History>
+  </inv:Item>
+  <inv:Item sku="HS-100" discontinued="true">
+    <inv:Name>Wired headset</inv:Name>
+    <inv:Price>39.00</inv:Price>
+    <inv:OnHand>2</inv:OnHand>
+  </inv:Item>
+  <inv:Item sku="DK-310" discontinued="false" bin="B-07">
+    <inv:Name>USB-C dock</inv:Name>
+    <inv:Price>129.99</inv:Price>
+    <inv:OnHand>0</inv:OnHand>
+    <audit:Counted>2026-03-21</audit:Counted>
+  </inv:Item>
+  <inv:Item sku="CB-005" discontinued="false" bin="D-30">
+    <inv:Name>HDMI cable, 2 m</inv:Name>
+    <inv:Price>8.75</inv:Price>
+    <inv:OnHand>340</inv:OnHand>
+  </inv:Item>
+</inv:Inventory>

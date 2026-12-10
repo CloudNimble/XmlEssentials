@@ -28,34 +28,33 @@ This class cannot be inherited.
 
 ## Usage
 
-Apply `[XmlSourceGenerationOptions]` to a source-generated context to set the options its `Default` instance uses and the mode the generator works in.
+Apply `[XmlSourceGenerationOptions]` to a source-generated context to set the options its `Default` instance uses and the mode the generator works in. The following context writes packing slips in the lowercase, hyphenated names a warehouse system reads, with no XML declaration:
 
 ```csharp
 [XmlSourceGenerationOptions(
+    GenerationMode = XmlSourceGenerationMode.Serialization,
     OmitXmlDeclaration = true,
-    PropertyNamingPolicy = XmlKnownNamingPolicy.CamelCase)]
-[XmlSerializable<Order>]
-public partial class CamelCaseOrderXmlContext : XmlSerializerContext
+    PropertyNamingPolicy = XmlKnownNamingPolicy.KebabCaseLower)]
+[XmlSerializable<PackingSlip>]
+public partial class PackingSlipXmlContext : XmlSerializerContext
 {
 }
 ```
 
-```csharp
-string xml = XmlSerializer.Serialize(CreateOrder(), CamelCaseOrderXmlContext.Default.Order);
-output.WriteLine(xml);
-```
-
-The code produces the following output:
+`XmlSerializer.Serialize(body, slip, PackingSlipXmlContext.Default.PackingSlip)` writes a slip like this one (the line breaks are added here):
 
 ```xml
-<order id="1042"><customer>Ada</customer><Line><quantity>1</quantity><sku>KB-01</sku></Line><Line><quantity>2</quantity><sku>MS-02</sku></Line></order>
+<packing-slip><order-id>1042</order-id>
+<ship-to><street>4100 Harbor Way</street><city>Seattle</city><region>WA</region><postal-code>98134</postal-code></ship-to>
+<item><sku>KB-101</sku><quantity>4</quantity></item>
+</packing-slip>
 ```
 
-The attribute seeds the options of `Default` and of a context created with the parameterless constructor. A context created with `new CamelCaseOrderXmlContext(options)` uses the options you pass instead.
+The attribute seeds the options of `Default` and of a context created with the parameterless constructor. A context created with `new PackingSlipXmlContext(options)` uses the options you pass instead.
 
 The attribute is the counterpart of `JsonSourceGenerationOptionsAttribute` in System.Text.Json. An attribute argument must be a constant, so naming policies are chosen with the `XmlKnownNamingPolicy` enumeration and not with an `XmlNamingPolicy` instance.
 
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/32_UseSourceGeneration.cs)
+[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/33_SourceGenerationModes.cs)
 
 ## Remarks
 
@@ -63,12 +62,7 @@ The values are the default options of the generated context. They apply when the
 When the caller passes an [XmlSerializerOptions](/api-reference/CloudNimble/Text/Xml/XmlSerializerOptions) instance to the constructor, as in
 `new AppXmlContext(options)`, that instance is used as it is and takes precedence over this attribute.
 
-The source generator reads [XmlSourceGenerationOptionsAttribute.AttributeNamingPolicy](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSourceGenerationOptionsAttribute#attributenamingpolicy), [XmlSourceGenerationOptionsAttribute.DefaultIgnoreCondition](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSourceGenerationOptionsAttribute#defaultignorecondition),
-[XmlSourceGenerationOptionsAttribute.DefaultNamespace](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSourceGenerationOptionsAttribute#defaultnamespace), [XmlSourceGenerationOptionsAttribute.DefaultPropertyMapping](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSourceGenerationOptionsAttribute#defaultpropertymapping), [XmlSourceGenerationOptionsAttribute.ElementNamingPolicy](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSourceGenerationOptionsAttribute#elementnamingpolicy),
-[XmlSourceGenerationOptionsAttribute.GenerationMode](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSourceGenerationOptionsAttribute#generationmode), [XmlSourceGenerationOptionsAttribute.IncludeFields](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSourceGenerationOptionsAttribute#includefields),
-[XmlSourceGenerationOptionsAttribute.OmitXmlDeclaration](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSourceGenerationOptionsAttribute#omitxmldeclaration), [XmlSourceGenerationOptionsAttribute.PreferredObjectCreationHandling](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSourceGenerationOptionsAttribute#preferredobjectcreationhandling), [XmlSourceGenerationOptionsAttribute.PropertyNamingPolicy](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSourceGenerationOptionsAttribute#propertynamingpolicy),
-[XmlSourceGenerationOptionsAttribute.RespectNullableAnnotations](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSourceGenerationOptionsAttribute#respectnullableannotations), [XmlSourceGenerationOptionsAttribute.UnknownTypeHandling](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSourceGenerationOptionsAttribute#unknowntypehandling), and [XmlSourceGenerationOptionsAttribute.WriteIndented](/api-reference/CloudNimble/Text/Xml/Serialization/XmlSourceGenerationOptionsAttribute#writeindented).
-It does not read the other properties.
+The source generator reads every property of this attribute.
 
 This attribute is analogous to `JsonSourceGenerationOptionsAttribute` in `System.Text.Json`.
 

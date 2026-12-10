@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status update from Contoso Freight, which writes every value in lowercase words joined by hyphens. -->
+<OrderTracking>
+  <OrderId>1042</OrderId>
+  <Status>ready-to-ship</Status>
+  <Priority>rush</Priority>
+</OrderTracking>

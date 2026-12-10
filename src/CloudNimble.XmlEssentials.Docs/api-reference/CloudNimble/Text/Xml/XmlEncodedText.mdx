@@ -29,51 +29,21 @@ many times without encoding it again.
 
 `XmlEncodedText` holds an element name as UTF-8 bytes, so that a `Utf8XmlWriter` can write the name many times without converting it from a `string` each time. It's the counterpart of `JsonEncodedText`.
 
-Create a value once with `XmlEncodedText.Encode` and keep it in a static field:
+Create a value once with `XmlEncodedText.Encode` and keep it in a static field. The [alarm export](/guides/use-utf8xmlwriter#flush-and-dispose) writes `Alarm`, `Time`, and `Celsius` once for every alarm it streams to a client, so it encodes them once:
 
 ```csharp
-private static readonly XmlEncodedText ItemName = XmlEncodedText.Encode("Item");
+private static readonly XmlEncodedText AlarmName = XmlEncodedText.Encode("Alarm");
 
-private static readonly XmlEncodedText SoldOutName = XmlEncodedText.Encode("SoldOut"u8);
+private static readonly XmlEncodedText CelsiusName = XmlEncodedText.Encode("Celsius");
+
+private static readonly XmlEncodedText TimeName = XmlEncodedText.Encode("Time");
 ```
 
-Then pass it to `Utf8XmlWriter.WriteStartElement` or `Utf8XmlWriter.WriteEmptyElement`:
-
-```csharp
-var buffer = new ArrayBufferWriter<byte>();
-string?[] items = ["Keyboard", "Mouse", null];
-
-using (var writer = new Utf8XmlWriter(buffer, new XmlWriterOptions { OmitXmlDeclaration = true }))
-{
-    writer.WriteStartElement("Items"u8);
-    foreach (var item in items)
-    {
-        if (item is null)
-        {
-            writer.WriteEmptyElement(SoldOutName);
-            continue;
-        }
-
-        writer.WriteStartElement(ItemName);
-        writer.WriteStringValue(item);
-        writer.WriteEndElement();
-    }
-
-    writer.WriteEndElement();
-}
-
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
-output.WriteLine($"{ItemName} is {ItemName.EncodedUtf8Bytes.Length} bytes");
-```
-
-```text
-<Items><Item>Keyboard</Item><Item>Mouse</Item><SoldOut/></Items>
-Item is 4 bytes
-```
+Then pass it where a method takes an element name, such as `WriteStartElement(AlarmName)`, `WriteElementString(TimeName, reading.Time)`, or `WriteElementNumber(CelsiusName, reading.Celsius)`. An element written with an `XmlEncodedText` name is the same element as one written with the name as a `string`.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/25_ManageWriterLifetime.cs)
 
-`Encode` accepts a `string`, a `ReadOnlySpan<char>`, or UTF-8 bytes. `EncodedUtf8Bytes` returns the stored bytes, and `ToString` returns the name as a string.
+`Encode` accepts a `string`, a `ReadOnlySpan<char>`, or UTF-8 bytes. `EncodedUtf8Bytes` returns the stored bytes, and `ToString` returns the name as a string. Encoding doesn't check the name; the writer checks it each time it writes it.
 
 ## Remarks
 

@@ -9,39 +9,57 @@ JSON has an array syntax. XML doesn't: a list is a run of sibling elements, and 
 
 ## Repeated elements without a wrapper
 
-By default, a collection member is written as one element per item, each named after the member. There is no wrapper element.
+By default, a collection member is written as one element per item, each named after the member. There is no wrapper element. That's the shape of an RSS feed, whose `channel` holds one `item` element per entry. This sample reads [*artifacts/feeds/release-notes.rss*](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/artifacts/feeds/release-notes.rss), which has twelve:
 
-```csharp Playlist.cs
-public sealed class Playlist
+```csharp RssChannel.cs
+[XmlRoot("rss")]
+public sealed class RssFeed
 {
-    public string? Name { get; set; }
+    [XmlAttribute]
+    public string? Version { get; set; }
 
-    public List<string> Tracks { get; set; } = [];
+    public RssChannel Channel { get; set; } = new();
+}
+
+public sealed class RssChannel
+{
+    public string? Title { get; set; }
+
+    public string? Link { get; set; }
+
+    public string? Description { get; set; }
+
+    [XmlElement("item")]
+    public List<RssItem> Items { get; set; } = [];
 }
 ```
 
+`RssItem` has `Title`, `Link`, `PubDate`, `Category`, and `Description`. RSS names are camelCase, so the camelCase naming policy maps all of them:
+
 ```csharp Program.cs
-var playlist = new Playlist { Name = "Focus", Tracks = ["Blue in Green", "Naima", "Nardis"] };
-var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n", OmitXmlDeclaration = true };
+var options = new XmlSerializerOptions { PropertyNamingPolicy = XmlNamingPolicy.CamelCase };
 
-string xml = XmlSerializer.Serialize(playlist, options);
-output.WriteLine(xml);
+using FileStream file = File.OpenRead(path);
+RssFeed feed = XmlSerializer.Deserialize<RssFeed>(file, options)
+    ?? throw new InvalidDataException("The file holds a nil feed.");
 
-Playlist? copy = XmlSerializer.Deserialize<Playlist>(xml, options);
-output.WriteLine($"{copy!.Tracks.Count} tracks, last is {copy.Tracks[^1]}");
+output.WriteLine($"{feed.Channel.Title}: {feed.Channel.Items.Count} releases, {feed.Channel.Items.Count(item => item.Category == "Fixes")} of them fixes");
+foreach (RssItem item in feed.Channel.Items.Take(3))
+{
+    output.WriteLine($"  {item.Title}");
+}
 ```
 
 The code produces the following output:
 
 ```text
-<Playlist>
-  <Name>Focus</Name>
-  <Tracks>Blue in Green</Tracks>
-  <Tracks>Naima</Tracks>
-  <Tracks>Nardis</Tracks>
-</Playlist>
-3 tracks, last is Nardis
+Contoso Inventory release notes: 12 releases, 5 of them fixes
+  4.2.0: Barcode scanning on Android
+  4.1.3: Fixes rounding in stock valuation
+  4.1.2: Faster warehouse search
 ```
+
+`[XmlElement("item")]` names the repeated elements; without it they would be named after the property, `<Items>`. Elements the types don't map, such as `language`, `guid`, and `lastBuildDate`, are skipped.
 
 <Note>
 This default differs from `System.Xml.Serialization.XmlSerializer`, which wraps a collection in an element named after the member and names each item after its type. If you're matching XML produced by that serializer, set `DefaultCollectionMapping` to `XmlCollectionMapping.Wrapped` to wrap every collection that has no mapping attribute, or add `[XmlArray]` to one member as shown in the next section. See [Migrate from XmlSerializer](/guides/migrate/from-xmlserializer).
@@ -199,35 +217,30 @@ var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
 output.WriteLine(XmlSerializer.Serialize(new Playlist { Name = "Empty", Tracks = [] }, options));
 output.WriteLine(XmlSerializer.Serialize(new Album { Title = "Empty", Tracks = [] }, options));
 output.WriteLine(XmlSerializer.Serialize(new Album { Title = "Null", Tracks = null }, options));
-
-Album? empty = XmlSerializer.Deserialize<Album>("<Album><Title>Empty</Title><Tracks /></Album>");
-output.WriteLine($"Wrapped and empty: {empty!.Tracks?.Count.ToString() ?? "null"}");
-
-Album? missing = XmlSerializer.Deserialize<Album>("<Album><Title>Missing</Title></Album>");
-output.WriteLine($"Wrapper missing: {missing!.Tracks?.Count.ToString() ?? "null"}");
 ```
 
-The code produces the following output:
+`Playlist` has a `Name` and an unwrapped `List<string> Tracks`. The code produces the following output:
 
 ```text
 <Playlist><Name>Empty</Name></Playlist>
 <Album><Title>Empty</Title><Tracks/></Album>
 <Album><Title>Null</Title><Tracks xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:nil="true"/></Album>
-Wrapped and empty: 0
-Wrapper missing: null
 ```
 
-| Value | Without a wrapper | With `[XmlArray]` |
-| --- | --- | --- |
-| Has items | One element per item | The wrapper, with one element per item |
-| Empty | Nothing | An empty wrapper, `<Tracks/>` |
-| `null` | Nothing | A wrapper marked `xsi:nil="true"` |
+| Value | Written without a wrapper | Written with `[XmlArray]` | `[XmlArray]` member read back |
+| --- | --- | --- | --- |
+| Has items | One element per item | The wrapper, with one element per item | A collection with the items |
+| Empty | Nothing | An empty wrapper, `<Tracks/>` | An empty collection |
+| `null` | Nothing | A wrapper marked `xsi:nil="true"` | `null` |
 
 When the XML has no element for a collection member, the serializer doesn't touch the member. It keeps whatever the type's initializer or constructor gave it. `Playlist.Tracks` is initialized to an empty list, so an unwrapped empty list reads back as empty. If the property had no initializer, it would read back as `null`.
 
-One option changes the `null` row for a wrapped collection:
+Two settings change the `null` row for a wrapped collection:
 
 - With an ignore condition of `WhenWritingNull`, `WhenWritingNullReference`, or `WhenWritingDefault`, on the member or as `DefaultIgnoreCondition`, a `null` wrapped collection is left out.
+- With `[XmlArray(IsNullable = false)]`, the wrapper is never nil: a `null` collection is left out, and a wrapper marked `xsi:nil="true"` is refused when it is read. On a `required` member, the collection can't be `null`, and the writer refuses one.
+
+`required` and `IsNullable` answer separate questions about the wrapper: whether it must be present, and whether it may be nil. See [Say whether an element may be nil](/guides/null-and-nil#say-whether-an-element-may-be-nil).
 
 A `null` item inside a collection is written as an element marked `xsi:nil="true"` and reads back as `null`.
 
@@ -248,43 +261,58 @@ public sealed class AppSettings
 }
 ```
 
+An application's settings file, [*artifacts/config/appsettings.xml*](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/artifacts/config/appsettings.xml), has that shape. This sample reads it, prints every setting, changes one, and saves the file:
+
 ```csharp Program.cs
-var settings = new AppSettings
+var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n" };
+
+AppSettings settings;
+using (FileStream file = File.OpenRead(path))
 {
-    Application = "Storefront",
-    Values = new Dictionary<string, string>
-    {
-        ["Theme"] = "dark",
-        ["PageSize"] = "20",
-        ["Support email"] = "help@contoso.example",
-    },
-};
+    settings = XmlSerializer.Deserialize<AppSettings>(file, options)
+        ?? throw new InvalidDataException("The file holds nil settings.");
+}
 
-var options = new XmlSerializerOptions { WriteIndented = true, NewLine = "\n", OmitXmlDeclaration = true };
+foreach ((string key, string value) in settings.Values)
+{
+    output.WriteLine($"{key} = {value}");
+}
 
-string xml = XmlSerializer.Serialize(settings, options);
-output.WriteLine(xml);
-
-AppSettings? copy = XmlSerializer.Deserialize<AppSettings>(xml, options);
-output.WriteLine($"{copy!.Values.Count} values, support email is {copy.Values["Support email"]}");
+settings.Values["Theme"] = "light";
+using (FileStream file = File.Create(path))
+{
+    XmlSerializer.Serialize(file, settings, options);
+}
 ```
 
 The code produces the following output:
 
 ```text
+Theme = dark
+PageSize = 20
+Currency = USD
+CheckoutTimeoutSeconds = 900
+Support email = help@contoso.example
+```
+
+The file now contains:
+
+```xml appsettings.xml
+<?xml version="1.0" encoding="utf-8"?>
 <AppSettings>
   <Application>Storefront</Application>
   <Values>
-    <Theme>dark</Theme>
+    <Theme>light</Theme>
     <PageSize>20</PageSize>
+    <Currency>USD</Currency>
+    <CheckoutTimeoutSeconds>900</CheckoutTimeoutSeconds>
     <Key>Support email</Key>
     <Value>help@contoso.example</Value>
   </Values>
 </AppSettings>
-3 values, support email is help@contoso.example
 ```
 
-`Support email` has a space, so it can't be an element name and is written as a pair. All three entries read back.
+`Support email` has a space, so it can't be an element name and is written as a pair. Every entry is read, and written back in the order it was read.
 
 The rules for the two forms are:
 
@@ -312,72 +340,19 @@ var options = new XmlSerializerOptions
 
 string xml = XmlSerializer.Serialize(settings, options);
 output.WriteLine(xml);
-
-AppSettings? copy = XmlSerializer.Deserialize<AppSettings>(xml, options);
-output.WriteLine($"Keys read back: {string.Join(", ", copy!.Values.Keys)}");
 ```
 
 The code produces the following output:
 
 ```text
 <AppSettings><Application>Storefront</Application><Values><pageSize>20</pageSize></Values></AppSettings>
-Keys read back: pageSize
 ```
 
-A policy can't be reversed, so the keys you read are the keys in the XML. `PageSize` went out and `pageSize` came back. Use a key policy only when the reader of the XML expects the converted names. The same applies to `PropertyNamingPolicy`, which changes dictionary keys too unless you set `DictionaryKeyPolicy`.
+A policy can't be reversed, so the keys you read are the keys in the XML: reading this document gives the key `pageSize`, not `PageSize`. Use a key policy only when the reader of the XML expects the converted names. The same applies to `PropertyNamingPolicy`, which changes dictionary keys too unless you set `DictionaryKeyPolicy`.
 
 ## Collection types
 
-Any type that implements `IEnumerable<T>` can be written, apart from `string` and `byte[]`: a `byte[]` is one base64 value, not a list. Reading is narrower, because the serializer has to create the collection.
-
-```csharp StockReport.cs
-public sealed class StockReport
-{
-    public int[]? Counts { get; set; }
-
-    public IEnumerable<string>? Warehouses { get; set; }
-
-    public IReadOnlyList<string>? Skus { get; set; }
-
-    public HashSet<string>? Tags { get; set; }
-
-    public Collection<string>? Notes { get; set; }
-}
-```
-
-```csharp Program.cs
-var report = new StockReport
-{
-    Counts = [12, 7],
-    Warehouses = ["SEA-2", "PDX-1"],
-    Skus = ["KB-101", "MS-220"],
-    Tags = ["weekly"],
-    Notes = ["Recount MS-220"],
-};
-
-var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-
-string xml = XmlSerializer.Serialize(report, options);
-output.WriteLine(xml);
-
-StockReport? copy = XmlSerializer.Deserialize<StockReport>(xml, options);
-output.WriteLine($"Counts: {copy!.Counts!.Length}");
-output.WriteLine($"Warehouses is a List<string>: {copy.Warehouses is List<string>}");
-output.WriteLine($"Skus is a List<string>: {copy.Skus is List<string>}");
-output.WriteLine($"Tags: {copy.Tags!.Count}");
-output.WriteLine($"Notes: {copy.Notes!.Count}");
-```
-
-The code produces the following output:
-
-```text
-<StockReport><Counts>12</Counts><Counts>7</Counts><Warehouses>SEA-2</Warehouses><Warehouses>PDX-1</Warehouses><Skus>KB-101</Skus><Skus>MS-220</Skus><Tags>weekly</Tags><Notes>Recount MS-220</Notes></StockReport>
-Counts: 2
-Warehouses is a List<string>: True
-Skus is a List<string>: True
-Tags: 1
-Notes: 1
-```
+Any type that implements `IEnumerable<T>` can be written, apart from `string` and `byte[]`: a `byte[]` is one base64 value, not a list. Reading is narrower, because the serializer has to create the collection. A member declared as an interface is read into the class in the second column, so a member declared as `IEnumerable<string>` holds a `List<string>` after reading:
 
 | Declared type | Read as |
 | --- | --- |
@@ -453,12 +428,7 @@ var lines = new List<InvoiceLine>
     new() { Sku = "MS-220", Quantity = 1 },
 };
 
-string xml = XmlSerializer.Serialize(lines, options);
-output.WriteLine(xml);
-
-List<InvoiceLine>? copy = XmlSerializer.Deserialize<List<InvoiceLine>>(xml, options);
-output.WriteLine($"{copy!.Count} lines");
-
+output.WriteLine(XmlSerializer.Serialize(lines, options));
 output.WriteLine(XmlSerializer.Serialize(new[] { 1, 2, 3 }, options));
 output.WriteLine(XmlSerializer.Serialize(new Dictionary<string, int> { ["Width"] = 4, ["Height"] = 3 }, options));
 ```
@@ -467,7 +437,6 @@ The code produces the following output:
 
 ```text
 <ArrayOfInvoiceLine><InvoiceLine><Sku>KB-101</Sku><Quantity>2</Quantity></InvoiceLine><InvoiceLine><Sku>MS-220</Sku><Quantity>1</Quantity></InvoiceLine></ArrayOfInvoiceLine>
-2 lines
 <ArrayOfInt><int>1</int><int>2</int><int>3</int></ArrayOfInt>
 <DictionaryOfStringInt32><Width>4</Width><Height>3</Height></DictionaryOfStringInt32>
 ```

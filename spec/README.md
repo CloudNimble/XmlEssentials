@@ -10,7 +10,7 @@ This directory is the implementation contract for **XmlEssentials**.
 | Assembly | `CloudNimble.XmlEssentials` |
 | Namespace | `CloudNimble.Text.Xml` |
 | High-level type | `XmlSerializer` (static, STJ-shaped) |
-| BCL XML | **Zero** dependency, including internally |
+| BCL XML | **Zero** dependency in the runtime library, including internally. The source generator reads `.xsd` files with `System.Xml.Linq` at compile time ([K3](01-identity-and-decisions.md#key-decisions)) |
 | Home | This repo. Not EasyAF. Not ModernXmlSerializer. |
 | Scaffold | `src/CloudNimble.XmlEssentials.slnx` and `src/CloudNimble.XmlEssentials.Docs/` already exist. |
 
@@ -56,6 +56,8 @@ using CloudNimble.Text.Xml.Serialization;
 | [26-expanded-encoding-support.md](26-expanded-encoding-support.md) | Reading UTF-16, UTF-32, US-ASCII and ISO-8859-1, and converting to UTF-8: design and task list |
 | [27-modifiers.md](27-modifiers.md) | Contract modifiers (`DefaultXmlTypeInfoResolver.Modifiers`, `WithAddedModifier`): design, public API, task list |
 | [28-typed-first.md](28-typed-first.md) | Typed first: the rule that code is generic wherever it can be, what is still untyped, and the plan to move it |
+| [29-diagnostic-ids.md](29-diagnostic-ids.md) | Diagnostic ids: the `XMLESS` number bands and their sub-bands, the rules for allocating and retiring an id, and the register |
+| [30-common-format-models.md](30-common-format-models.md) | **Brainstorm, not approved or planned.** Built-in models for common XML formats (RSS, podcast, sitemap, Atom, OPML, ...): value, ranking, packaging options |
 
 ## How to read the spec
 

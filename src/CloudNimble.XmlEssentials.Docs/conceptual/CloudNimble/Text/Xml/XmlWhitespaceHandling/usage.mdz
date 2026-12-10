@@ -1,4 +1,4 @@
-Set `XmlReaderOptions.WhitespaceHandling` to choose what a `Utf8XmlReader` does with text that is only white space and sits between elements. That's the indentation of a formatted document.
+Set `XmlReaderOptions.WhitespaceHandling` to choose what a `Utf8XmlReader` does with text that is only white space and sits between elements. That's the indentation of a formatted document. `XmlDocumentOptions.WhitespaceHandling` makes the same choice for `XmlDocument`.
 
 | Value | The reader |
 | --- | --- |
@@ -8,43 +8,4 @@ Set `XmlReaderOptions.WhitespaceHandling` to choose what a `Utf8XmlReader` does 
 
 White-space-only text that is content is reported under every setting: the whole content of an element (`<Code> </Code>`), text after other text or a CDATA section in the same element (mixed content), and anything inside an element where `xml:space="preserve"` is in force.
 
-With the default, the document below produces three `Text` tokens for the indentation inside `Order`. With `Insignificant`, they're gone:
-
-```csharp
-var xml = "<?xml-stylesheet href=\"order.xsl\"?>\n<Order>\n  <!-- rush -->\n  <Note><![CDATA[a < b]]></Note>\n</Order>"u8;
-
-output.WriteLine("Default options:");
-PrintTokens(xml, new XmlReaderOptions(), output);
-
-var dataOnly = new XmlReaderOptions
-{
-    CommentHandling = XmlCommentHandling.Skip,
-    WhitespaceHandling = XmlWhitespaceHandling.Insignificant,
-};
-
-output.WriteLine("Comments skipped and white space insignificant:");
-PrintTokens(xml, dataOnly, output);
-```
-
-```text
-Default options:
-  ProcessingInstruction target=xml-stylesheet data="href="order.xsl""
-  StartElement Order
-  Text "\n  "
-  Comment " rush "
-  Text "\n  "
-  StartElement Note
-  CData "a < b"
-  EndElement Note
-  Text "\n"
-  EndElement Order
-Comments skipped and white space insignificant:
-  ProcessingInstruction target=xml-stylesheet data="href="order.xsl""
-  StartElement Order
-  StartElement Note
-  CData "a < b"
-  EndElement Note
-  EndElement Order
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/21_ReadMarkupAndHandleErrors.cs)
+The default keeps the indentation so that a document you read and write back keeps its layout. `Insignificant` is the setting for a document you write in a layout of your own: [the minify sample](/guides/use-xmldocument#write-a-document) parses a purchase order with it and writes the file back on one line, and [the payload sample](/guides/use-xmldocument#write-one-element) parses a SOAP response with it and writes the payload indented by the writer.

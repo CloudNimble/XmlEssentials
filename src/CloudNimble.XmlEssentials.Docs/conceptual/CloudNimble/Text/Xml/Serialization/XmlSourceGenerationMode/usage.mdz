@@ -1,9 +1,12 @@
 Set the mode with the `GenerationMode` property of `[XmlSourceGenerationOptions]` on a context. It applies to every type of the context. To give one listed type another mode, set `GenerationMode` on its `[XmlSerializable<T>]` attribute.
 
 ```csharp
-[XmlSourceGenerationOptions(GenerationMode = XmlSourceGenerationMode.Metadata)]
-[XmlSerializable<Order>]
-public partial class MetadataOrderXmlContext : XmlSerializerContext
+[XmlSourceGenerationOptions(
+    GenerationMode = XmlSourceGenerationMode.Serialization,
+    OmitXmlDeclaration = true,
+    PropertyNamingPolicy = XmlKnownNamingPolicy.KebabCaseLower)]
+[XmlSerializable<PackingSlip>]
+public partial class PackingSlipXmlContext : XmlSerializerContext
 {
 }
 ```
@@ -18,40 +21,34 @@ Combining `Metadata` and `Serialization` gives the same result as `Default`.
 
 The metadata describes the constructor and the members of a type: `XmlObjectInfoValues<T>`, `XmlPropertyInfoValues<TDeclaring, TValue>`, and `XmlParameterInfoValues`. The serializer reads and writes from it with the engine the reflection resolver uses, so every option, converter, and attribute has the same effect. The write fast path is a method that writes the type directly. It's used when the options agree with what `[XmlSourceGenerationOptions]` declares. Every mode is safe for trimming and Native AOT.
 
-The following example writes and reads the same order with a context generated in each mode:
+The following example reads a purchase order with a context in the `Default` mode and writes the warehouse a packing slip with the `Serialization` context above, which only writes:
 
 ```csharp
-XmlTypeInfo<Order> both = OrderXmlContext.Default.Order;
-XmlTypeInfo<Order> metadata = MetadataOrderXmlContext.Default.Order;
-XmlTypeInfo<Order> serialization = SerializationOrderXmlContext.Default.Order;
+PurchaseOrder order = XmlSerializer.Deserialize(File.ReadAllBytes(orderPath), OrdersXmlContext.Default.PurchaseOrder)
+    ?? throw new InvalidDataException("The file holds a nil order.");
 
-var order = new Order { Id = 7, Customer = "Grace" };
-string xml = XmlSerializer.Serialize(order, both);
-output.WriteLine($"Default:       {xml}");
-output.WriteLine($"Metadata:      {XmlSerializer.Serialize(order, metadata)}");
-output.WriteLine($"Serialization: {XmlSerializer.Serialize(order, serialization)}");
+var slip = new PackingSlip
+{
+    OrderId = order.Id,
+    ShipTo = order.ShipTo,
+    Items = [.. order.Lines.Select(line => new PackingSlipItem { Sku = line.Sku, Quantity = line.Quantity })],
+};
 
-output.WriteLine($"Default:       {both.Properties.Count} properties, reads {XmlSerializer.Deserialize(xml, both)!.Customer}");
-output.WriteLine($"Metadata:      {metadata.Properties.Count} properties, reads {XmlSerializer.Deserialize(xml, metadata)!.Customer}");
-try
-{
-    XmlSerializer.Deserialize(xml, serialization);
-}
-catch (InvalidOperationException ex)
-{
-    output.WriteLine($"Serialization: {serialization.Properties.Count} properties, {ex.Message}");
-}
+XmlSerializer.Serialize(body, slip, PackingSlipXmlContext.Default.PackingSlip);
 ```
 
-The code produces the following output:
+For `artifacts/orders/purchase-order.xml`, the body holds the following document (the line breaks are added here; the body has none):
 
-```text
-Default:       <?xml version="1.0" encoding="utf-8"?><Order Id="7"><Customer>Grace</Customer></Order>
-Metadata:      <?xml version="1.0" encoding="utf-8"?><Order Id="7"><Customer>Grace</Customer></Order>
-Serialization: <?xml version="1.0" encoding="utf-8"?><Order Id="7"><Customer>Grace</Customer></Order>
-Default:       3 properties, reads Grace
-Metadata:      3 properties, reads Grace
-Serialization: 0 properties, The type info for 'CloudNimble.XmlEssentials.Samples.Models.Advanced.Order' was generated in XmlSourceGenerationMode.Serialization, which provides no property metadata. It can only write a type that has a write fast path, with the options it was compiled for. Use XmlSourceGenerationMode.Default or XmlSourceGenerationMode.Metadata.
+```xml
+<packing-slip><order-id>1042</order-id>
+<ship-to><street>4100 Harbor Way</street><city>Seattle</city><region>WA</region><postal-code>98134</postal-code></ship-to>
+<item><sku>KB-101</sku><quantity>4</quantity></item>
+<item><sku>MS-220</sku><quantity>4</quantity></item>
+<item><sku>MN-270</sku><quantity>2</quantity></item>
+<item><sku>DK-310</sku><quantity>2</quantity></item>
+<item><sku>HS-115</sku><quantity>3</quantity></item>
+<item><sku>CB-005</sku><quantity>6</quantity></item>
+</packing-slip>
 ```
 
 The names and the modes match `JsonSourceGenerationMode` in System.Text.Json. For a comparison of the modes, see [Source-generation modes](/guides/source-generation-modes).

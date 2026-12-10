@@ -1,148 +1,74 @@
-### Parse a document and write it back
-
-`WriteTo` writes what was parsed, comments included. This document is already spelled the way the writer spells XML, so it comes back identical.
+### Parse a file and read values by name
 
 ```csharp
-const string xml = """<?xml version="1.0" encoding="utf-8"?><!-- exported nightly --><c:Catalog xmlns:c="urn:example:catalog" updated="2026-03-14"><c:Product sku="KB-1">Keyboard</c:Product><c:Discontinued></c:Discontinued><c:Spare/></c:Catalog>""";
+using XmlDocument settings = XmlDocument.Parse(File.ReadAllBytes(path));
+XmlElement values = settings.RootElement.GetChild("Values");
 
-using XmlDocument document = XmlDocument.Parse(xml);
-
-var buffer = new ArrayBufferWriter<byte>();
-using (var writer = new Utf8XmlWriter(buffer))
-{
-    document.WriteTo(writer);
-}
-
-string written = Encoding.UTF8.GetString(buffer.WrittenSpan);
-output.WriteLine(written);
-output.WriteLine($"Same as the input: {written == xml}");
+output.WriteLine($"Theme: {values.GetChild("Theme").GetString()}");
+output.WriteLine($"Page size: {values.GetChild("PageSize").GetInt32()}");
 ```
 
-The code produces the following output:
-
-```xml
-<?xml version="1.0" encoding="utf-8"?><!-- exported nightly --><c:Catalog xmlns:c="urn:example:catalog" updated="2026-03-14"><c:Product sku="KB-1">Keyboard</c:Product><c:Discontinued></c:Discontinued><c:Spare/></c:Catalog>
-Same as the input: True
-```
-
-### See what a round trip normalizes
-
-A round trip preserves the content, the comments, and the indentation inside the root element. It isn't byte for byte when the input spells something differently from the writer.
-
-```csharp
-const string xml =
-    "<?xml version='1.0'?>\r\n" +
-    "<!-- exported nightly -->\r\n" +
-    "<Order  id='1042'   status=\"open\">\r\n" +
-    "  <!-- rush -->\r\n" +
-    "  <Item>Keyboard &#65;</Item>\r\n" +
-    "  <Notes />\r\n" +
-    "</Order>\r\n";
-
-using XmlDocument document = XmlDocument.Parse(xml);
-
-var buffer = new ArrayBufferWriter<byte>();
-using (var writer = new Utf8XmlWriter(buffer, new XmlWriterOptions { NewLine = "\n" }))
-{
-    document.WriteTo(writer);
-}
-
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan).Replace("\r", "\\r"));
-```
-
-The code produces the following output:
-
-```xml
-<?xml version="1.0" encoding="utf-8"?><!-- exported nightly --><Order id="1042" status="open">
-  <!-- rush -->
-  <Item>Keyboard A</Item>
-  <Notes/>
-</Order>
-```
-
-The comments and the indentation inside `Order` are kept. The white space outside the root element is dropped, the declaration and the attribute quotes are written the writer's way, and `&#65;` is written as `A`. The white space inside a tag isn't kept: the attributes follow `XmlWriterOptions.AttributeStyle`, and the empty-element tag follows `EmptyElementStyle`, so with the defaults `<Notes />` becomes `<Notes/>`. The line ends follow `NewLine`, which the sample sets to `"\n"`, so the CRLF of the input becomes LF.
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/28_WriteAndConvertXmlDocument.cs)
-
-### Parse one element at a time from a reader
-
-`ParseValue` reads the element a `Utf8XmlReader` is on and leaves the reader on its end tag, so only one record is in memory at a time.
-
-```csharp
-ReadOnlySpan<byte> feed = """
-    <Feed>
-      <Entry id="1"><Title>First post</Title></Entry>
-      <Entry id="2"><Title>Second post</Title></Entry>
-    </Feed>
-    """u8;
-
-var reader = new Utf8XmlReader(feed);
-while (reader.Read())
-{
-    if (reader.TokenType is XmlTokenType.StartElement && reader.LocalNameEquals("Entry"u8))
-    {
-        using XmlDocument entry = XmlDocument.ParseValue(ref reader);
-        XmlElement root = entry.RootElement;
-        output.WriteLine($"{root.GetAttribute("id").GetInt32()}: {root.GetChild("Title").GetString()}");
-    }
-}
-```
-
-The code produces the following output:
+For `artifacts/config/appsettings.xml`, the code produces the following output:
 
 ```text
-1: First post
-2: Second post
-```
-
-### Test input without an exception
-
-```csharp
-var options = new XmlDocumentOptions();
-
-if (XmlDocument.TryParse("<Order><Item>Keyboard</Item></Order>"u8, options, out XmlDocument? document))
-{
-    using (document)
-    {
-        output.WriteLine($"Parsed: {document!.RootElement.LocalName}");
-    }
-}
-
-if (!XmlDocument.TryParse("<Order><Item>Keyboard</Order>"u8, options, out XmlDocument? broken))
-{
-    output.WriteLine($"Not well formed: document is null: {broken is null}");
-}
-```
-
-The code produces the following output:
-
-```text
-Parsed: Order
-Not well formed: document is null: True
-```
-
-### Read the XML declaration
-
-```csharp
-using (XmlDocument document = XmlDocument.Parse("""<?xml version="1.1" encoding="UTF-8" standalone="yes"?><Order/>"""))
-{
-    if (document.Declaration is { } declaration)
-    {
-        output.WriteLine($"version {declaration.Version}, encoding {declaration.Encoding}, standalone {declaration.Standalone}");
-    }
-}
-
-using (XmlDocument document = XmlDocument.Parse("<Order/>"))
-{
-    output.WriteLine($"has a declaration: {document.Declaration.HasValue}");
-}
-```
-
-The code produces the following output:
-
-```text
-version 1.1, encoding utf-8, standalone True
-has a declaration: False
+Theme: dark
+Page size: 20
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/26_ParseWithXmlDocument.cs)
+
+### Parse one element at a time from a reader
+
+`ParseValue` reads the element a `Utf8XmlReader` is on and leaves the reader on its end tag, so only one record is in memory as a tree at a time. The sample lists the fixes in a feed of release notes.
+
+```csharp
+var reader = new Utf8XmlReader(File.ReadAllBytes(path));
+while (reader.Read())
+{
+    if (reader.TokenType is not XmlTokenType.StartElement || !reader.LocalNameEquals("item"u8))
+    {
+        continue;
+    }
+
+    using XmlDocument item = XmlDocument.ParseValue(ref reader);
+    if (item.RootElement.GetChild("category").GetString() == "Fixes")
+    {
+        output.WriteLine(item.RootElement.GetChild("title").GetString());
+    }
+}
+```
+
+For `artifacts/feeds/release-notes.rss`, the code produces the following output:
+
+```text
+4.1.3: Fixes rounding in stock valuation
+4.1.1: Fixes the export of empty bins
+4.0.2: Fixes sign-in with single sign-on
+4.0.1: Fixes the date picker in Safari
+3.8.1: Fixes CSV import of quoted fields
+```
+
+[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/26_ParseWithXmlDocument.cs)
+
+### Write a document back
+
+`WriteTo` writes what was parsed: the declaration, the comments, and the white space between elements that the options kept. The sample parses a file without its indentation and writes it back on one line.
+
+```csharp
+var dropIndentation = new XmlDocumentOptions { WhitespaceHandling = XmlWhitespaceHandling.Insignificant };
+using XmlDocument document = XmlDocument.Parse(File.ReadAllBytes(path), dropIndentation);
+
+using FileStream file = File.Create(path);
+using var writer = new Utf8XmlWriter(file);
+document.WriteTo(writer);
+```
+
+For a copy of `artifacts/orders/purchase-order.xml`, the file now starts like this, all on one line:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?><PurchaseOrder><Id>1042</Id><Customer>Contoso Pharmacy</Customer><Placed>2026-03-14</Placed><ShipTo><Street>4100 Harbor Way</Street>
+```
+
+A round trip with the default options keeps the content, the comments, and the indentation inside the root element. It isn't byte for byte when the input spells something differently from the writer: see [What a round trip keeps](/guides/use-xmldocument#what-a-round-trip-keeps).
+
+[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/28_WriteAndConvertXmlDocument.cs)

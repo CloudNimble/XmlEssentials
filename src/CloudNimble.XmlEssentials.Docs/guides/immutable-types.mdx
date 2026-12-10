@@ -17,24 +17,22 @@ A positional record works with no attributes and no options. The serializer matc
 public sealed record Temperature(double Degrees, string Unit);
 ```
 
+A building controller keeps its setpoint in [*artifacts/config/setpoint.xml*](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/artifacts/config/setpoint.xml): `<Temperature><Unit>C</Unit><Degrees>21.5</Degrees></Temperature>`.
+
 ```csharp Program.cs
-var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
+using FileStream file = File.OpenRead(path);
+Temperature? setpoint = XmlSerializer.Deserialize<Temperature>(file);
 
-string xml = XmlSerializer.Serialize(new Temperature(21.5, "C"), options);
-output.WriteLine(xml);
-
-Temperature? copy = XmlSerializer.Deserialize<Temperature>(xml, options);
-output.WriteLine(copy == new Temperature(21.5, "C"));
+output.WriteLine(setpoint);
 ```
 
 The code produces the following output:
 
 ```text
-<Temperature><Degrees>21.5</Degrees><Unit>C</Unit></Temperature>
-True
+Temperature { Degrees = 21.5, Unit = C }
 ```
 
-Elements may appear in any order. The serializer holds the values until it reaches the end tag, then calls the constructor. A record can also have ordinary properties besides its positional ones. Those are set after the constructor runs.
+Elements may appear in any order: the file has `Unit` first. The serializer holds the values until it reaches the end tag, then calls the constructor. A record can also have ordinary properties besides its positional ones. Those are set after the constructor runs.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/11_ImmutableTypes.cs)
 
@@ -60,44 +58,20 @@ public sealed class Measurement
 The parameter `name` fills the property `Name` with the default options:
 
 ```csharp Program.cs
-const string xml = "<Measurement><Name>Voltage</Name><Value>230</Value></Measurement>";
+using FileStream file = File.OpenRead(path);
+Measurement measurement = XmlSerializer.Deserialize<Measurement>(file)
+    ?? throw new InvalidDataException("The file holds a nil measurement.");
 
-Measurement? measurement = XmlSerializer.Deserialize<Measurement>(xml);
-
-output.WriteLine($"{measurement!.Name} = {measurement.Value}");
+output.WriteLine($"{measurement.Name} = {measurement.Value}");
 ```
 
-The code produces the following output:
+For [*artifacts/telemetry/voltage.xml*](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/artifacts/telemetry/voltage.xml), `<Measurement><Name>Voltage</Name><Value>230</Value></Measurement>`, the code produces the following output:
 
 ```text
 Voltage = 230
 ```
 
-The case of a parameter never matters. The case of an element or attribute name in the document does, unless you set `PropertyNameCaseInsensitive`:
-
-```csharp Program.cs
-const string xml = "<Measurement><name>Voltage</name><value>230</value></Measurement>";
-var options = new XmlSerializerOptions { PropertyNameCaseInsensitive = true };
-
-Measurement? measurement = XmlSerializer.Deserialize<Measurement>(xml, options);
-output.WriteLine($"{measurement!.Name} = {measurement.Value}");
-
-try
-{
-    XmlSerializer.Deserialize<Measurement>(xml);
-}
-catch (XmlException ex)
-{
-    output.WriteLine(ex.Message);
-}
-```
-
-The code produces the following output:
-
-```text
-Voltage = 230
-The required constructor parameter 'Name' is missing. Path: /Measurement | LineNumber: 1 | BytePositionInLine: 66.
-```
+The case of a parameter never matters. The case of an element or attribute name in the document does, unless you set `PropertyNameCaseInsensitive`: without it, a document that says `<name>` instead of `<Name>` is rejected with `The required constructor parameter 'Name' is missing.`
 
 If two members differ only by case, each takes the parameter that is spelled exactly like it.
 
@@ -127,22 +101,20 @@ public sealed class DateRange
 ```
 
 ```csharp Program.cs
-var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-var week = new DateRange(new DateOnly(2026, 3, 9), days: 7);
+using FileStream file = File.OpenRead(path);
+DateRange window = XmlSerializer.Deserialize<DateRange>(file)
+    ?? throw new InvalidDataException("The file holds a nil date range.");
 
-string xml = XmlSerializer.Serialize(week, options);
-output.WriteLine(xml);
-
-DateRange? copy = XmlSerializer.Deserialize<DateRange>(xml, options);
-output.WriteLine($"{copy!.Start:yyyy-MM-dd} to {copy.End:yyyy-MM-dd}");
+output.WriteLine($"Closed from {window.Start:yyyy-MM-dd} to {window.End:yyyy-MM-dd}");
 ```
 
-The code produces the following output:
+For [*artifacts/maintenance/window.xml*](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/artifacts/maintenance/window.xml), `<DateRange><Start>2026-03-09</Start><End>2026-03-15</End></DateRange>`, the code produces the following output:
 
 ```text
-<DateRange><Start>2026-03-09</Start><End>2026-03-15</End></DateRange>
-2026-03-09 to 2026-03-15
+Closed from 2026-03-09 to 2026-03-15
 ```
+
+The serializer called the `(start, end)` constructor. The `(start, days)` constructor is for your own code, and serializing a range made with it writes the same `Start` and `End` elements.
 
 Each parameter of the marked constructor must match a serialized member, by the member's C# name or by its XML name and without regard to case, unless the parameter has a default value. If one doesn't, the serializer throws a `NotSupportedException` the first time it uses the type, for serializing as well as deserializing.
 
@@ -173,23 +145,21 @@ public sealed class ConnectionSettings
 ```
 
 ```csharp Program.cs
-ConnectionSettings? full = XmlSerializer.Deserialize<ConnectionSettings>(
-    "<ConnectionSettings><Host>db.contoso.example</Host><Port>6432</Port></ConnectionSettings>");
-output.WriteLine($"{full!.Host}:{full.Port}");
+using FileStream file = File.OpenRead(path);
+ConnectionSettings settings = XmlSerializer.Deserialize<ConnectionSettings>(file)
+    ?? throw new InvalidDataException("The file holds nil settings.");
 
-ConnectionSettings? partial = XmlSerializer.Deserialize<ConnectionSettings>(
-    "<ConnectionSettings><Host>db.contoso.example</Host></ConnectionSettings>");
-output.WriteLine($"{partial!.Host}:{partial.Port}");
+output.WriteLine($"{settings.Host}:{settings.Port}");
 ```
 
-The code produces the following output:
+For *artifacts/config/connection.xml*, which sets both, and *artifacts/config/connection-default-port.xml*, which sets only `Host`, the code produces the following output:
 
 ```text
 db.contoso.example:6432
 db.contoso.example:5432
 ```
 
-A property that isn't in the XML keeps its initializer, so `Port` is `5432` in the second object. To make a member mandatory instead, add the `required` modifier. See [Require properties](/guides/required-properties).
+A property that isn't in the XML keeps its initializer, so `Port` is `5432` for the second file. To make a member mandatory instead, add the `required` modifier. See [Require properties](/guides/required-properties).
 
 ## Structs
 
@@ -200,21 +170,19 @@ public readonly record struct GeoPoint(double Latitude, double Longitude);
 ```
 
 ```csharp Program.cs
-var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
+using FileStream file = File.OpenRead(path);
+GeoPoint office = XmlSerializer.Deserialize<GeoPoint>(file);
 
-string xml = XmlSerializer.Serialize(new GeoPoint(47.5, -122.25), options);
-output.WriteLine(xml);
-
-GeoPoint copy = XmlSerializer.Deserialize<GeoPoint>(xml, options);
-output.WriteLine(copy == new GeoPoint(47.5, -122.25));
+output.WriteLine(office);
 ```
 
-The code produces the following output:
+For *artifacts/config/office-location.xml*, `<GeoPoint><Latitude>47.6062</Latitude><Longitude>-122.3321</Longitude></GeoPoint>`, the code produces the following output:
 
 ```text
-<GeoPoint><Latitude>47.5</Latitude><Longitude>-122.25</Longitude></GeoPoint>
-True
+GeoPoint { Latitude = 47.6062, Longitude = -122.3321 }
 ```
+
+For a value type, `Deserialize<T>` returns the value itself, so there is no `null` to check.
 
 ## What to watch for
 

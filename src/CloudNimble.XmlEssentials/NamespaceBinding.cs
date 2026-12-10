@@ -32,6 +32,15 @@ namespace CloudNimble.Text.Xml
         public int PrefixStart { get; }
 
         /// <summary>
+        /// Gets the <see cref="XmlNameHash"/> of the URI, taken once when the binding is declared.
+        /// </summary>
+        /// <remarks>
+        /// Two attributes with one local name are compared by namespace only when their namespace hashes match, so a start
+        /// tag is never made to compare long namespace names that differ.
+        /// </remarks>
+        public int UriHash { get; }
+
+        /// <summary>
         /// Gets the URI length in bytes.
         /// </summary>
         public int UriLength { get; }
@@ -53,13 +62,15 @@ namespace CloudNimble.Text.Xml
         /// <param name="prefixLength">The prefix length.</param>
         /// <param name="uriStart">The URI offset, or a negative value naming owned bytes.</param>
         /// <param name="uriLength">The URI length.</param>
-        public NamespaceBinding(int depth, int prefixStart, int prefixLength, int uriStart, int uriLength)
+        /// <param name="uriHash">The <see cref="XmlNameHash"/> of the URI.</param>
+        public NamespaceBinding(int depth, int prefixStart, int prefixLength, int uriStart, int uriLength, int uriHash)
         {
             Depth = depth;
             PrefixStart = prefixStart;
             PrefixLength = prefixLength;
             UriStart = uriStart;
             UriLength = uriLength;
+            UriHash = uriHash;
         }
 
         #endregion

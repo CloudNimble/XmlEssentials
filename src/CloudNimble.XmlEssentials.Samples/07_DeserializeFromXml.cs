@@ -1,15 +1,15 @@
 using System;
 using System.IO;
-using System.Text;
 using CloudNimble.Text.Xml;
 using CloudNimble.Text.Xml.Serialization;
-using CloudNimble.XmlEssentials.Samples.Models.Serialization;
+using CloudNimble.XmlEssentials.Samples.Models.Orders;
+using CloudNimble.XmlEssentials.Samples.Models.Telemetry;
 
 namespace CloudNimble.XmlEssentials.Samples
 {
 
     /// <summary>
-    /// Sample 7: reads XML into objects with <see cref="XmlSerializer"/>, from each kind of source.
+    /// Sample 7: reads XML files into objects with <see cref="XmlSerializer"/>, and handles the files that don't fit.
     /// </summary>
     public static class DeserializeFromXml
     {
@@ -17,147 +17,124 @@ namespace CloudNimble.XmlEssentials.Samples
         #region Public Methods
 
         /// <summary>
-        /// Deserializes a <see cref="PurchaseOrder"/> from a string.
+        /// Reads an uploaded purchase order, and rejects a file that is not a well-formed order with a message that says why.
         /// </summary>
+        /// <param name="path">The path of the uploaded file, such as <c>artifacts/orders/purchase-order.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void Run(TextWriter output)
+        public static void Run(string path, TextWriter output)
         {
-            const string xml = """
-                <?xml version="1.0" encoding="utf-8"?>
-                <PurchaseOrder>
-                  <Id>1042</Id>
-                  <Customer>Contoso</Customer>
-                  <Placed>2026-03-14</Placed>
-                  <Total>129.90</Total>
-                </PurchaseOrder>
-                """;
+            try
+            {
+                using FileStream file = File.OpenRead(path);
+                PurchaseOrder order = XmlSerializer.Deserialize<PurchaseOrder>(file)
+                    ?? throw new XmlException("The order is nil.");
 
-            PurchaseOrder? order = XmlSerializer.Deserialize<PurchaseOrder>(xml);
-
-            output.WriteLine($"Order {order!.Id} for {order.Customer}");
-            output.WriteLine($"Placed {order.Placed:yyyy-MM-dd}");
-            output.WriteLine($"Total is 129.90: {order.Total == 129.90m}");
+                output.WriteLine($"Accepted order {order.Id} from {order.Customer} with {order.Lines.Count} lines");
+            }
+            catch (XmlException ex)
+            {
+                output.WriteLine($"Rejected {Path.GetFileName(path)}: {ex.Message}");
+            }
         }
 
         /// <summary>
-        /// Deserializes from UTF-8 bytes without converting them to a string first.
+        /// Walks a telemetry export with a <see cref="Utf8XmlReader"/> and deserializes each <c>Reading</c> element it finds.
         /// </summary>
+        /// <param name="path">The path of a telemetry export, such as <c>artifacts/telemetry/boiler-readings.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void FromUtf8Bytes(TextWriter output)
+        public static void FromReader(string path, TextWriter output)
         {
-            ReadOnlySpan<byte> utf8 = "<InvoiceCustomer><Name>Contoso</Name><Email>ap@contoso.example</Email></InvoiceCustomer>"u8;
-
-            InvoiceCustomer? customer = XmlSerializer.Deserialize<InvoiceCustomer>(utf8);
-
-            output.WriteLine($"{customer!.Name} <{customer.Email}>");
-        }
-
-        /// <summary>
-        /// Deserializes from a <see cref="Stream"/> of UTF-8 bytes.
-        /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void FromStream(TextWriter output)
-        {
-            byte[] file = Encoding.UTF8.GetBytes("<InvoiceCustomer><Name>Contoso</Name><Email>ap@contoso.example</Email></InvoiceCustomer>");
-            using var stream = new MemoryStream(file);
-
-            InvoiceCustomer? customer = XmlSerializer.Deserialize<InvoiceCustomer>(stream);
-
-            output.WriteLine($"{customer!.Name} <{customer.Email}>");
-        }
-
-        /// <summary>
-        /// Deserializes each <c>InvoiceCustomer</c> element that a <see cref="Utf8XmlReader"/> finds in a larger document.
-        /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void FromReader(TextWriter output)
-        {
-            ReadOnlySpan<byte> utf8 = """
-                <Customers exported="2026-03-14">
-                  <InvoiceCustomer><Name>Contoso</Name><Email>ap@contoso.example</Email></InvoiceCustomer>
-                  <InvoiceCustomer><Name>Fabrikam</Name><Email>billing@fabrikam.example</Email></InvoiceCustomer>
-                </Customers>
-                """u8;
+            byte[] utf8 = File.ReadAllBytes(path);
+            int missing = 0;
 
             var reader = new Utf8XmlReader(utf8);
             while (reader.Read())
             {
-                if (reader.TokenType is XmlTokenType.StartElement && reader.LocalNameEquals("InvoiceCustomer"u8))
+                if (reader.TokenType is not XmlTokenType.StartElement || !reader.LocalNameEquals("Reading"u8))
                 {
-                    InvoiceCustomer? customer = XmlSerializer.Deserialize<InvoiceCustomer>(ref reader);
-                    output.WriteLine($"{customer!.Name} <{customer.Email}>");
+                    continue;
+                }
+
+                SensorReading? reading = XmlSerializer.Deserialize<SensorReading>(ref reader);
+                if (reading is null)
+                {
+                    missing++;
+                }
+                else if (reading.Celsius > 85)
+                {
+                    output.WriteLine($"{reading.Time:HH:mm} {reading.Sensor} is at {reading.Celsius} C");
                 }
             }
+
+            output.WriteLine($"{missing} reading missing");
         }
 
         /// <summary>
-        /// Deserializes one element of a parsed <see cref="XmlDocument"/>.
+        /// Parses a SOAP response and deserializes the one element of its body that the application needs.
         /// </summary>
+        /// <param name="path">The path of a SOAP response, such as <c>artifacts/soap/order-status-response.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void FromDocument(TextWriter output)
+        public static void FromDocument(string path, TextWriter output)
         {
-            const string xml = """
-                <Response status="ok">
-                  <InvoiceCustomer><Name>Contoso</Name><Email>ap@contoso.example</Email></InvoiceCustomer>
-                </Response>
-                """;
+            using FileStream file = File.OpenRead(path);
+            using XmlDocument envelope = XmlDocument.Parse(file);
 
-            using XmlDocument document = XmlDocument.Parse(xml);
-            XmlElement element = document.RootElement.GetChild("InvoiceCustomer");
+            XmlElement result = envelope.RootElement
+                .GetChild("Body", KnownNamespaces.Soap11["soap"])
+                .GetChild("GetOrderStatusResponse", "urn:contoso:orders:v1")
+                .GetChild("OrderStatus", "urn:contoso:orders:v1");
 
-            InvoiceCustomer? customer = XmlSerializer.Deserialize<InvoiceCustomer>(element);
-
-            output.WriteLine($"{customer!.Name} <{customer.Email}>");
+            OrderStatus? status = XmlSerializer.Deserialize<OrderStatus>(result);
+            output.WriteLine(status is null
+                ? "The service has no such order."
+                : $"Order {status.OrderId} is {status.State} with {status.Carrier}, tracking number {status.TrackingNumber}");
         }
 
         /// <summary>
-        /// Deserializes into a type that is known only at run time.
+        /// Deserializes a file into a type that is chosen at run time.
         /// </summary>
+        /// <param name="path">The path of the file, such as <c>artifacts/orders/invoice-1042.xml</c>.</param>
+        /// <param name="documentType">The type the file holds, such as <see cref="Invoice"/>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void RuntimeType(TextWriter output)
+        public static void RuntimeType(string path, Type documentType, TextWriter output)
         {
-            Type type = typeof(InvoiceLine);
+            using FileStream file = File.OpenRead(path);
+            object? document = XmlSerializer.Deserialize(file, documentType);
 
-            object? value = XmlSerializer.Deserialize("<InvoiceLine><Sku>KB-101</Sku><Quantity>2</Quantity></InvoiceLine>", type);
-
-            var line = (InvoiceLine)value!;
-            output.WriteLine($"{line.Quantity} x {line.Sku}");
+            output.WriteLine(document);
         }
 
         /// <summary>
-        /// Deserializes XML whose elements are out of order, with one element missing and one that no property matches.
+        /// Reads an order from a partner on a newer version of the format, whose elements are out of order, with one missing and several the type doesn't have.
         /// </summary>
+        /// <param name="path">The path of the order, such as <c>artifacts/orders/purchase-order-partner-v2.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void MissingAndUnknown(TextWriter output)
+        /// <exception cref="InvalidDataException">The file holds a nil order.</exception>
+        public static void MissingAndUnknown(string path, TextWriter output)
         {
-            const string xml = """
-                <PurchaseOrder priority="high">
-                  <Customer>Contoso</Customer>
-                  <Id>1042</Id>
-                  <Warehouse>SEA-2</Warehouse>
-                </PurchaseOrder>
-                """;
+            using FileStream file = File.OpenRead(path);
+            PurchaseOrder order = XmlSerializer.Deserialize<PurchaseOrder>(file)
+                ?? throw new InvalidDataException("The file holds a nil order.");
 
-            PurchaseOrder? order = XmlSerializer.Deserialize<PurchaseOrder>(xml);
-
-            output.WriteLine($"Id: {order!.Id}");
-            output.WriteLine($"Customer: {order.Customer}");
+            output.WriteLine($"Order {order.Id} from {order.Customer} with {order.Lines.Count} lines");
             output.WriteLine($"Placed: {order.Placed:yyyy-MM-dd}");
-            output.WriteLine($"Total: {order.Total}");
+            output.WriteLine($"No address: {order.ShipTo is null}");
         }
 
         /// <summary>
-        /// Rejects XML that holds an element no property matches.
+        /// Accepts only an order whose every element and attribute maps to the type.
         /// </summary>
+        /// <param name="path">The path of the order, such as <c>artifacts/orders/purchase-order-partner-v2.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void RejectUnknown(TextWriter output)
+        public static void RejectUnknown(string path, TextWriter output)
         {
-            const string xml = "<PurchaseOrder><Id>1042</Id><Warehouse>SEA-2</Warehouse></PurchaseOrder>";
             var options = new XmlSerializerOptions { UnmappedMemberHandling = XmlUnmappedMemberHandling.Disallow };
 
             try
             {
-                XmlSerializer.Deserialize<PurchaseOrder>(xml, options);
+                using FileStream file = File.OpenRead(path);
+                XmlSerializer.Deserialize<PurchaseOrder>(file, options);
+                output.WriteLine("Every element and attribute maps to the type");
             }
             catch (XmlException ex)
             {
@@ -166,71 +143,20 @@ namespace CloudNimble.XmlEssentials.Samples
         }
 
         /// <summary>
-        /// Shows that names are matched with case by default, and without case when the option is set.
+        /// Reads an export whose names are all in lowercase, first with case and then without it.
         /// </summary>
+        /// <param name="path">The path of the export, such as <c>artifacts/orders/purchase-order-legacy-export.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void NameMatching(TextWriter output)
+        /// <exception cref="InvalidDataException">The file holds a nil order.</exception>
+        public static void NameMatching(string path, TextWriter output)
         {
-            const string xml = "<PurchaseOrder><id>1042</id><CUSTOMER>Contoso</CUSTOMER></PurchaseOrder>";
-
-            PurchaseOrder? exact = XmlSerializer.Deserialize<PurchaseOrder>(xml);
-            output.WriteLine($"Exact: {exact!.Id}, {exact.Customer ?? "(null)"}");
+            string xml = File.ReadAllText(path);
 
             var options = new XmlSerializerOptions { PropertyNameCaseInsensitive = true };
-            PurchaseOrder? relaxed = XmlSerializer.Deserialize<PurchaseOrder>(xml, options);
-            output.WriteLine($"Case-insensitive: {relaxed!.Id}, {relaxed.Customer ?? "(null)"}");
-        }
+            PurchaseOrder order = XmlSerializer.Deserialize<PurchaseOrder>(xml, options)
+                ?? throw new InvalidDataException("The file holds a nil order.");
 
-        /// <summary>
-        /// Shows the exceptions thrown for a document element with the wrong name, XML that is not well formed, and a value that is not valid for its type.
-        /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void InvalidXml(TextWriter output)
-        {
-            string[] documents =
-            [
-                "<Order><Id>1042</Id></Order>",
-                "<PurchaseOrder><Id>1042</PurchaseOrder>",
-                "<PurchaseOrder><Id>ten</Id></PurchaseOrder>",
-            ];
-
-            foreach (string xml in documents)
-            {
-                try
-                {
-                    XmlSerializer.Deserialize<PurchaseOrder>(xml);
-                }
-                catch (XmlException ex)
-                {
-                    output.WriteLine(ex.Message);
-                }
-            }
-        }
-
-        /// <summary>
-        /// Reads where in the document a value could not be converted, from the exception.
-        /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void LocateError(TextWriter output)
-        {
-            const string xml = """
-                <Invoice>
-                  <Number>204</Number>
-                  <Lines><Sku>KB-01</Sku><Quantity>1</Quantity></Lines>
-                  <Lines><Sku>MS-02</Sku><Quantity>two</Quantity></Lines>
-                </Invoice>
-                """;
-
-            try
-            {
-                XmlSerializer.Deserialize<Invoice>(xml);
-            }
-            catch (XmlException ex)
-            {
-                output.WriteLine(ex.Message);
-                output.WriteLine($"Path: {ex.Path}");
-                output.WriteLine($"Line {ex.LineNumber}, position {ex.LinePosition}");
-            }
+            output.WriteLine($"Order {order.Id} from {order.Customer} with {order.Lines.Count} lines");
         }
 
         #endregion

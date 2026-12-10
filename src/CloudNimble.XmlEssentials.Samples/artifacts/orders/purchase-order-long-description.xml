@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PurchaseOrder>
+  <Id>1052</Id>
+  <Customer>Fabrikam Clinic</Customer>
+  <Placed>2026-03-21</Placed>
+  <Line>
+    <Sku>KB-101</Sku>
+    <Description>Dual-band wireless keyboard with a 2.4 GHz receiver and Bluetooth 5.3, quiet scissor switches, a full number pad, and a battery that lasts up to 24 months. Dual-band wireless keyboard with a 2.4 GHz receiver and Bluetooth 5.3, quiet scissor switches, a full number pad, and a battery that lasts up to 24 months. Dual-band wireless keyboard with a 2.4 GHz receiver and Bluetooth 5.3, quiet scissor switches, a full number pad, and a battery that lasts up to 24 months. Dual-band wireless keyboard with a 2.4 GHz receiver and Bluetooth 5.3, quiet scissor switches, a full number pad, and a battery that lasts up to 24 months. Dual-band wireless keyboard with a 2.4 GHz receiver and Bluetooth 5.3, quiet scissor switches, a full number pad, and a battery that lasts up to 24 months. Dual-band wireless keyboard with a 2.4 GHz receiver and Bluetooth 5.3, quiet scissor switches, a full number pad, and a battery that lasts up to 24 months. Dual-band wireless keyboard with a 2.4 GHz receiver and Bluetooth 5.3, quiet scissor switches, a full number pad, and a battery that lasts up to 24 months. Dual-band wireless keyboard with a 2.4 GHz receiver and Bluetooth 5.3, quiet scissor switches, a full number pad, and a battery that lasts up to 24 months. Dual-band wireless keyboard with a 2.4 GHz receiver and Bluetooth 5.3, quiet scissor switches, a full number pad, and a battery that lasts up to 24 months.</Description>
+    <Quantity>3</Quantity>
+    <UnitPrice>49.95</UnitPrice>
+  </Line>
+</PurchaseOrder>

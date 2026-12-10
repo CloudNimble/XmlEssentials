@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.IO;
 using CloudNimble.Text.Xml;
@@ -31,9 +30,6 @@ namespace CloudNimble.XmlEssentials.Samples
             var shipment = new Shipment { Id = 1042, Carrier = "Contoso Freight" };
             string xml = XmlSerializer.Serialize(shipment, options);
             output.WriteLine(xml);
-
-            Shipment? copy = XmlSerializer.Deserialize<Shipment>(xml, options);
-            output.WriteLine($"Shipment {copy!.Id} travels with {copy.Carrier}");
         }
 
         /// <summary>
@@ -66,10 +62,11 @@ namespace CloudNimble.XmlEssentials.Samples
         }
 
         /// <summary>
-        /// Compares qualified names and reads the well-known namespace of an attribute.
+        /// Compares qualified names, and finds the elements of a file that are marked <c>xsi:nil</c> by the attribute's well-known name and namespace.
         /// </summary>
+        /// <param name="path">The path of the file to search, such as <c>artifacts/registrations/nil-plan.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void CompareNames(TextWriter output)
+        public static void CompareNames(string path, TextWriter output)
         {
             var written = new XmlName("Invoice", "urn:example:billing", "b");
             var expected = new XmlName("Invoice", "urn:example:billing");
@@ -81,15 +78,20 @@ namespace CloudNimble.XmlEssentials.Samples
             output.WriteLine(written == expected);
             output.WriteLine(written == unqualified);
 
-            var reader = new Utf8XmlReader("<Total xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:nil=\"true\" />"u8);
-            reader.Read();
-            while (reader.MoveToNextAttribute())
+            int nil = 0;
+            var reader = new Utf8XmlReader(File.ReadAllBytes(path));
+            while (reader.Read())
             {
-                if (reader.LocalNameEquals(XmlAttributes.Nil) && reader.NamespaceUriEquals(XmlNamespaces.Xsi))
+                while (reader.MoveToNextAttribute())
                 {
-                    output.WriteLine($"xsi:nil is {reader.GetString()}");
+                    if (reader.LocalNameEquals(XmlAttributes.Nil) && reader.NamespaceUriEquals(XmlNamespaces.Xsi))
+                    {
+                        nil++;
+                    }
                 }
             }
+
+            output.WriteLine($"{nil} element marked xsi:nil");
         }
 
         /// <summary>
@@ -123,21 +125,24 @@ namespace CloudNimble.XmlEssentials.Samples
         }
 
         /// <summary>
-        /// Deserializes a document that binds the same namespaces to prefixes of its own.
+        /// Reads an invoice whose sender chose prefixes of its own, and rejects one whose root element is in another namespace.
         /// </summary>
+        /// <param name="path">The path of an invoice, such as <c>artifacts/billing/invoice-7.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void ReadPrefixes(TextWriter output)
+        public static void ReadPrefixes(string path, TextWriter output)
         {
-            string xml = """
-                <bill:Invoice xmlns:bill="urn:example:billing" xmlns:a="urn:example:audit" xmlns:ship="urn:example:shipping" number="7" a:revision="2">
-                  <bill:Customer>Fabrikam</bill:Customer>
-                  <ship:Note>Leave at the front desk</ship:Note>
-                </bill:Invoice>
-                """;
+            try
+            {
+                using FileStream file = File.OpenRead(path);
+                Invoice invoice = XmlSerializer.Deserialize<Invoice>(file)
+                    ?? throw new XmlException("The invoice is nil.");
 
-            Invoice? invoice = XmlSerializer.Deserialize<Invoice>(xml);
-            output.WriteLine($"Invoice {invoice!.Number}, revision {invoice.Revision}");
-            output.WriteLine($"{invoice.Customer}: {invoice.Note}");
+                output.WriteLine($"Invoice {invoice.Number}, revision {invoice.Revision}, for {invoice.Customer}: {invoice.Note}");
+            }
+            catch (XmlException ex)
+            {
+                output.WriteLine($"Rejected {Path.GetFileName(path)}: {ex.Message}");
+            }
         }
 
         /// <summary>
@@ -153,18 +158,13 @@ namespace CloudNimble.XmlEssentials.Samples
         }
 
         /// <summary>
-        /// Takes the prefixes of an existing document with <see cref="XmlDocument.DiscoverNamespaces(string, XmlDocumentOptions)"/>.
+        /// Takes the prefixes of an existing file with <see cref="XmlDocument.DiscoverNamespaces(Stream, XmlDocumentOptions)"/>, so a new document uses the same ones.
         /// </summary>
+        /// <param name="path">The path of an existing invoice, such as <c>artifacts/billing/invoice-6.xml</c>.</param>
         /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void DiscoverPrefixes(TextWriter output)
+        public static void DiscoverPrefixes(string path, TextWriter output)
         {
-            string existing = """
-                <Invoice xmlns="urn:example:billing" xmlns:a="urn:example:audit" number="6" a:revision="1">
-                  <Customer>Fabrikam</Customer>
-                  <s:Note xmlns:s="urn:example:shipping">Ring the bell</s:Note>
-                </Invoice>
-                """;
-
+            using FileStream existing = File.OpenRead(path);
             var namespaces = XmlDocument.DiscoverNamespaces(existing);
             foreach (var (prefix, namespaceUri) in namespaces)
             {
@@ -174,24 +174,6 @@ namespace CloudNimble.XmlEssentials.Samples
             var options = new XmlSerializerOptions { Namespaces = namespaces, WriteIndented = true, NewLine = "\n", OmitXmlDeclaration = true };
             var invoice = new Invoice { Number = 7, Revision = 2, Customer = "Fabrikam", Note = "Leave at the front desk" };
             output.WriteLine(XmlSerializer.Serialize(invoice, options));
-        }
-
-        /// <summary>
-        /// Shows what happens when a document's root element is in a different namespace than the type expects.
-        /// </summary>
-        /// <param name="output">The writer that receives what the sample prints.</param>
-        public static void RejectWrongNamespace(TextWriter output)
-        {
-            string xml = """<Invoice xmlns="urn:example:orders" number="7"><Customer>Fabrikam</Customer></Invoice>""";
-
-            try
-            {
-                XmlSerializer.Deserialize<Invoice>(xml);
-            }
-            catch (XmlException ex)
-            {
-                output.WriteLine(ex.Message);
-            }
         }
 
         /// <summary>

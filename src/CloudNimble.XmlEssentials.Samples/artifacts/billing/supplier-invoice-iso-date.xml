@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sent after Northwind Electronics upgraded its billing system, which now writes the due date in ISO 8601. -->
+<Invoice Issued="20260327">
+  <Number>NW-88406</Number>
+  <Supplier>Northwind Electronics</Supplier>
+  <Due>2026-04-26</Due>
+  <Total>1290.00 USD</Total>
+</Invoice>

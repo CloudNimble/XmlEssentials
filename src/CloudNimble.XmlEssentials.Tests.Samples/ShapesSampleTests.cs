@@ -1,3 +1,9 @@
+using System;
+using System.IO;
+using System.IO.Pipelines;
+using System.Threading;
+using System.Threading.Tasks;
+using CloudNimble.Text.Xml;
 using CloudNimble.XmlEssentials.Samples;
 using FluentAssertions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -29,20 +35,19 @@ namespace CloudNimble.XmlEssentials.Tests.Samples
                 "<Shipment xmlns=\"urn:example:shipping\">\n" +
                 "  <Id>1042</Id>\n" +
                 "  <Carrier>Contoso Freight</Carrier>\n" +
-                "</Shipment>\n" +
-                "Shipment 1042 travels with Contoso Freight");
+                "</Shipment>");
         }
 
         [TestMethod]
         public void Sample14_Namespaces_CompareNames()
         {
-            SampleOutput.Capture(Namespaces.CompareNames).Should().Be(
+            SampleOutput.Capture(output => Namespaces.CompareNames(SampleArtifacts.GetPath("registrations/nil-plan.xml"), output)).Should().Be(
                 "b:Invoice\n" +
                 "{urn:example:billing}Invoice\n" +
                 "Invoice\n" +
                 "True\n" +
                 "False\n" +
-                "xsi:nil is true");
+                "1 element marked xsi:nil");
         }
 
         [TestMethod]
@@ -69,7 +74,7 @@ namespace CloudNimble.XmlEssentials.Tests.Samples
         [TestMethod]
         public void Sample14_Namespaces_DiscoverPrefixes()
         {
-            SampleOutput.Capture(Namespaces.DiscoverPrefixes).Should().Be(
+            SampleOutput.Capture(output => Namespaces.DiscoverPrefixes(SampleArtifacts.GetPath("billing/invoice-6.xml"), output)).Should().Be(
                 "'' is urn:example:billing\n" +
                 "'a' is urn:example:audit\n" +
                 "'s' is urn:example:shipping\n" +
@@ -102,17 +107,12 @@ namespace CloudNimble.XmlEssentials.Tests.Samples
         }
 
         [TestMethod]
-        public void Sample14_Namespaces_ReadPrefixes()
+        [DataRow("invoice-7.xml", "Invoice 7, revision 2, for Fabrikam: Leave at the front desk")]
+        [DataRow("invoice-wrong-namespace.xml", "Rejected invoice-wrong-namespace.xml: The root element is not in namespace 'urn:example:billing'. Path: /Invoice | LineNumber: 3 | BytePositionInLine: 48.")]
+        [DataRow("nil-invoice.xml", "Rejected nil-invoice.xml: The invoice is nil.")]
+        public void Sample14_Namespaces_ReadPrefixes(string file, string expected)
         {
-            SampleOutput.Capture(Namespaces.ReadPrefixes).Should().Be(
-                "Invoice 7, revision 2\n" +
-                "Fabrikam: Leave at the front desk");
-        }
-
-        [TestMethod]
-        public void Sample14_Namespaces_RejectWrongNamespace()
-        {
-            SampleOutput.Capture(Namespaces.RejectWrongNamespace).Should().Be("The root element is not in namespace 'urn:example:billing'. Path: /Invoice | LineNumber: 1 | BytePositionInLine: 48.");
+            SampleOutput.Capture(output => Namespaces.ReadPrefixes(SampleArtifacts.GetPath($"billing/{file}"), output)).Should().Be(expected);
         }
 
         [TestMethod]
@@ -136,9 +136,7 @@ namespace CloudNimble.XmlEssentials.Tests.Samples
                 "  <Name>Ada</Name>\n" +
                 "  <Nickname " + XsiNil + "/>\n" +
                 "  <Age " + XsiNil + "/>\n" +
-                "</Contact>\n" +
-                "Nickname is null: True\n" +
-                "Age is null: True");
+                "</Contact>");
         }
 
         [TestMethod]
@@ -146,8 +144,7 @@ namespace CloudNimble.XmlEssentials.Tests.Samples
         {
             SampleOutput.Capture(NullAndNil.EnumValues).Should().Be(
                 "<Ticket><Id>311</Id><Priority>High</Priority></Ticket>\n" +
-                "<Ticket><Id>311</Id><Priority>2</Priority></Ticket>\n" +
-                "High");
+                "<Ticket><Id>311</Id><Priority>2</Priority></Ticket>");
         }
 
         [TestMethod]
@@ -161,13 +158,12 @@ namespace CloudNimble.XmlEssentials.Tests.Samples
         }
 
         [TestMethod]
-        public void Sample15_NullAndNil_ReadShapes()
+        [DataRow("contacts.xml", "Ada Lovelace: nickname \"Ada\", age 36\nGrace Hopper: nickname null, age 85\nAlan Turing: nickname empty string, age unknown\nKatherine Johnson: nickname null, age unknown")]
+        [DataRow("contacts-empty-age.xml", "Rejected contacts-empty-age.xml: The value is not a valid integer. Path: /Contacts/Contact[0]/Age | LineNumber: 6 | BytePositionInLine: 12.")]
+        [DataRow("nil-contacts.xml", "Rejected nil-contacts.xml: The contact list is nil.")]
+        public void Sample15_NullAndNil_ReadShapes(string file, string expected)
         {
-            SampleOutput.Capture(NullAndNil.ReadShapes).Should().Be(
-                "Omitted: null\n" +
-                "Empty: empty string\n" +
-                "Nil: null\n" +
-                "Empty number: The value is not a valid integer. Path: /Contact/Age | LineNumber: 1 | BytePositionInLine: 33.");
+            SampleOutput.Capture(output => NullAndNil.ReadShapes(SampleArtifacts.GetPath($"crm/{file}"), output)).Should().Be(expected);
         }
 
         [TestMethod]
@@ -182,44 +178,36 @@ namespace CloudNimble.XmlEssentials.Tests.Samples
         [TestMethod]
         public void Sample16_Polymorphism()
         {
-            SampleOutput.Capture(Polymorphism.Run).Should().Be(
-                Declaration + "\n" +
-                "<Catalog>\n" +
-                "  <Book>\n" +
-                "    <Title>Clean Code</Title>\n" +
-                "    <Author>Robert C. Martin</Author>\n" +
-                "  </Book>\n" +
-                "  <Disc>\n" +
-                "    <Title>The Matrix</Title>\n" +
-                "    <Runtime>136</Runtime>\n" +
-                "  </Disc>\n" +
-                "  <Products>\n" +
-                "    <Title>Gift card</Title>\n" +
-                "  </Products>\n" +
-                "</Catalog>\n" +
-                "Book: Clean Code\n" +
-                "Dvd: The Matrix\n" +
-                "Product: Gift card");
+            SampleOutput.Capture(output => Polymorphism.Run(SampleArtifacts.GetPath("catalog/media-catalog.xml"), output)).Should().Be(
+                "Clean Code: book by Robert C. Martin\n" +
+                "The Matrix: 136-minute DVD\n" +
+                "Refactoring: book by Martin Fowler\n" +
+                "Gift card: other product\n" +
+                "Spirited Away: 125-minute DVD\n" +
+                "The Pragmatic Programmer: book by David Thomas and Andrew Hunt\n" +
+                "Reading lamp: other product");
+        }
+
+        [TestMethod]
+        public void Sample16_Polymorphism_NilCatalog()
+        {
+            var act = () => Polymorphism.Run(SampleArtifacts.GetPath("catalog/nil-media-catalog.xml"), TextWriter.Null);
+
+            act.Should().ThrowExactly<InvalidDataException>().Which.Message.Should().Be("The file holds a nil catalog.");
         }
 
         [TestMethod]
         public void Sample16_Polymorphism_ChooseByElementName()
         {
             SampleOutput.Capture(Polymorphism.ChooseByElementName).Should().Be(
-                "<Timeline><note>start</note><pause>5</pause><mark><Title>half</Title></mark><note>end</note></Timeline>\n" +
-                "String\n" +
-                "Int32\n" +
-                "TimelineMark\n" +
-                "String");
+                "<Timeline><note>start</note><pause>5</pause><mark><Title>half</Title></mark><note>end</note></Timeline>");
         }
 
         [TestMethod]
         public void Sample16_Polymorphism_NameEachValue()
         {
             SampleOutput.Capture(Polymorphism.NameEachValue).Should().Be(
-                "<ContactCard><Work>555-0100</Work><Home>555-0199</Home></ContactCard>\n" +
-                "Work: 555-0100\n" +
-                "Home: 555-0199");
+                "<ContactCard><Work>555-0100</Work><Home>555-0199</Home></ContactCard>");
         }
 
         [TestMethod]
@@ -228,7 +216,7 @@ namespace CloudNimble.XmlEssentials.Tests.Samples
             SampleOutput.Capture(Polymorphism.FallBackToAncestor).Should().Be(
                 "<Vehicle xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:type=\"Truck\"><Make>Northwind</Make><Payload>12000</Payload></Vehicle>\n" +
                 "<Vehicle xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:type=\"Car\"><Make>Contoso</Make><Doors>2</Doors></Vehicle>\n" +
-                "Car");
+                "Read as a Car: True. Read as a SportsCar: False.");
         }
 
         [TestMethod]
@@ -240,7 +228,9 @@ namespace CloudNimble.XmlEssentials.Tests.Samples
         [TestMethod]
         public void Sample16_Polymorphism_RejectUnknownType()
         {
-            SampleOutput.Capture(Polymorphism.RejectUnknownType).Should().Be(
+            var act = Polymorphism.RejectUnknownType;
+
+            act.Should().ThrowExactly<NotSupportedException>().Which.Message.Should().Be(
                 "The type 'CloudNimble.XmlEssentials.Samples.Models.Shapes.Ebook' is not a declared derived type of 'CloudNimble.XmlEssentials.Samples.Models.Shapes.Product'.");
         }
 
@@ -269,45 +259,36 @@ namespace CloudNimble.XmlEssentials.Tests.Samples
                 "      <Number>+1 555 0100</Number>\n" +
                 "    </SmsNotification>\n" +
                 "  </Messages>\n" +
-                "</Outbox>\n" +
-                "EmailNotification\n" +
-                "SmsNotification");
+                "</Outbox>");
         }
 #endif
 
         [TestMethod]
-        public void Sample16_Polymorphism_UseAttributeDiscriminator()
+        [DataRow("card.xml", "Order 1042: paid 1465.28 by card ending 4242")]
+        [DataRow("transfer.xml", "Order 1043: paid 499.50 by bank transfer FAB-2026-0315")]
+        [DataRow("unpaid.xml", "Order 1044: paid nothing yet")]
+        [DataRow("voucher.xml", "Rejected voucher.xml: Unknown type discriminator 'voucher'. Path: /Checkout/Payment | LineNumber: 5 | BytePositionInLine: 27.")]
+        [DataRow("nil-checkout.xml", "Rejected nil-checkout.xml: The checkout is nil.")]
+        public void Sample16_Polymorphism_UseAttributeDiscriminator(string file, string expected)
         {
-            SampleOutput.Capture(Polymorphism.UseAttributeDiscriminator).Should().Be(
-                Declaration + "\n" +
-                "<Checkout>\n" +
-                "  <OrderId>1042</OrderId>\n" +
-                "  <Payment kind=\"card\">\n" +
-                "    <Amount>59.90</Amount>\n" +
-                "    <LastFour>4242</LastFour>\n" +
-                "  </Payment>\n" +
-                "</Checkout>\n" +
-                "CardPayment\n" +
-                "Unknown type discriminator 'voucher'. Path: /Checkout/Payment | LineNumber: 1 | BytePositionInLine: 58.");
+            SampleOutput.Capture(output => Polymorphism.UseAttributeDiscriminator(SampleArtifacts.GetPath($"checkout/{file}"), output)).Should().Be(expected);
         }
 
         [TestMethod]
         public void Sample17_PreserveReferences()
         {
-            SampleOutput.Capture(PreserveReferences.Run).Should().Be(
-                Declaration + "\n" +
-                "<Employee xmlns:ns1=\"urn:CloudNimble.Text.Xml:refs\" ns1:id=\"1\">\n" +
-                "  <Name>Tyler Stein</Name>\n" +
-                "  <Manager " + XsiNil + "/>\n" +
-                "  <DirectReports>\n" +
-                "    <Employee ns1:id=\"2\">\n" +
-                "      <Name>Adrian King</Name>\n" +
-                "      <Manager ns1:ref=\"1\"/>\n" +
-                "      <DirectReports/>\n" +
-                "    </Employee>\n" +
-                "  </DirectReports>\n" +
-                "</Employee>\n" +
-                "True");
+            SampleOutput.Capture(output => PreserveReferences.Run(SampleArtifacts.GetPath("org/team.xml"), output)).Should().Be(
+                "Adrian King reports to Tyler Stein: True\n" +
+                "Noor Haddad reports to Tyler Stein: True\n" +
+                "Mateo Silva reports to Tyler Stein: True");
+        }
+
+        [TestMethod]
+        public void Sample17_PreserveReferences_NilTeam()
+        {
+            var act = () => PreserveReferences.Run(SampleArtifacts.GetPath("org/nil-team.xml"), TextWriter.Null);
+
+            act.Should().ThrowExactly<InvalidDataException>().Which.Message.Should().Be("The file holds a nil employee.");
         }
 
         [TestMethod]
@@ -325,8 +306,7 @@ namespace CloudNimble.XmlEssentials.Tests.Samples
                 "      <DirectReports/>\n" +
                 "    </Employee>\n" +
                 "  </DirectReports>\n" +
-                "</Employee>\n" +
-                "True");
+                "</Employee>");
         }
 
         [TestMethod]
@@ -334,50 +314,57 @@ namespace CloudNimble.XmlEssentials.Tests.Samples
         {
             SampleOutput.Capture(PreserveReferences.ShareOneObject).Should().Be(
                 "<Project xmlns:ns1=\"urn:CloudNimble.Text.Xml:refs\" ns1:id=\"1\"><Name>Atlas</Name><Owner ns1:id=\"2\"><Name>Dana Birkby</Name><DirectReports/></Owner><Reviewer ns1:ref=\"2\"/></Project>\n" +
-                "True\n" +
-                "<Project><Name>Atlas</Name><Owner><Name>Dana Birkby</Name><DirectReports/></Owner><Reviewer><Name>Dana Birkby</Name><DirectReports/></Reviewer></Project>\n" +
-                "False");
+                "<Project><Name>Atlas</Name><Owner><Name>Dana Birkby</Name><DirectReports/></Owner><Reviewer><Name>Dana Birkby</Name><DirectReports/></Reviewer></Project>");
         }
 
         [TestMethod]
-        public void Sample17_PreserveReferences_UseCustomResolver()
+        [DataRow("project-atlas.xml", "Atlas: owner and reviewer are one object: True\nDirectory: atlas, dana\n<Project xmlns:ns1=\"urn:CloudNimble.Text.Xml:refs\" ns1:id=\"object-1\"><Name>Atlas</Name><Owner ns1:id=\"object-2\"><Name>Dana Birkby</Name><Manager xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:nil=\"true\"/><DirectReports/></Owner><Reviewer ns1:ref=\"object-2\"/></Project>")]
+        [DataRow("project-dangling-reference.xml", "Rejected project-dangling-reference.xml: Unknown reference 'kai'. Path: /Project/Reviewer | LineNumber: 8 | BytePositionInLine: 27.")]
+        [DataRow("nil-project.xml", "Rejected nil-project.xml: The project is nil.")]
+        public void Sample17_PreserveReferences_UseCustomResolver(string file, string expected)
         {
-            SampleOutput.Capture(PreserveReferences.UseCustomResolver).Should().Be(
-                "True\n" +
-                "Dana Birkby\n" +
-                "atlas, dana\n" +
-                "<Project xmlns:ns1=\"urn:CloudNimble.Text.Xml:refs\" ns1:id=\"object-1\"><Name>Atlas</Name><Owner ns1:id=\"object-2\"><Name>Dana Birkby</Name><Manager " + XsiNil + "/><DirectReports/></Owner><Reviewer ns1:ref=\"object-2\"/></Project>");
+            SampleOutput.Capture(output => PreserveReferences.UseCustomResolver(SampleArtifacts.GetPath($"org/{file}"), output)).Should().Be(expected);
         }
 
         [TestMethod]
         public void Sample17_PreserveReferences_WriteCycleWithoutHandler()
         {
-            SampleOutput.Capture(PreserveReferences.WriteCycleWithoutHandler).Should().Be(
-                "XmlException\n" +
+            var act = PreserveReferences.WriteCycleWithoutHandler;
+
+            act.Should().ThrowExactly<XmlException>().Which.Message.Should().Be(
                 "MaxDepth exceeded (64). Path: /Employee/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager/DirectReports/Employee/Manager.");
         }
 
         [TestMethod]
         public void Sample18_MixedContent()
         {
-            SampleOutput.Capture(MixedContent.Run).Should().Be(
-                "Text: \"Press \"\n" +
-                "Element: Key = Ctrl\n" +
-                "Text: \" and \"\n" +
-                "Element: Key = S\n" +
-                "Text: \" to save.\"\n" +
-                "<Paragraph>Press <Key>Ctrl</Key> and <Key>S</Key> to save. <Note>Changes are saved to disk.</Note></Paragraph>");
+            SampleOutput.Capture(output => MixedContent.Run(SampleArtifacts.GetPath("help/save-your-work.xml"), output)).Should().Be(
+                "Press [Ctrl]+[S] to save. Saved files go to Documents/Contoso.\n" +
+                "<Paragraph>Press <Key>Ctrl</Key>+<Key>S</Key> to save. Saved files go to <Path>Documents/Contoso</Path>. <Note>Unsaved changes are kept for 24 hours.</Note></Paragraph>");
+        }
+
+        [TestMethod]
+        public void Sample18_MixedContent_NilParagraph()
+        {
+            var act = () => MixedContent.Run(SampleArtifacts.GetPath("help/nil-paragraph.xml"), TextWriter.Null);
+
+            act.Should().ThrowExactly<InvalidDataException>().Which.Message.Should().Be("The file holds a nil paragraph.");
         }
 
         [TestMethod]
         public void Sample18_MixedContent_KeepUnmappedContent()
         {
-            SampleOutput.Capture(MixedContent.KeepUnmappedContent).Should().Be(
+            using var folder = new SampleFolder();
+            string path = folder.Copy("config/editor-settings.xml");
+
+            SampleOutput.Capture(output => MixedContent.KeepUnmappedContent(path, output)).Should().Be(
                 "Theme: Dark\n" +
-                "Attribute: version = 2\n" +
-                "Attribute: ui:density = compact\n" +
-                "Element: Telemetry\n" +
-                "Element: Font\n" +
+                "Kept attribute: version = 2\n" +
+                "Kept attribute: ui:density = compact\n" +
+                "Kept element: Telemetry\n" +
+                "Kept element: Font");
+            folder.ReadAllText("editor-settings.xml").Should().Be(
+                Declaration + "\n" +
                 "<Settings version=\"2\" xmlns:ui=\"urn:example:ui\" ui:density=\"compact\">\n" +
                 "  <Theme>Light</Theme>\n" +
                 "  <Telemetry enabled=\"false\"/>\n" +
@@ -386,70 +373,139 @@ namespace CloudNimble.XmlEssentials.Tests.Samples
         }
 
         [TestMethod]
-        public void Sample18_MixedContent_RejectUnmappedContent()
+        public void Sample18_MixedContent_KeepUnmappedContent_NothingToKeep()
         {
-            SampleOutput.Capture(MixedContent.RejectUnmappedContent).Should().Be(
-                "Ada\n" +
-                "Unknown element 'Phone'. Path: /Contact | LineNumber: 1 | BytePositionInLine: 33.");
+            using var folder = new SampleFolder();
+            string path = folder.Copy("config/editor-settings-plain.xml");
+
+            SampleOutput.Capture(output => MixedContent.KeepUnmappedContent(path, output)).Should().Be("Theme: Dark");
+            folder.ReadAllText("editor-settings-plain.xml").Should().Be(
+                Declaration + "\n" +
+                "<Settings>\n" +
+                "  <Theme>Light</Theme>\n" +
+                "</Settings>");
+        }
+
+        [TestMethod]
+        public void Sample18_MixedContent_KeepUnmappedContent_NilSettings()
+        {
+            var act = () => MixedContent.KeepUnmappedContent(SampleArtifacts.GetPath("config/nil-editor-settings.xml"), TextWriter.Null);
+
+            act.Should().ThrowExactly<InvalidDataException>().Which.Message.Should().Be("The file holds nil settings.");
         }
 
         [TestMethod]
         public void Sample18_MixedContent_WriteCData()
         {
             SampleOutput.Capture(MixedContent.WriteCData).Should().Be(
-                "<Script language=\"js\"><![CDATA[if (a < b && b > 0) { run(); }]]></Script>\n" +
-                "if (a < b && b > 0) { run(); }");
+                "<Script language=\"js\"><![CDATA[if (a < b && b > 0) { run(); }]]></Script>");
         }
 
         [TestMethod]
-        public void Sample19_Streaming()
+        public async Task Sample19_Streaming()
         {
-            SampleOutput.Capture(output => Streaming.Run(output).GetAwaiter().GetResult()).Should().Be(
-                Declaration + "<SensorReading><Sensor>boiler</Sensor><Value>71.5</Value></SensorReading>\n" +
-                "boiler: 71.5");
+            (await SampleOutput.CaptureAsync(output => Streaming.Run(SampleArtifacts.GetPath("telemetry/boiler-readings.xml"), output))).Should().Be(
+                "12:00 boiler-1 is at 85.5 C\n" +
+                "12:30 boiler-1 is at 87.25 C\n" +
+                "A reading is missing\n" +
+                "13:30 boiler-1 is at 86 C\n" +
+                "47 readings");
         }
 
         [TestMethod]
-        public void Sample19_Streaming_Cancel()
+        public async Task Sample19_Streaming_TruncatedExport()
         {
-            SampleOutput.Capture(output => Streaming.Cancel(output).GetAwaiter().GetResult()).Should().Be(
-                "boiler: 71.5\n" +
-                "Canceled");
+            (await SampleOutput.CaptureAsync(output => Streaming.Run(SampleArtifacts.GetPath("telemetry/boiler-readings-truncated.xml"), output))).Should().Be(
+                "The export breaks off after 14 readings: Unexpected end of XML. Path: /Reading | LineNumber: 17 | BytePositionInLine: 74.");
         }
 
         [TestMethod]
-        public void Sample19_Streaming_UsePipe()
+        public async Task Sample19_Streaming_Canceled()
         {
-            SampleOutput.Capture(output => Streaming.UsePipe(output).GetAwaiter().GetResult()).Should().Be(
-                "boiler: 71.5\n" +
-                "boiler: 72.25\n" +
-                "boiler: 73");
+            using var cancellation = new CancellationTokenSource();
+            await cancellation.CancelAsync();
+
+            var act = () => Streaming.Run(SampleArtifacts.GetPath("telemetry/boiler-readings.xml"), TextWriter.Null, cancellation.Token);
+
+            await act.Should().ThrowExactlyAsync<TaskCanceledException>();
         }
 
         [TestMethod]
-        public void Sample19_Streaming_WriteSequence()
+        public async Task Sample19_Streaming_WriteSequence()
         {
-            SampleOutput.Capture(output => Streaming.WriteSequence(output).GetAwaiter().GetResult()).Should().Be(
-                Declaration + "<ArrayOfSensorReading>" +
-                "<SensorReading><Sensor>boiler</Sensor><Value>71.5</Value></SensorReading>" +
-                "<SensorReading><Sensor>boiler</Sensor><Value>72.25</Value></SensorReading>" +
-                "<SensorReading><Sensor>boiler</Sensor><Value>73</Value></SensorReading>" +
-                "</ArrayOfSensorReading>\n" +
-                "boiler: 71.5\n" +
-                "boiler: 72.25\n" +
-                "boiler: 73");
+            using var folder = new SampleFolder();
+
+            await Streaming.WriteSequence(folder.GetPath("readings.xml"));
+
+            folder.ReadAllText("readings.xml").Should().Be(
+                Declaration + "<ArrayOfReading>" +
+                "<Reading><Sensor>boiler-1</Sensor><Time>2026-03-15T02:00:00+00:00</Time><Celsius>69.25</Celsius></Reading>" +
+                "<Reading><Sensor>boiler-1</Sensor><Time>2026-03-15T02:30:00+00:00</Time><Celsius>69</Celsius></Reading>" +
+                "<Reading><Sensor>boiler-1</Sensor><Time>2026-03-15T03:00:00+00:00</Time><Celsius>68.75</Celsius></Reading>" +
+                "</ArrayOfReading>");
         }
 
         [TestMethod]
-        public void Sample19_Streaming_WriteTopLevelValues()
+        public async Task Sample19_Streaming_AppendToLog()
         {
-            SampleOutput.Capture(output => Streaming.WriteTopLevelValues(output).GetAwaiter().GetResult()).Should().Be(
-                Declaration + "<SensorReading><Sensor>boiler</Sensor><Value>71.5</Value></SensorReading>" +
-                Declaration + "<SensorReading><Sensor>boiler</Sensor><Value>72.25</Value></SensorReading>" +
-                Declaration + "<SensorReading><Sensor>boiler</Sensor><Value>73</Value></SensorReading>\n" +
-                "boiler: 71.5\n" +
-                "boiler: 72.25\n" +
-                "boiler: 73");
+            using var folder = new SampleFolder();
+            string log = folder.Copy("telemetry/boiler-log.xml");
+
+            (await SampleOutput.CaptureAsync(output => Streaming.AppendToLog(log, output))).Should().Be("The log holds 7 readings");
+            folder.ReadAllText("boiler-log.xml").Should().Be(
+                File.ReadAllText(SampleArtifacts.GetPath("telemetry/boiler-log.xml")) +
+                Declaration + "<Reading><Sensor>boiler-1</Sensor><Time>2026-03-15T02:00:00+00:00</Time><Celsius>69.25</Celsius></Reading>" +
+                Declaration + "<Reading><Sensor>boiler-1</Sensor><Time>2026-03-15T02:30:00+00:00</Time><Celsius>69</Celsius></Reading>" +
+                Declaration + "<Reading><Sensor>boiler-1</Sensor><Time>2026-03-15T03:00:00+00:00</Time><Celsius>68.75</Celsius></Reading>");
+        }
+
+        [TestMethod]
+        public async Task Sample19_Streaming_AppendToLog_Interrupted()
+        {
+            using var folder = new SampleFolder();
+            string log = folder.Copy("telemetry/boiler-log-interrupted.xml");
+
+            var act = () => Streaming.AppendToLog(log, TextWriter.Null);
+
+            (await act.Should().ThrowExactlyAsync<XmlException>()).Which.Message.Should().Be("Invalid attribute name. Path: /Reading | LineNumber: 1 | BytePositionInLine: 110.");
+        }
+
+        [TestMethod]
+        public async Task Sample19_Streaming_ReadRequestBody()
+        {
+            await using FileStream file = File.OpenRead(SampleArtifacts.GetPath("telemetry/boiler-readings.xml"));
+
+            (await SampleOutput.CaptureAsync(output => Streaming.ReadRequestBody(PipeReader.Create(file), output))).Should().Be("Received 48 readings");
+        }
+
+        [TestMethod]
+        public async Task Sample19_Streaming_ReadRequestBody_Disconnected()
+        {
+            await using FileStream file = File.OpenRead(SampleArtifacts.GetPath("telemetry/boiler-readings-truncated.xml"));
+
+            var act = () => Streaming.ReadRequestBody(PipeReader.Create(file), TextWriter.Null);
+
+            (await act.Should().ThrowExactlyAsync<XmlException>()).Which.Message.Should().Be("Unexpected end of XML. Path: /Reading | LineNumber: 17 | BytePositionInLine: 74.");
+        }
+
+        [TestMethod]
+        public async Task Sample19_Streaming_Checkpoint()
+        {
+            using var folder = new SampleFolder();
+            string checkpoint = folder.Copy("telemetry/checkpoint.xml");
+
+            (await SampleOutput.CaptureAsync(output => Streaming.Checkpoint(checkpoint, output))).Should().Be("Resuming after 2026-03-14 23:30");
+            folder.ReadAllText("checkpoint.xml").Should().Be(
+                Declaration + "<Reading><Sensor>boiler-1</Sensor><Time>2026-03-15T02:00:00+00:00</Time><Celsius>69.25</Celsius></Reading>");
+        }
+
+        [TestMethod]
+        public async Task Sample19_Streaming_Checkpoint_FirstRun()
+        {
+            using var folder = new SampleFolder();
+            string checkpoint = folder.Copy("telemetry/checkpoint-none.xml");
+
+            (await SampleOutput.CaptureAsync(output => Streaming.Checkpoint(checkpoint, output))).Should().Be("First run");
         }
 
         #endregion

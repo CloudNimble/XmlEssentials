@@ -15,23 +15,29 @@ public sealed class CatalogItem
 }
 ```
 
+A supplier's feed is a `<catalog>` of `<product>` elements. `ProductCatalog`, marked `[XmlRoot("catalog")]`, holds them in a `List<CatalogItem>` marked `[XmlElement("product")]`:
+
 ```csharp
-var item = new CatalogItem { Sku = "KB-101", Name = "Keyboard", UnitPrice = 49.95m };
+using FileStream file = File.OpenRead(path);
+ProductCatalog catalog = XmlSerializer.Deserialize<ProductCatalog>(file)
+    ?? throw new InvalidDataException("The file holds a nil catalog.");
+
+foreach (CatalogItem item in catalog.Products)
+{
+    output.WriteLine($"{item.Sku}: {item.Name} at {item.UnitPrice}");
+}
+
 var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-
-string xml = XmlSerializer.Serialize(item, options);
-output.WriteLine(xml);
-
-CatalogItem? copy = XmlSerializer.Deserialize<CatalogItem>(xml, options);
-output.WriteLine($"{copy!.Sku}: {copy.Name}");
+output.WriteLine(XmlSerializer.Serialize(catalog.Products[0], options));
 ```
 
-The code produces the following output:
+The last line the code prints is the first product written back, under the root name `[XmlRoot]` gives `CatalogItem`:
 
 ```text
-<product sku="KB-101"><title>Keyboard</title><unit-price>49.95</unit-price></product>
-KB-101: Keyboard
+<product sku="KB-101"><title>Wireless keyboard</title><unit-price>49.95</unit-price></product>
 ```
+
+A document whose root element isn't named `catalog` is rejected with an `XmlException`.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/08_CustomizeNames.cs)
 

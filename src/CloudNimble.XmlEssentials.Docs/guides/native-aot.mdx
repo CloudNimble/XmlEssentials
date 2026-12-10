@@ -24,9 +24,10 @@ Only `XmlSerializer` needs care, because its default way of learning about a typ
   <Step title="Declare a context for the types you serialize">
     In your project, add a partial class that derives from `XmlSerializerContext`, with one `[XmlSerializable]` attribute for each root type. Every [generation mode](/guides/source-generation-modes) is safe for trimming and Native AOT.
 
-    ```csharp OrderXmlContext.cs
-    [XmlSerializable<Order>]
-    public partial class OrderXmlContext : XmlSerializerContext
+    ```csharp OrdersXmlContext.cs
+    [XmlSerializable<PurchaseOrder>]
+    [XmlSerializable<OrderAcknowledgement>]
+    public partial class OrdersXmlContext : XmlSerializerContext
     {
     }
     ```
@@ -34,29 +35,29 @@ Only `XmlSerializer` needs care, because its default way of learning about a typ
     For the details, see [How to use source generation](/guides/source-generation).
   </Step>
   <Step title="Call the overloads that take type info or a context">
-    In your code, replace each call that passes only a value, or a value and options, with one that passes the generated `XmlTypeInfo<T>` or the context.
+    In your code, replace each call that passes only a value, or a value and options, with one that passes the generated `XmlTypeInfo<T>` or the context. This endpoint reads a purchase order from the request body and answers with an acknowledgement, and both calls are safe under Native AOT:
 
     ```csharp Program.cs
-    var order = new Order
+    PurchaseOrder order = await XmlSerializer.DeserializeAsync(request, OrdersXmlContext.Default.PurchaseOrder)
+        ?? throw new InvalidDataException("The request holds a nil order.");
+
+    var acknowledgement = new OrderAcknowledgement
     {
-        Id = 1042,
-        Customer = "Ada",
-        Lines = [new OrderLine { Sku = "KB-01", Quantity = 1 }],
+        OrderId = order.Id,
+        Lines = order.Lines.Count,
+        Total = order.Lines.Sum(line => line.Quantity * line.UnitPrice),
     };
 
-    byte[] utf8 = XmlSerializer.SerializeToUtf8Bytes(order, OrderXmlContext.Default.Order);
-    output.WriteLine(Encoding.UTF8.GetString(utf8));
-
-    Order? copy = XmlSerializer.Deserialize(utf8, OrderXmlContext.Default.Order);
-    output.WriteLine($"Order {copy!.Id} for {copy.Customer}: {copy.Lines.Count} line");
+    await XmlSerializer.SerializeAsync(response, acknowledgement, OrdersXmlContext.Default.OrderAcknowledgement);
     ```
 
-    The code produces the following output:
+    For a request that carries `artifacts/orders/purchase-order.xml`, the response body is:
 
-    ```text
-    <?xml version="1.0" encoding="utf-8"?><Order Id="1042"><Customer>Ada</Customer><Line><Quantity>1</Quantity><Sku>KB-01</Sku></Line></Order>
-    Order 1042 for Ada: 1 line
+    ```xml
+    <?xml version="1.0" encoding="utf-8"?><OrderAcknowledgement><OrderId>1042</OrderId><Lines>6</Lines><Total>1465.28</Total></OrderAcknowledgement>
     ```
+
+    The calls are asynchronous because a web server's request and response bodies are; ASP.NET Core refuses synchronous reads from them by default.
   </Step>
   <Step title="Turn on Native AOT">
     In the project file, set `PublishAot`. This also turns on the trim and AOT analyzers, so the compiler warns about unsafe calls while you work.
@@ -118,28 +119,7 @@ The overloads that take a `Type` and a context, such as `Serialize(object? value
 To write to a `PipeWriter` in a trimmed or Native AOT application, serialize to the pipe's stream, `pipeWriter.AsStream()`, with a type info overload.
 </Note>
 
-The context overloads work with any destination that has one. The following example writes to a stream and reads it back:
-
-```csharp Program.cs
-var order = new Order { Id = 7, Customer = "Grace" };
-
-using var stream = new MemoryStream();
-XmlSerializer.Serialize(stream, order, OrderXmlContext.Default);
-output.WriteLine($"{stream.Length} bytes");
-
-stream.Position = 0;
-Order? copy = XmlSerializer.Deserialize<Order>(stream, OrderXmlContext.Default);
-output.WriteLine($"Order {copy!.Id} for {copy.Customer}");
-```
-
-The code produces the following output:
-
-```text
-86 bytes
-Order 7 for Grace
-```
-
-[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/34_NativeAot.cs)
+The context overloads work with any input or output that has one: `XmlSerializer.Serialize(stream, acknowledgement, OrdersXmlContext.Default)` writes the same document as the type info overload in the endpoint above.
 
 ## The reflection switch
 

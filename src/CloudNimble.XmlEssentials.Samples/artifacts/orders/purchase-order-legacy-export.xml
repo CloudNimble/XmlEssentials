@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Exported by a legacy system that writes every name in lowercase. -->
+<purchaseorder>
+  <id>988</id>
+  <customer>Litware Clinic</customer>
+  <placed>2026-02-27</placed>
+  <shipto>
+    <street>9 Lakeview Drive</street>
+    <city>Tacoma</city>
+    <region>WA</region>
+    <postalcode>98402</postalcode>
+  </shipto>
+  <line>
+    <sku>MS-220</sku>
+    <description>Ergonomic mouse</description>
+    <quantity>10</quantity>
+    <unitprice>34.50</unitprice>
+  </line>
+  <line>
+    <sku>KB-101</sku>
+    <description>Wireless keyboard</description>
+    <quantity>10</quantity>
+    <unitprice>49.95</unitprice>
+  </line>
+</purchaseorder>

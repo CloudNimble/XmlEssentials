@@ -72,44 +72,30 @@ The code produces the following output:
 `XmlSerializerDefaults.Web` is smaller than `JsonSerializerDefaults.Web`. It doesn't turn on case-insensitive name matching, and it doesn't change how numbers are read.
 </Note>
 
-The strict defaults change reading, which is why the third line matches the first. The one exception for writing is `RespectNullableAnnotations`: a member annotated non-nullable that holds `null` throws when it is written. The following example reads three documents with the general defaults and then with the strict ones.
+The strict defaults change reading, which is why the third line matches the first. The one exception for writing is `RespectNullableAnnotations`: a member annotated non-nullable that holds `null` throws when it is written. The following example reads purchase orders from the samples' [*artifacts/orders*](https://github.com/CloudNimble/XmlEssentials/tree/main/src/CloudNimble.XmlEssentials.Samples/artifacts/orders) folder with the strict defaults.
 
 ```csharp Program.cs
-string[] documents =
-[
-    "<InvoiceLine><Sku>KB-101</Sku><Sku>MS-220</Sku></InvoiceLine>",
-    "<InvoiceLine><!-- checked --><Sku>KB-101</Sku></InvoiceLine>",
-    "<InvoiceLine><Sku>KB-101</Sku><Colour>black</Colour></InvoiceLine>",
-];
-
-foreach (string xml in documents)
+try
 {
-    InvoiceLine? line = XmlSerializer.Deserialize<InvoiceLine>(xml);
-    output.WriteLine($"General: {line!.Sku}");
-
-    try
-    {
-        XmlSerializer.Deserialize<InvoiceLine>(xml, XmlSerializerOptions.Strict);
-    }
-    catch (XmlException ex)
-    {
-        output.WriteLine($"Strict: {ex.Message}");
-    }
+    using FileStream file = File.OpenRead(path);
+    XmlSerializer.Deserialize<PurchaseOrder>(file, XmlSerializerOptions.Strict);
+    output.WriteLine($"Accepted {Path.GetFileName(path)}");
+}
+catch (XmlException ex)
+{
+    output.WriteLine($"Rejected {Path.GetFileName(path)}: {ex.Message}");
 }
 ```
 
-The code produces the following output:
+Run on three files, the code produces the following output:
 
 ```text
-General: MS-220
-Strict: Duplicate property 'Sku'. Path: /InvoiceLine | LineNumber: 1 | BytePositionInLine: 36.
-General: KB-101
-Strict: Comments are not allowed. Path: /InvoiceLine | LineNumber: 1 | BytePositionInLine: 30.
-General: KB-101
-Strict: Unknown element 'Colour'. Path: /InvoiceLine | LineNumber: 1 | BytePositionInLine: 39.
+Accepted purchase-order.xml
+Rejected purchase-order-duplicate-customer.xml: Duplicate property 'Customer'. Path: /PurchaseOrder | LineNumber: 6 | BytePositionInLine: 13.
+Rejected purchase-order-partner-v2.xml: Comments are not allowed. Path: /PurchaseOrder | LineNumber: 2 | BytePositionInLine: 77.
 ```
 
-With the general defaults, a repeated element overwrites the earlier value, a comment is skipped, and an unknown element is skipped. Use the strict defaults when the XML comes from outside your control and a surprise should be an error.
+With the general defaults, all three are read: a repeated element overwrites the earlier value, so the second `Customer` wins, and a comment and an unknown element are skipped. Use the strict defaults when the XML comes from outside your control and a surprise should be an error.
 
 ## Start from defaults or copy an instance
 
@@ -154,15 +140,6 @@ output.WriteLine($"Before first use: {options.IsReadOnly}");
 XmlSerializer.Serialize(new InvoiceLine { Sku = "KB-101", Quantity = 2 }, options);
 output.WriteLine($"After first use: {options.IsReadOnly}");
 
-try
-{
-    options.WriteIndented = true;
-}
-catch (InvalidOperationException ex)
-{
-    output.WriteLine(ex.Message);
-}
-
 var frozen = new XmlSerializerOptions();
 frozen.MakeReadOnly();
 output.WriteLine($"After MakeReadOnly: {frozen.IsReadOnly}");
@@ -173,129 +150,27 @@ The code produces the following output:
 ```text
 Before first use: False
 After first use: True
-This XmlSerializerOptions instance is read-only.
 After MakeReadOnly: True
 ```
+
+A change after the first use throws:
+
+```csharp Program.cs
+var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
+XmlSerializer.Serialize(new InvoiceLine { Sku = "KB-101", Quantity = 2 }, options);
+
+options.WriteIndented = true;
+```
+
+The last line throws an `InvalidOperationException` with the message `This XmlSerializerOptions instance is read-only.`
 
 The reason is the cache. Type information that was built under one set of options would be wrong under another, so the settings are locked as soon as any exists. Call `MakeReadOnly` yourself when you hand an instance to other code and want to be sure nobody changes it before its first use.
 
 A read-only instance is meant to be shared. See [Thread safety](/guides/thread-safety).
 
-## Default values
-
-The following sample prints the value of each option on a new instance. The test for the sample compares the whole output, so this list can't drift from the code.
-
-```csharp Program.cs
-var options = new XmlSerializerOptions();
-
-output.WriteLine($"AllowDuplicateProperties = {options.AllowDuplicateProperties}");
-output.WriteLine($"AttributeNamingPolicy = {options.AttributeNamingPolicy?.ToString() ?? "null"}");
-output.WriteLine($"AttributeStyle = {options.AttributeStyle}");
-output.WriteLine($"AttributesPerLine = {options.AttributesPerLine}");
-output.WriteLine($"CharHandling = {options.CharHandling}");
-output.WriteLine($"Converters.Count = {options.Converters.Count}");
-output.WriteLine($"DefaultBufferSize = {options.DefaultBufferSize}");
-output.WriteLine($"DefaultCollectionMapping = {options.DefaultCollectionMapping}");
-output.WriteLine($"DefaultIgnoreCondition = {options.DefaultIgnoreCondition}");
-output.WriteLine($"DefaultNamespace = {options.DefaultNamespace ?? "null"}");
-output.WriteLine($"DefaultPropertyMapping = {options.DefaultPropertyMapping}");
-output.WriteLine($"DictionaryKeyPolicy = {options.DictionaryKeyPolicy?.ToString() ?? "null"}");
-output.WriteLine($"ElementNamingPolicy = {options.ElementNamingPolicy?.ToString() ?? "null"}");
-output.WriteLine($"EmitByteOrderMark = {options.EmitByteOrderMark}");
-output.WriteLine($"EmptyElementStyle = {options.EmptyElementStyle}");
-output.WriteLine($"EnumHandling = {options.EnumHandling}");
-output.WriteLine($"IgnoreReadOnlyFields = {options.IgnoreReadOnlyFields}");
-output.WriteLine($"IgnoreReadOnlyProperties = {options.IgnoreReadOnlyProperties}");
-output.WriteLine($"IncludeFields = {options.IncludeFields}");
-output.WriteLine($"IndentCharacter = '{options.IndentCharacter}'");
-output.WriteLine($"IndentSize = {options.IndentSize}");
-output.WriteLine($"InferClosedTypePolymorphism = {options.InferClosedTypePolymorphism}");
-output.WriteLine($"IsReadOnly = {options.IsReadOnly}");
-output.WriteLine($"MaxAttributeCount = {options.MaxAttributeCount}");
-output.WriteLine($"MaxCommentByteCount = {options.MaxCommentByteCount}");
-output.WriteLine($"MaxDepth = {options.MaxDepth}");
-output.WriteLine($"MaxDocumentByteCount = {options.MaxDocumentByteCount}");
-output.WriteLine($"MaxNameByteCount = {options.MaxNameByteCount}");
-output.WriteLine($"MaxTextByteCount = {options.MaxTextByteCount}");
-output.WriteLine($"MemberOrder = {options.MemberOrder}");
-output.WriteLine($"Namespaces = {options.Namespaces?.Count.ToString() ?? "null"}");
-output.WriteLine($"NewLine is Environment.NewLine = {options.NewLine == Environment.NewLine}");
-output.WriteLine($"NumberHandling = {options.NumberHandling}");
-output.WriteLine($"OmitXmlDeclaration = {options.OmitXmlDeclaration}");
-output.WriteLine($"PreferredObjectCreationHandling = {options.PreferredObjectCreationHandling}");
-output.WriteLine($"PropertyNameCaseInsensitive = {options.PropertyNameCaseInsensitive}");
-output.WriteLine($"PropertyNamingPolicy = {options.PropertyNamingPolicy?.ToString() ?? "null"}");
-output.WriteLine($"ReadCommentHandling = {options.ReadCommentHandling}");
-output.WriteLine($"ReferenceHandler = {options.ReferenceHandler?.ToString() ?? "null"}");
-output.WriteLine($"RespectNullableAnnotations = {options.RespectNullableAnnotations}");
-output.WriteLine($"RespectRequiredConstructorParameters = {options.RespectRequiredConstructorParameters}");
-output.WriteLine($"TypeInfoResolverChain.Count = {options.TypeInfoResolverChain.Count}");
-output.WriteLine($"UnknownTypeHandling = {options.UnknownTypeHandling}");
-output.WriteLine($"UnmappedMemberHandling = {options.UnmappedMemberHandling}");
-output.WriteLine($"UtcOffsetHandling = {options.UtcOffsetHandling}");
-output.WriteLine($"WhitespaceHandling = {options.WhitespaceHandling}");
-output.WriteLine($"WriteIndented = {options.WriteIndented}");
-output.WriteLine($"XmlVersion = {options.XmlVersion}");
-```
-
-The code produces the following output:
-
-```text
-AllowDuplicateProperties = True
-AttributeNamingPolicy = null
-AttributeStyle = Inline
-AttributesPerLine = 1
-CharHandling = Character
-Converters.Count = 0
-DefaultBufferSize = 0
-DefaultCollectionMapping = Unwrapped
-DefaultIgnoreCondition = Never
-DefaultNamespace = null
-DefaultPropertyMapping = Element
-DictionaryKeyPolicy = null
-ElementNamingPolicy = null
-EmitByteOrderMark = False
-EmptyElementStyle = SelfClosing
-EnumHandling = Name
-IgnoreReadOnlyFields = False
-IgnoreReadOnlyProperties = False
-IncludeFields = False
-IndentCharacter = ' '
-IndentSize = 0
-InferClosedTypePolymorphism = False
-IsReadOnly = False
-MaxAttributeCount = 0
-MaxCommentByteCount = 0
-MaxDepth = 0
-MaxDocumentByteCount = 0
-MaxNameByteCount = 0
-MaxTextByteCount = 0
-MemberOrder = PropertiesFirst
-Namespaces = null
-NewLine is Environment.NewLine = True
-NumberHandling = AllowNamedFloatingPointLiterals
-OmitXmlDeclaration = False
-PreferredObjectCreationHandling = Replace
-PropertyNameCaseInsensitive = False
-PropertyNamingPolicy = null
-ReadCommentHandling = Skip
-ReferenceHandler = null
-RespectNullableAnnotations = False
-RespectRequiredConstructorParameters = True
-TypeInfoResolverChain.Count = 0
-UnknownTypeHandling = XmlElement
-UnmappedMemberHandling = Skip
-UtcOffsetHandling = WriteOffset
-WhitespaceHandling = Insignificant
-WriteIndented = False
-XmlVersion = Version10
-```
-
-For the sizes and limits, a value of `0` means "use the built-in default". The tables that follow give the value that is then used.
-
 ## Options reference
 
-The tables in this section group the options by what they affect. Each row gives the value on a new instance.
+The tables in this section group the options by what they affect. Each row gives the value on a new instance. For the sizes and limits, a value of `0` means "use the built-in default", and the table gives the value that is then used.
 
 ### Output
 

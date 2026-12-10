@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns:r="urn:CloudNimble.Text.Xml:refs" r:id="atlas">
+  <Name>Atlas</Name>
+  <Owner r:id="dana">
+    <Name>Dana Birkby</Name>
+  </Owner>
+  <Reviewer r:ref="dana" />
+</Project>

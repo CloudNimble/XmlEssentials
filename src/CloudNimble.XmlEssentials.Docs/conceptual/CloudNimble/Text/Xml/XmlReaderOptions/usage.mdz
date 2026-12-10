@@ -8,9 +8,7 @@ var dataOnly = new XmlReaderOptions
     CommentHandling = XmlCommentHandling.Skip,
     WhitespaceHandling = XmlWhitespaceHandling.Insignificant,
 };
-```
 
-```csharp
 var reader = new Utf8XmlReader(utf8Xml, dataOnly);
 ```
 

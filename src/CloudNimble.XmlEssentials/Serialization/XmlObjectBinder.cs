@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
@@ -17,7 +18,22 @@ namespace CloudNimble.Text.Xml.Serialization
 
         #region Fields
 
+        /// <summary>
+        /// The placements of a collection whose items are named and that has no wrapper.
+        /// </summary>
+        private const int ElementAndItems = (1 << (int)XmlMemberPlacement.Element) | (1 << (int)XmlMemberPlacement.Items);
+
+        /// <summary>
+        /// The placements of a collection whose items are named in a wrapper.
+        /// </summary>
+        private const int WrapperAndItems = (1 << (int)XmlMemberPlacement.Wrapper) | (1 << (int)XmlMemberPlacement.Items);
+
         private static readonly MethodInfo CreateUnboxMethod = typeof(XmlObjectBinder).GetMethod(nameof(CreateUnbox), BindingFlags.NonPublic | BindingFlags.Static)!;
+
+        /// <summary>
+        /// What each <see cref="XmlMemberPlacement"/> maps a member as, in the message for a member that has two.
+        /// </summary>
+        private static readonly string[] PlacementPhrases = ["extension data", "mixed content", "simple content", "an XML attribute", "an element", "a wrapped collection", "the items of a collection"];
 
 #if NET11_0_OR_GREATER
         /// <summary>
@@ -27,11 +43,12 @@ namespace CloudNimble.Text.Xml.Serialization
         private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type Closed, Type Definition), Type> s_closedDerived = new();
 
         /// <summary>
-        /// Closes the definition of a generic derived type over the arguments of its closed base type and returns
-        /// it, or <see langword="null"/> when it cannot take them. The field is <see langword="null"/> when nothing
-        /// in the program reflects: the reflection resolver sets it when it is created.
+        /// Constructs the definition of a generic derived type for a generic closed type, with the type arguments
+        /// it passes to that closed type, or returns <see langword="null"/> when it is no derived type of it. The
+        /// field is <see langword="null"/> when nothing in the program reflects: the reflection resolver sets it
+        /// when it is created.
         /// </summary>
-        private static Func<Type, Type[], Type?>? s_closeGeneric;
+        private static Func<Type, Type, Type?>? s_closeGeneric;
 #endif
 
         /// <summary>
@@ -141,6 +158,35 @@ namespace CloudNimble.Text.Xml.Serialization
             if (populates && options.ReferenceHandler is not null)
             {
                 throw new InvalidOperationException("XmlObjectCreationHandling.Populate is incompatible with reference handling.");
+            }
+        }
+
+        /// <summary>
+        /// Records, on a bound member that must be present and is never nil, that a null it holds is refused when it is
+        /// written.
+        /// </summary>
+        /// <param name="property">The bound member.</param>
+        /// <param name="member">The member model.</param>
+        /// <param name="parameter">The constructor parameter the member fills, or null when it is set after construction.</param>
+        /// <param name="options">The serializer options, which say whether a constructor parameter with no default is required.</param>
+        /// <remarks>
+        /// A member is required when it is <see langword="required"/> or <see cref="XmlRequiredAttribute"/>, and when it
+        /// fills a constructor parameter that has no default while
+        /// <see cref="XmlSerializerOptions.RespectRequiredConstructorParameters"/> is on, as the reader has it. Its
+        /// element is never nil when <c>IsNullable</c> is <see langword="false"/>. Such a member has no document for a
+        /// null: it may be neither absent nor nil. A collection with no wrapper is not refused, because its elements are
+        /// its items and its null writes nothing whatever <c>IsNullable</c> says.
+        /// </remarks>
+        internal static void ApplyRequiredNeverNil(XmlBoundProperty property, XmlMemberModel member, XmlParameterFacts? parameter, XmlSerializerOptions options)
+        {
+            if (member.NillableIfSet is not false || (member.IsCollection && !member.IsWrapped))
+            {
+                return;
+            }
+
+            if (member.IsRequired || (parameter is { HasDefaultValue: false } && options.RespectRequiredConstructorParameters))
+            {
+                property.RequiredNullWriteError = $"The required property or field '{member.Member.Name}' on type '{member.Member.DeclaringType}' doesn't allow getting null values, because its element cannot be nil.";
             }
         }
 
@@ -285,6 +331,7 @@ namespace CloudNimble.Text.Xml.Serialization
         internal static XmlObjectBinding Bind(Type type, List<XmlMemberModel> members, XmlConstructorFacts? constructor, Func<object>? create, XmlSerializerOptions options)
         {
             var extensionMember = PeelExtensionData(type, members);
+            ValidateAttributeNames(members);
             ValidateSimpleContent(type, members);
             var map = MapConstructor(constructor, members);
             var bound = new XmlBoundProperty[members.Count];
@@ -292,10 +339,12 @@ namespace CloudNimble.Text.Xml.Serialization
             for (var i = 0; i < members.Count; i++)
             {
                 var constructorIndex = Array.IndexOf(map, i);
+                var parameter = constructorIndex >= 0 ? constructor!.Parameters[constructorIndex] : null;
                 bound[i] = members[i].Member.CreateBound(members[i], options, constructorIndex >= 0 ? constructorIndex : nextSlot++, constructorIndex);
+                ApplyRequiredNeverNil(bound[i], members[i], parameter, options);
                 if (options.RespectNullableAnnotations)
                 {
-                    ApplyNullableAnnotations(bound[i], members[i].Member, type, constructorIndex >= 0 ? constructor!.Parameters[constructorIndex] : null);
+                    ApplyNullableAnnotations(bound[i], members[i].Member, type, parameter);
                 }
             }
 
@@ -319,7 +368,7 @@ namespace CloudNimble.Text.Xml.Serialization
                     throw new NotSupportedException($"[{nameof(XmlPolymorphicAttribute)}] on '{type}' uses {nameof(XmlDiscriminatorPlacement.Attribute)} and requires {nameof(XmlPolymorphicAttribute.TypeDiscriminatorPropertyName)}.");
                 }
 
-                utf8DiscAttr = Encoding.UTF8.GetBytes(polymorphic.TypeDiscriminatorPropertyName);
+                utf8DiscAttr = DiscriminatorAttributeName(type, polymorphic.TypeDiscriminatorPropertyName);
             }
 
             return new XmlObjectBinding(
@@ -450,7 +499,7 @@ namespace CloudNimble.Text.Xml.Serialization
 
 #if NET11_0_OR_GREATER
                 var inferred = new List<Type>();
-                AddClosedDerivedTypes(type, inferred);
+                AddClosedDerivedTypes(type, inferred, s_closeGeneric);
                 foreach (var derived in inferred)
                 {
                     // The name of a generic type carries its arity after a grave accent, which is no part of an XML name.
@@ -486,7 +535,7 @@ namespace CloudNimble.Text.Xml.Serialization
                 unknown = polymorphic.UnknownDerivedTypeHandling;
                 if (placement is XmlDiscriminatorPlacement.Attribute && polymorphic.TypeDiscriminatorPropertyName is { Length: > 0 } discriminatorName)
                 {
-                    utf8DiscAttr = Encoding.UTF8.GetBytes(discriminatorName);
+                    utf8DiscAttr = DiscriminatorAttributeName(type, discriminatorName);
                 }
             }
 
@@ -495,14 +544,36 @@ namespace CloudNimble.Text.Xml.Serialization
 
 #if NET11_0_OR_GREATER
         /// <summary>
-        /// Closes the definition of a generic derived type over the arguments of its closed base type.
+        /// Constructs the definition of a generic derived type with the type arguments it passes to a generic closed type.
         /// </summary>
-        /// <param name="definition">The generic type definition the compiler lists as a derived type.</param>
-        /// <param name="arguments">The type arguments of the closed base type.</param>
-        /// <returns>The constructed type, or <see langword="null"/> when the arguments do not meet a constraint of the definition.</returns>
+        /// <param name="closedType">The closed type, with its type arguments.</param>
+        /// <param name="definition">The generic type definition the compiler lists as a derived type of it.</param>
+        /// <returns>
+        /// The constructed type, or <see langword="null"/> when no type arguments of <paramref name="definition"/>
+        /// make it derive from <paramref name="closedType"/>, or the ones that do break one of its constraints.
+        /// </returns>
+        /// <remarks>
+        /// The arguments are those <see cref="SolveClosedDerivedArguments"/> finds. The runtime checks every
+        /// constraint but <see langword="unmanaged"/>, which C# checks and the runtime sees only as
+        /// <see langword="struct"/>, so it is checked here: a generated context cannot name a type that breaks it.
+        /// </remarks>
         [RequiresUnreferencedCode(XmlSerializer.RefMsg), RequiresDynamicCode(XmlSerializer.DynMsg)]
-        internal static Type? CloseGeneric(Type definition, Type[] arguments)
+        internal static Type? CloseGeneric(Type closedType, Type definition)
         {
+            if (SolveClosedDerivedArguments(closedType, definition) is not { } arguments)
+            {
+                return null;
+            }
+
+            var parameters = definition.GetGenericArguments();
+            for (var i = 0; i < parameters.Length; i++)
+            {
+                if (parameters[i].IsDefined(typeof(IsUnmanagedAttribute), inherit: false) && IsReferenceOrContainsReferences(arguments[i]))
+                {
+                    return null;
+                }
+            }
+
             try
             {
                 return definition.MakeGenericType(arguments);
@@ -514,32 +585,100 @@ namespace CloudNimble.Text.Xml.Serialization
         }
 
         /// <summary>
-        /// Returns a generic derived type of a closed type, constructed over the type arguments of the closed type.
+        /// Returns a generic derived type of a closed type, constructed with the type arguments it passes to the closed type.
         /// </summary>
         /// <param name="closedType">The closed type, with its type arguments.</param>
         /// <param name="definition">The definition of the derived type, as the compiler lists it.</param>
-        /// <param name="arguments">The type arguments of <paramref name="closedType"/>.</param>
-        /// <param name="close">Closes a generic type at run time, or <see langword="null"/> in a program that does not reflect.</param>
+        /// <param name="close">Constructs a generic type at run time, or <see langword="null"/> in a program that does not reflect.</param>
         /// <returns>
         /// The type a generated context named for the pair; otherwise the type <paramref name="close"/> makes; and
-        /// <see langword="null"/> when nothing named it and nothing can close it, or it cannot take the arguments.
+        /// <see langword="null"/> when nothing named it and nothing can construct it, or it is no derived type of
+        /// <paramref name="closedType"/>.
         /// </returns>
-        internal static Type? ConstructClosedDerived(Type closedType, Type definition, Type[] arguments, Func<Type, Type[], Type?>? close)
+        internal static Type? ConstructClosedDerived(Type closedType, Type definition, Func<Type, Type, Type?>? close)
         {
             return s_closedDerived.TryGetValue((closedType, definition), out var named)
                 ? named
-                : close?.Invoke(definition, arguments);
+                : close?.Invoke(closedType, definition);
         }
 
         /// <summary>
         /// Records a derived type of a generic closed type, which a generated context names because it cannot be
-        /// closed over its arguments at run time under Native AOT.
+        /// constructed at run time under Native AOT.
         /// </summary>
         /// <param name="closedType">The closed type, with its type arguments.</param>
-        /// <param name="derivedType">The derived type, with the same type arguments.</param>
+        /// <param name="derivedType">The derived type, with the type arguments it passes to <paramref name="closedType"/>.</param>
         internal static void RegisterClosedDerived(Type closedType, Type derivedType)
         {
             s_closedDerived[(closedType, derivedType.GetGenericTypeDefinition())] = derivedType;
+        }
+
+        /// <summary>
+        /// Returns the type arguments a generic derived type passes to a generic closed type.
+        /// </summary>
+        /// <param name="closedType">The closed type, with its type arguments.</param>
+        /// <param name="definition">The generic type definition of a type that derives from the definition of <paramref name="closedType"/>.</param>
+        /// <returns>
+        /// The type arguments of <paramref name="definition"/>, in the order it declares its type parameters, with
+        /// those of the types that hold it first; or <see langword="null"/> when none make it derive from
+        /// <paramref name="closedType"/>.
+        /// </returns>
+        /// <remarks>
+        /// <para>
+        /// The base type of <paramref name="definition"/> that is a construction of the definition of
+        /// <paramref name="closedType"/> names it with type arguments built from the type parameters of
+        /// <paramref name="definition"/>. Each is matched with the type argument of <paramref name="closedType"/>
+        /// in its place: a type parameter takes that argument; an array, or a constructed generic type, must be
+        /// one of the same kind whose element type or type arguments match in turn; and a type with no type
+        /// parameters in it must be that argument. A type parameter used twice must take the same argument both times.
+        /// </para>
+        /// <para>
+        /// For <c>class Flip&lt;A, B&gt; : Duo&lt;B, A&gt;</c>, <c>Duo&lt;int, string&gt;</c> gives
+        /// <c>string, int</c>; for <c>class Half&lt;T&gt; : Duo&lt;T, int&gt;</c>, <c>Duo&lt;string, int&gt;</c>
+        /// gives <c>string</c>, and <c>Duo&lt;string, string&gt;</c> gives nothing.
+        /// </para>
+        /// <para>
+        /// C# requires each type parameter of a derived type of a closed type to appear in its base type, so every
+        /// one is matched. A definition that leaves one unmatched, or does not derive from the definition of
+        /// <paramref name="closedType"/>, is no derived type of it.
+        /// </para>
+        /// </remarks>
+        internal static Type[]? SolveClosedDerivedArguments(Type closedType, Type definition)
+        {
+            if (!closedType.IsConstructedGenericType)
+            {
+                return null;
+            }
+
+            var closedDefinition = closedType.GetGenericTypeDefinition();
+            for (var current = definition.BaseType; current is not null; current = current.BaseType)
+            {
+                if (!current.IsGenericType || current.GetGenericTypeDefinition() != closedDefinition)
+                {
+                    continue;
+                }
+
+                var solved = new Type?[definition.GetGenericArguments().Length];
+                if (!UnifyTypeArguments(current.GetGenericArguments(), closedType.GetGenericArguments(), solved))
+                {
+                    return null;
+                }
+
+                var arguments = new Type[solved.Length];
+                for (var i = 0; i < solved.Length; i++)
+                {
+                    if (solved[i] is not { } argument)
+                    {
+                        return null;
+                    }
+
+                    arguments[i] = argument;
+                }
+
+                return arguments;
+            }
+
+            return null;
         }
 
         /// <summary>
@@ -560,53 +699,103 @@ namespace CloudNimble.Text.Xml.Serialization
         /// </summary>
         /// <param name="closedType">The closed type.</param>
         /// <param name="found">The list the types are added to.</param>
+        /// <param name="close">Constructs a generic derived type at run time, or <see langword="null"/> in a program that does not reflect.</param>
         /// <remarks>
         /// <para>
         /// A derived type that is closed itself cannot be created, so its own derived types are added in its place.
         /// </para>
         /// <para>
         /// The compiler lists a generic derived type without its type arguments. It is a derived type of
-        /// <paramref name="closedType"/> when it takes the same arguments, so it is given them. A type that
-        /// takes another number of arguments, cannot take these, or derives from the closed type with other
-        /// arguments is not a derived type of this one, and is left out.
+        /// <paramref name="closedType"/> with the type arguments it passes to it, which
+        /// <see cref="SolveClosedDerivedArguments"/> finds. A type that passes it other arguments, or whose
+        /// constraints these arguments break, is not a derived type of this one, and is left out. A generated
+        /// context names each constructed type, so a program that does not reflect finds it without
+        /// <paramref name="close"/>.
         /// </para>
         /// </remarks>
-        internal static void AddClosedDerivedTypes(Type closedType, List<Type> found)
+        internal static void AddClosedDerivedTypes(Type closedType, List<Type> found, Func<Type, Type, Type?>? close)
         {
-            foreach (var listed in closedType.GetCustomAttribute<System.Runtime.CompilerServices.IsClosedTypeAttribute>(inherit: false)!.DerivedTypes)
+            foreach (var listed in closedType.GetCustomAttribute<IsClosedTypeAttribute>(inherit: false)!.DerivedTypes)
             {
-                var derived = listed;
-                if (derived.IsGenericTypeDefinition)
-                {
-                    var arguments = closedType.GetGenericArguments();
-                    if (derived.GetGenericArguments().Length != arguments.Length)
-                    {
-                        continue;
-                    }
-
-                    var constructed = ConstructClosedDerived(closedType, derived, arguments, s_closeGeneric);
-                    if (constructed is null)
-                    {
-                        continue;
-                    }
-
-                    derived = constructed;
-                }
-
-                if (!closedType.IsAssignableFrom(derived))
+                var derived = listed.IsGenericTypeDefinition ? ConstructClosedDerived(closedType, listed, close) : listed;
+                if (derived is null || !closedType.IsAssignableFrom(derived))
                 {
                     continue;
                 }
 
                 if (IsClosedType(derived))
                 {
-                    AddClosedDerivedTypes(derived, found);
+                    AddClosedDerivedTypes(derived, found, close);
                 }
                 else
                 {
                     found.Add(derived);
                 }
             }
+        }
+
+        /// <summary>
+        /// Returns whether a type is a reference type or a value type that holds one, which an
+        /// <see langword="unmanaged"/> type argument cannot be.
+        /// </summary>
+        /// <param name="type">A type argument.</param>
+        /// <returns>What <see cref="RuntimeHelpers.IsReferenceOrContainsReferences{T}"/> returns for <paramref name="type"/>.</returns>
+        [RequiresUnreferencedCode(XmlSerializer.RefMsg), RequiresDynamicCode(XmlSerializer.DynMsg)]
+        private static bool IsReferenceOrContainsReferences(Type type)
+        {
+            return (bool)typeof(RuntimeHelpers).GetMethod(nameof(RuntimeHelpers.IsReferenceOrContainsReferences))!.MakeGenericMethod(type).Invoke(null, null)!;
+        }
+
+        /// <summary>
+        /// Matches a type built from the type parameters of a derived type with the type it stands for in its closed base type.
+        /// </summary>
+        /// <param name="pattern">A type argument the derived type passes to its base type.</param>
+        /// <param name="actual">The type argument of the closed type in its place.</param>
+        /// <param name="solved">The type argument each type parameter of the derived type has taken so far, by its position.</param>
+        /// <returns><see langword="true"/> when <paramref name="pattern"/> can stand for <paramref name="actual"/>.</returns>
+        private static bool UnifyTypeArgument(Type pattern, Type actual, Type?[] solved)
+        {
+            if (pattern.IsGenericParameter)
+            {
+                ref var taken = ref solved[pattern.GenericParameterPosition];
+                taken ??= actual;
+                return taken == actual;
+            }
+
+            if (!pattern.ContainsGenericParameters)
+            {
+                return pattern == actual;
+            }
+
+            // A pointer cannot be a type argument, so a type built from a type parameter is an array or a constructed generic type.
+            if (pattern.IsArray)
+            {
+                return actual.IsArray && actual.GetArrayRank() == pattern.GetArrayRank() && UnifyTypeArgument(pattern.GetElementType()!, actual.GetElementType()!, solved);
+            }
+
+            return actual.IsConstructedGenericType
+                && actual.GetGenericTypeDefinition() == pattern.GetGenericTypeDefinition()
+                && UnifyTypeArguments(pattern.GetGenericArguments(), actual.GetGenericArguments(), solved);
+        }
+
+        /// <summary>
+        /// Matches the type arguments of two constructions of the same generic type definition, in order.
+        /// </summary>
+        /// <param name="patterns">The type arguments built from the type parameters of a derived type.</param>
+        /// <param name="actuals">The type arguments they stand for.</param>
+        /// <param name="solved">The type argument each type parameter of the derived type has taken so far, by its position.</param>
+        /// <returns><see langword="true"/> when each of <paramref name="patterns"/> can stand for the one of <paramref name="actuals"/> in its place.</returns>
+        private static bool UnifyTypeArguments(Type[] patterns, Type[] actuals, Type?[] solved)
+        {
+            for (var i = 0; i < patterns.Length; i++)
+            {
+                if (!UnifyTypeArgument(patterns[i], actuals[i], solved))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 #endif
 
@@ -637,6 +826,13 @@ namespace CloudNimble.Text.Xml.Serialization
 
             facts.CreateBound = static (model, options, index, constructorIndex) =>
             {
+                // A pointer, a function pointer and a ref struct cannot be a type argument, so no bound member can be
+                // closed over one. Such a member is refused as any type with no converter is.
+                if (model.Type.IsPointer || model.Type.IsFunctionPointer || model.Type.IsByRefLike)
+                {
+                    throw new NotSupportedException($"The type '{model.Type}' is not supported.");
+                }
+
                 try
                 {
                     var create = s_createReflectedProperty ??= typeof(XmlObjectBinder).GetMethod(nameof(CreateReflectedProperty), BindingFlags.NonPublic | BindingFlags.Static)!;
@@ -809,7 +1005,9 @@ namespace CloudNimble.Text.Xml.Serialization
         /// <remarks>
         /// <para>
         /// A field is serialized only when <see cref="XmlSerializerOptions.IncludeFields"/> is set. The rules for one
-        /// member are in <see cref="TryCreateModel"/>.
+        /// member are in <see cref="TryCreateModel"/>. A required member that is always ignored is refused with
+        /// <see cref="RequiredNeverRead"/> before any member is bound, unless a member of a derived type that is not
+        /// ignored has its name and takes its place.
         /// </para>
         /// <para>
         /// A type and its base types may declare a member of the same name. The rules are the ones
@@ -831,7 +1029,9 @@ namespace CloudNimble.Text.Xml.Serialization
             // override stands for the property it overrides, so that one is not serialized either.
             var candidates = new bool[facts.Count];
             var ignored = new Dictionary<string, XmlMemberFacts>(StringComparer.Ordinal);
+            var taken = new HashSet<string>(StringComparer.Ordinal);
             var hiddenBy = new XmlMemberFacts?[facts.Count];
+            var neverRead = -1;
             for (var index = facts.Count - 1; index >= 0; index--)
             {
                 var member = facts[index];
@@ -848,11 +1048,26 @@ namespace CloudNimble.Text.Xml.Serialization
 
                 if (IsIgnored(member))
                 {
+                    // A required member that is always ignored is never read, and a constructor parameter of its name
+                    // is given the default of its type, so its requirement could never be met, unless a member of a
+                    // derived type takes its place. The first in declaration order is the one named.
+                    if (IsRequired(member) && !taken.Contains(member.Name))
+                    {
+                        neverRead = index;
+                    }
+
                     ignored.TryAdd(member.Name, member);
                     continue;
                 }
 
+                taken.Add(member.Name);
                 candidates[index] = true;
+            }
+
+            // It is refused before any member is bound.
+            if (neverRead >= 0)
+            {
+                throw RequiredNeverRead(facts[neverRead], XmlIgnoreCondition.Always);
             }
 
             // Then the models, in declaration order, so the first member that is mapped wrongly is the one reported.
@@ -1002,7 +1217,7 @@ namespace CloudNimble.Text.Xml.Serialization
             var neverRead = member.Ignore is XmlIgnoreCondition.WhenReading && constructorIndex < 0;
             if (neverRead && member.IsRequired)
             {
-                throw new InvalidOperationException($"The member '{member.Member.Name}' on type '{member.Member.DeclaringType}' is required, and its ignore condition is XmlIgnoreCondition.WhenReading, so it would never be read.");
+                throw RequiredNeverRead(member.Member, XmlIgnoreCondition.WhenReading);
             }
 
             var setter = member.CanSet && !neverRead
@@ -1039,6 +1254,7 @@ namespace CloudNimble.Text.Xml.Serialization
             return new XmlBoundProperty<TDeclaring, TValue>(info, index, utf8Name, utf8Ns, typeInfo, getter, setter, unbox, member.Ignore, constructorIndex, member.IsCData, collection, polymorphism)
             {
                 HeldBoxFactory = member.Member.CreateHeldBox,
+                NeverNil = member.NillableIfSet is false,
                 NoNamespace = member.IsUnqualified,
             };
         }
@@ -1178,6 +1394,28 @@ namespace CloudNimble.Text.Xml.Serialization
             }
 
             return CreateModels(facts, options);
+        }
+
+        /// <summary>
+        /// Returns the UTF-8 name of the attribute a polymorphic type writes its discriminator in.
+        /// </summary>
+        /// <param name="type">The polymorphic type.</param>
+        /// <param name="name">The <see cref="XmlPolymorphicAttribute.TypeDiscriminatorPropertyName"/>.</param>
+        /// <returns>The name.</returns>
+        /// <exception cref="NotSupportedException"><paramref name="name"/> is <c>xmlns</c>, which declares a namespace.</exception>
+        /// <remarks>
+        /// The writer writes <c>xmlns</c> as the default namespace declaration and the reader reads it as one, so a
+        /// discriminator under that name would change the namespace of the element and never be read back.
+        /// </remarks>
+        internal static byte[] DiscriminatorAttributeName(Type type, string name)
+        {
+            var utf8 = Encoding.UTF8.GetBytes(name);
+            if (Utf8XmlWriter.IsDeclarationName(utf8, [], [], out _))
+            {
+                throw new NotSupportedException($"[{nameof(XmlPolymorphicAttribute)}] on '{type}' names the discriminator attribute '{name}', which declares a namespace. Set another {nameof(XmlPolymorphicAttribute.TypeDiscriminatorPropertyName)}.");
+            }
+
+            return utf8;
         }
 
         /// <summary>
@@ -1325,6 +1563,19 @@ namespace CloudNimble.Text.Xml.Serialization
         }
 
         /// <summary>
+        /// Returns whether a member is required when an object is read.
+        /// </summary>
+        /// <param name="member">The facts of a property or a field.</param>
+        /// <returns>
+        /// <see langword="true"/> for a member marked <see cref="XmlRequiredAttribute"/> or declared with the
+        /// <see langword="required"/> modifier.
+        /// </returns>
+        internal static bool IsRequired(XmlMemberFacts member)
+        {
+            return member.IsDefined(typeof(XmlRequiredAttribute)) || member.IsRequiredMember;
+        }
+
+        /// <summary>
         /// Returns whether a member of <paramref name="type"/> can be an attribute or the text of its element.
         /// </summary>
         /// <param name="type">The member type.</param>
@@ -1366,11 +1617,53 @@ namespace CloudNimble.Text.Xml.Serialization
                 map[i] = FindConstructorMember(members, name);
                 if (map[i] < 0 && !parameters[i].HasDefaultValue && !parameters[i].IsIgnoredMember)
                 {
-                    throw new NotSupportedException($"The constructor parameter '{name}' is not a serialized member.");
+                    throw new NotSupportedException($"The constructor parameter '{name}' is not a serialized member. Give it a default value.");
                 }
             }
 
             return map;
+        }
+
+        /// <summary>
+        /// Returns the value the attributes that name a member's element set <c>IsNullable</c> to: its
+        /// <see cref="XmlArrayAttribute"/> on a collection, or its element attributes.
+        /// </summary>
+        /// <param name="member">The member.</param>
+        /// <param name="wrapper">The member's <see cref="XmlArrayAttribute"/> when the member is a collection it wraps, or <see langword="null"/>.</param>
+        /// <param name="element">The member's <see cref="XmlElementAttribute"/>, or <see langword="null"/>.</param>
+        /// <param name="typed">The member's <see cref="XmlElementAttribute{T}"/> attributes, or <see langword="null"/>.</param>
+        /// <returns>The value, or <see langword="null"/> when none of them sets it.</returns>
+        /// <exception cref="InvalidOperationException">One element attribute sets it to <see langword="true"/> and another to <see langword="false"/>.</exception>
+        /// <remarks>
+        /// A member with <see cref="XmlArrayAttribute"/> has no element attribute: the placements of a member are
+        /// classified before anything else in <see cref="TryCreateModel"/>, and a wrapper with an element is refused
+        /// there. So the wrapper's value is the only one there is, and the element attributes can only disagree
+        /// among themselves.
+        /// </remarks>
+        internal static bool? NillableIfSet(XmlMemberFacts member, XmlArrayAttribute? wrapper, XmlElementAttribute? element, List<XmlElementAttribute>? typed)
+        {
+            if (wrapper is not null)
+            {
+                return wrapper.IsNullableIfSet;
+            }
+
+            var value = element?.IsNullableIfSet;
+            foreach (var candidate in typed ?? [])
+            {
+                if (candidate.IsNullableIfSet is not { } set)
+                {
+                    continue;
+                }
+
+                if (value is { } earlier && earlier != set)
+                {
+                    throw new InvalidOperationException($"The member '{member.Name}' on type '{member.DeclaringType}' sets {nameof(XmlElementAttribute)}.{nameof(XmlElementAttribute.IsNullable)} to both true and false. Set the same value on each.");
+                }
+
+                value = set;
+            }
+
+            return value;
         }
 
         /// <summary>
@@ -1477,6 +1770,17 @@ namespace CloudNimble.Text.Xml.Serialization
         }
 
         /// <summary>
+        /// Returns the error for a required member whose ignore condition means the document is never read into it.
+        /// </summary>
+        /// <param name="member">The facts of the member.</param>
+        /// <param name="condition">Its ignore condition: <see cref="XmlIgnoreCondition.Always"/> or <see cref="XmlIgnoreCondition.WhenReading"/>.</param>
+        /// <returns>The exception, which names the member, its type and the condition.</returns>
+        internal static InvalidOperationException RequiredNeverRead(XmlMemberFacts member, XmlIgnoreCondition condition)
+        {
+            return new InvalidOperationException($"The member '{member.Name}' on type '{member.DeclaringType}' is required and has {nameof(XmlIgnoreCondition)}.{condition}. Remove [{nameof(XmlIgnoreAttribute)}].");
+        }
+
+        /// <summary>
         /// Chooses the constructor used to create <paramref name="type"/>.
         /// </summary>
         /// <param name="type">The CLR type.</param>
@@ -1504,7 +1808,7 @@ namespace CloudNimble.Text.Xml.Serialization
 
                 if (marked is not null)
                 {
-                    throw new NotSupportedException($"The type '{type}' has more than one constructor marked [{nameof(XmlConstructorAttribute)}].");
+                    throw new NotSupportedException($"The type '{type}' has more than one constructor marked [{nameof(XmlConstructorAttribute)}]. Mark only one.");
                 }
 
                 marked = constructor;
@@ -1545,7 +1849,7 @@ namespace CloudNimble.Text.Xml.Serialization
 
             if (parameterizedCount > 1)
             {
-                throw new NotSupportedException($"The type '{type}' has more than one constructor that can bind its members. Mark one with [{nameof(XmlConstructorAttribute)}].");
+                throw new NotSupportedException($"The type '{type}' has more than one constructor that can bind its members. Mark only one with [{nameof(XmlConstructorAttribute)}].");
             }
 
             return parameterized;
@@ -1576,11 +1880,39 @@ namespace CloudNimble.Text.Xml.Serialization
 
             if (member.GetCustomAttribute<XmlIgnoreAttribute>() is { Condition: XmlIgnoreCondition.Always })
             {
-                return false;
+                return IsRequired(member) ? throw RequiredNeverRead(member, XmlIgnoreCondition.Always) : false;
+            }
+
+            // A member has one place in the document. Two attributes that put it in different places are refused,
+            // whatever order they are declared in, and the first two placements in the order of XmlMemberPlacement
+            // are named. Only the items of a collection go with its elements or its wrapper. System.Xml.Serialization
+            // refuses [XmlArray] with [XmlElement] too. Extension data is one of the places, so this comes before the
+            // member is mapped as extension data. The placements after the first are the set with its lowest bit
+            // cleared.
+            var placements = 0;
+            foreach (var declared in member.Attributes)
+            {
+                placements |= declared switch
+                {
+                    XmlExtensionDataAttribute => 1 << (int)XmlMemberPlacement.ExtensionData,
+                    XmlMixedAttribute => 1 << (int)XmlMemberPlacement.Mixed,
+                    XmlTextAttribute or XmlCDataAttribute => 1 << (int)XmlMemberPlacement.Text,
+                    XmlAttributeAttribute => 1 << (int)XmlMemberPlacement.Attribute,
+                    XmlElementAttribute => 1 << (int)XmlMemberPlacement.Element,
+                    XmlArrayAttribute => 1 << (int)XmlMemberPlacement.Wrapper,
+                    XmlArrayItemAttribute => 1 << (int)XmlMemberPlacement.Items,
+                    _ => 0,
+                };
+            }
+
+            var others = placements & (placements - 1);
+            if (others != 0 && placements is not (ElementAndItems or WrapperAndItems))
+            {
+                throw new NotSupportedException($"Member '{member.DeclaringType}.{member.Name}' is mapped as both {PlacementPhrases[BitOperations.TrailingZeroCount(placements)]} and {PlacementPhrases[BitOperations.TrailingZeroCount(others)]}. Remove the attribute that maps it as {PlacementPhrases[BitOperations.TrailingZeroCount(others)]}.");
             }
 
             var memberType = member.MemberType;
-            if (member.IsDefined(typeof(XmlExtensionDataAttribute)))
+            if (placements is 1 << (int)XmlMemberPlacement.ExtensionData)
             {
                 if (memberType != typeof(XmlExtensionData))
                 {
@@ -1623,16 +1955,7 @@ namespace CloudNimble.Text.Xml.Serialization
             }
 
             var attribute = member.GetCustomAttribute<XmlAttributeAttribute>();
-            if (attribute is not null && element is not null)
-            {
-                throw new NotSupportedException($"Member '{member.DeclaringType}.{member.Name}' is mapped as both an XML attribute and an element.");
-            }
-
-            if ((text is not null || cdata is not null) && (attribute is not null || element is not null))
-            {
-                throw new NotSupportedException($"Member '{member.DeclaringType}.{member.Name}' is mapped as both simple content and an attribute or element.");
-            }
-
+            var array = member.GetCustomAttribute<XmlArrayAttribute>();
             var canSet = member.HasSetter;
             if (!canSet
                 && ((!member.IsField && options.IgnoreReadOnlyProperties) || (member.IsField && options.IgnoreReadOnlyFields))
@@ -1666,7 +1989,7 @@ namespace CloudNimble.Text.Xml.Serialization
             {
                 if (!IsSingleValue(memberType, options) && !hasConverter)
                 {
-                    throw new NotSupportedException($"Member '{member.DeclaringType}.{member.Name}' is mapped as XML text. Complex types cannot be simple content.");
+                    throw new NotSupportedException($"Member '{member.DeclaringType}.{member.Name}' has a complex type and is mapped as XML text. Map it with [{nameof(XmlElementAttribute)}].");
                 }
 
                 isText = true;
@@ -1677,7 +2000,7 @@ namespace CloudNimble.Text.Xml.Serialization
             {
                 if (!IsSingleValue(memberType, options) && !hasConverter)
                 {
-                    throw new NotSupportedException($"Member '{member.DeclaringType}.{member.Name}' is mapped as an XML attribute. Complex types cannot be attributes.");
+                    throw new NotSupportedException($"Member '{member.DeclaringType}.{member.Name}' has a complex type and is mapped as an XML attribute. Map it with [{nameof(XmlElementAttribute)}].");
                 }
 
                 isAttribute = true;
@@ -1725,7 +2048,6 @@ namespace CloudNimble.Text.Xml.Serialization
             if (!isAttribute && !isText && !hasConverter && member.IsCollection(out var elementType))
             {
                 isCollection = true;
-                var array = member.GetCustomAttribute<XmlArrayAttribute>();
                 XmlArrayItemAttribute? arrayItem = null;
                 List<XmlElementChoice>? itemChoices = null;
                 foreach (var candidate in member.GetCustomAttributes<XmlArrayItemAttribute>())
@@ -1754,7 +2076,7 @@ namespace CloudNimble.Text.Xml.Serialization
                 {
                     local = xmlName
                         ?? (array.ElementName is { Length: > 0 } arrayName ? arrayName : options.ConvertElementName(member.Name));
-                    ns = array.Namespace ?? ns;
+                    ns = array.Namespace ?? "";
                     isUnqualified = array.Namespace is { Length: 0 };
                     order ??= array.OrderIfSet;
                 }
@@ -1778,15 +2100,46 @@ namespace CloudNimble.Text.Xml.Serialization
                 itemNamespace = isWrapped ? arrayItem?.Namespace : null;
             }
 
-            var isRequired = member.IsDefined(typeof(XmlRequiredAttribute))
-                || member.IsRequiredMember;
-            var isNillable = !memberType.IsValueType || Nullable.GetUnderlyingType(memberType) is not null || element is { IsNullable: true } || typed is [{ IsNullable: true }, ..] || isCollection;
-            model = new XmlMemberModel(member, memberType, local, ns, order, declarationIndex, isRequired, isNillable, ignore, canSet, isAttribute, isText, isCData, isCollection, isWrapped, itemLocal, typed is [var only] ? only.Type : null, itemNamespace)
+            var isRequired = IsRequired(member);
+            // [XmlArray] names the element of a collection only, so on any other member it says nothing about nil either.
+            var nillableIfSet = NillableIfSet(member, isCollection ? array : null, element, typed);
+            var canHoldNull = !memberType.IsValueType || Nullable.GetUnderlyingType(memberType) is not null || isCollection;
+            if (nillableIfSet is true && !canHoldNull)
+            {
+                // A collection can always hold null, so only an element attribute reaches here.
+                throw new InvalidOperationException($"The member '{member.Name}' on type '{member.DeclaringType}' sets {nameof(XmlElementAttribute)}.{nameof(XmlElementAttribute.IsNullable)} to true, and its type '{memberType}' cannot be null. Declare it as Nullable<{memberType}>.");
+            }
+
+            model = new XmlMemberModel(member, memberType, local, ns, order, declarationIndex, isRequired, nillableIfSet ?? canHoldNull, ignore, canSet, isAttribute, isText, isCData, isCollection, isWrapped, itemLocal, typed is [var only] ? only.Type : null, itemNamespace)
             {
                 Choices = choices,
                 IsUnqualified = isUnqualified,
+                NillableIfSet = nillableIfSet,
             };
             return true;
+        }
+
+        /// <summary>
+        /// Throws when an attribute member is mapped to a name that is a namespace declaration: <c>xmlns</c>, or any
+        /// name in the <c>xmlns</c> namespace.
+        /// </summary>
+        /// <param name="members">The members, after the naming policy.</param>
+        /// <exception cref="NotSupportedException">A member is mapped to a namespace declaration.</exception>
+        /// <remarks>
+        /// Namespaces in XML, section 3: such an attribute declares a namespace and is not a value. The writer writes it
+        /// as a declaration and the reader reads it as one, so the member would change the namespaces of the document
+        /// and never be read back. <c>xmlns</c> in a namespace of its own is an ordinary attribute and is allowed.
+        /// </remarks>
+        internal static void ValidateAttributeNames(List<XmlMemberModel> members)
+        {
+            foreach (var model in members)
+            {
+                if (model.IsAttribute && Utf8XmlWriter.IsDeclarationName(Encoding.UTF8.GetBytes(model.LocalName), [], Encoding.UTF8.GetBytes(model.NamespaceUri), out var declared))
+                {
+                    var name = declared.IsEmpty ? "xmlns" : "xmlns:" + Encoding.UTF8.GetString(declared);
+                    throw new NotSupportedException($"The attribute name '{name}' of '{model.Member.DeclaringType}.{model.Member.Name}' declares a namespace. Set another name with [{nameof(XmlAttributeAttribute)}].");
+                }
+            }
         }
 
         /// <summary>
@@ -1888,7 +2241,7 @@ namespace CloudNimble.Text.Xml.Serialization
 
             if (textCount > 1)
             {
-                throw new NotSupportedException($"The type '{type}' has more than one [{nameof(XmlTextAttribute)}] or [{nameof(XmlCDataAttribute)}].");
+                throw new NotSupportedException($"The type '{type}' maps more than one member to its text. Keep [{nameof(XmlTextAttribute)}] and [{nameof(XmlCDataAttribute)}] on one member.");
             }
 
             if (textCount > 0 && elementCount > 0)

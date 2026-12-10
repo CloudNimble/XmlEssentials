@@ -30,6 +30,52 @@ namespace CloudNimble.XmlEssentials.Tests
         #region Public Methods
 
         [TestMethod]
+        public void Always_OnARequiredField_IsRejected_OnlyWhenFieldsAreIncluded()
+        {
+            // A field that the options leave out is not a member at all.
+            XmlSerializer.Serialize(new IgnoredRequiredField { Name = "x" }, Bare).Should().Be("<IgnoredRequiredField/>");
+            FluentActions.Invoking(() => XmlSerializer.Serialize(new IgnoredRequiredField { Name = "x" }, new XmlSerializerOptions { IncludeFields = true }))
+                .Should().ThrowExactly<InvalidOperationException>().Which.Message.Should().Be(
+                    "The member 'Name' on type 'CloudNimble.XmlEssentials.Tests.POCOs.IgnoredRequiredField' is required and has XmlIgnoreCondition.Always. Remove [XmlIgnoreAttribute].");
+        }
+
+        [TestMethod]
+        public void Always_OnARequiredMember_IsRejected()
+        {
+            // A required member that is always ignored is never read, so its requirement could never be met. It is
+            // refused as one ignored when reading is, to write as well as to read, with the condition named.
+            static string Message(string type) =>
+                "The member 'Name' on type 'CloudNimble.XmlEssentials.Tests.POCOs." + type + "' is required and has XmlIgnoreCondition.Always. Remove [XmlIgnoreAttribute].";
+            FluentActions.Invoking(() => XmlSerializer.Deserialize<IgnoredRequired>("<IgnoredRequired><Name>x</Name></IgnoredRequired>"))
+                .Should().ThrowExactly<InvalidOperationException>().Which.Message.Should().Be(Message(nameof(IgnoredRequired)));
+            FluentActions.Invoking(() => XmlSerializer.Serialize(new IgnoredRequired { Name = "x" }))
+                .Should().ThrowExactly<InvalidOperationException>().Which.Message.Should().Be(Message(nameof(IgnoredRequired)));
+            FluentActions.Invoking(() => XmlSerializer.Deserialize<IgnoredXmlRequired>("<IgnoredXmlRequired><Name>x</Name></IgnoredXmlRequired>"))
+                .Should().ThrowExactly<InvalidOperationException>().Which.Message.Should().Be(Message(nameof(IgnoredXmlRequired)));
+        }
+
+        [TestMethod]
+        public void Always_OnARequiredMemberThatADerivedTypeOverrides_IsRejectedOnlyOnTheBase()
+        {
+            // An override that is not ignored takes the place of the member it overrides, and it is not required.
+            XmlSerializer.Serialize(new IgnoredRequiredOverride(), Bare).Should().Be("<IgnoredRequiredOverride><Name>d</Name></IgnoredRequiredOverride>");
+            XmlSerializer.Deserialize<IgnoredRequiredOverride>("<IgnoredRequiredOverride><Name>x</Name></IgnoredRequiredOverride>")!.Name.Should().Be("x");
+            FluentActions.Invoking(() => XmlSerializer.Serialize(new IgnoredRequiredBase(), Bare))
+                .Should().ThrowExactly<InvalidOperationException>().Which.Message.Should().Be(
+                    "The member 'Name' on type 'CloudNimble.XmlEssentials.Tests.POCOs.IgnoredRequiredBase' is required and has XmlIgnoreCondition.Always. Remove [XmlIgnoreAttribute].");
+        }
+
+        [TestMethod]
+        public void Always_OnARequiredMemberWithAConstructorParameterOfItsName_IsRejected()
+        {
+            // The parameter of a member that is always ignored is given the default of its type, not a value from the
+            // document, so it does not meet the requirement.
+            FluentActions.Invoking(() => XmlSerializer.Deserialize<IgnoredRequiredConstructor>("<IgnoredRequiredConstructor><Name>x</Name></IgnoredRequiredConstructor>"))
+                .Should().ThrowExactly<InvalidOperationException>().Which.Message.Should().Be(
+                    "The member 'Name' on type 'CloudNimble.XmlEssentials.Tests.POCOs.IgnoredRequiredConstructor' is required and has XmlIgnoreCondition.Always. Remove [XmlIgnoreAttribute].");
+        }
+
+        [TestMethod]
         public void ConditionValues_AreThoseOfSystemTextJson()
         {
             ((int)XmlIgnoreCondition.WhenWriting).Should().Be(4);
@@ -92,7 +138,7 @@ namespace CloudNimble.XmlEssentials.Tests
         {
             FluentActions.Invoking(() => XmlSerializer.Deserialize<IgnoreDirectionsRequired>("<IgnoreDirectionsRequired><Name>x</Name></IgnoreDirectionsRequired>"))
                 .Should().ThrowExactly<InvalidOperationException>().Which.Message.Should().Be(
-                    "The member 'Name' on type 'CloudNimble.XmlEssentials.Tests.POCOs.IgnoreDirectionsRequired' is required, and its ignore condition is XmlIgnoreCondition.WhenReading, so it would never be read.");
+                    "The member 'Name' on type 'CloudNimble.XmlEssentials.Tests.POCOs.IgnoreDirectionsRequired' is required and has XmlIgnoreCondition.WhenReading. Remove [XmlIgnoreAttribute].");
         }
 
         [TestMethod]

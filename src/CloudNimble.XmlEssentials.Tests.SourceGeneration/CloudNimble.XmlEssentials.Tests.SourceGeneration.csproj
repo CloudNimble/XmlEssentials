@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFrameworks>$(StandardTestTfms)</TargetFrameworks>
+        <RootNamespace>CloudNimble.XmlEssentials.Tests</RootNamespace>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\CloudNimble.XmlEssentials\CloudNimble.XmlEssentials.csproj" />
+        <ProjectReference Include="..\CloudNimble.XmlEssentials.SourceGeneration\CloudNimble.XmlEssentials.SourceGeneration.csproj" ReferenceOutputAssembly="true" OutputItemType="Analyzer" />
+        <ProjectReference Include="..\CloudNimble.XmlEssentials.Tests.Shared\CloudNimble.XmlEssentials.Tests.Shared.csproj" />
+        <!-- The net11.0 build of the runtime library, which a compilation against the .NET 11 base library references. -->
+        <ProjectReference Include="..\CloudNimble.XmlEssentials\CloudNimble.XmlEssentials.csproj" SetTargetFramework="TargetFramework=net11.0" ReferenceOutputAssembly="false" Condition=" '$(TargetFramework)' != 'net11.0' " />
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- The .NET 11 reference assemblies of the SDK that builds the tests, and the net11.0 build of the runtime
+             library. A compilation made against them has the base library of .NET 11 whatever runtime hosts the tests,
+             so the net10.0 host can generate for closed types. -->
+        <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+            <_Parameter1>Net11ReferenceAssemblies</_Parameter1>
+            <_Parameter2>$(NetCoreTargetingPackRoot)/Microsoft.NETCore.App.Ref/$(BundledNETCoreAppPackageVersion)/ref/net11.0</_Parameter2>
+        </AssemblyAttribute>
+        <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+            <_Parameter1>Net11RuntimeLibrary</_Parameter1>
+            <_Parameter2>$(MSBuildThisFileDirectory)../CloudNimble.XmlEssentials/bin/$(Configuration)/net11.0/CloudNimble.XmlEssentials.dll</_Parameter2>
+        </AssemblyAttribute>
+    </ItemGroup>
+
+</Project>
+

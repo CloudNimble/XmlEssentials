@@ -28,61 +28,34 @@ Represents a specific XML node within an [XmlDocument](/api-reference/CloudNimbl
 
 An `XmlElement` is one node of an [`XmlDocument`](/api-reference/CloudNimble/Text/Xml/XmlDocument): an element, an attribute, a text node, a CDATA section, a comment, or a processing instruction. `ValueKind` says which. It's the XML counterpart of `JsonElement`: a small struct that points into the document and is usable only while the document is alive.
 
-You get the first one from `XmlDocument.RootElement`. From there, `GetChild` and `GetAttribute` find a node by name and throw an `XmlException` when it's missing, and `TryGetChild` and `TryGetAttribute` return `false` instead. The typed getters convert a value.
+You get the first one from `XmlDocument.RootElement`. From there, `GetChild` and `GetAttribute` find a node by name and throw an `XmlException` when it's missing, and `TryGetChild` and `TryGetAttribute` return `false` instead. The typed getters convert a value. The sample lists the products in a supplier catalog that cost less than a limit.
 
 ```csharp
-const string xml = """
-    <Order id="1042">
-      <Customer>Ada Lovelace</Customer>
-      <Total currency="GBP">129.90</Total>
-    </Order>
-    """;
+using XmlDocument document = XmlDocument.Parse(File.ReadAllBytes(path));
+XmlElement catalog = document.RootElement;
 
-using XmlDocument document = XmlDocument.Parse(xml);
-XmlElement order = document.RootElement;
-
-output.WriteLine($"Customer: {order.GetChild("Customer").GetString()}");
-output.WriteLine($"Order id: {order.GetAttribute("id").GetInt32()}");
-
-if (order.TryGetChild("Total", out XmlElement total) && total.TryGetAttribute("currency", out XmlElement currency))
+output.WriteLine($"{catalog.GetAttribute("supplier").GetString()}, under {limit}:");
+foreach (XmlElement product in catalog.EnumerateChildren())
 {
-    output.WriteLine($"Total: {total.GetDecimal()} {currency.GetString()}");
-}
-
-if (!order.TryGetChild("Discount", out _))
-{
-    output.WriteLine("No Discount element");
-}
-
-try
-{
-    order.GetChild("Discount");
-}
-catch (XmlException ex)
-{
-    output.WriteLine(ex.Message);
-}
-
-try
-{
-    order.GetAttribute("status");
-}
-catch (XmlException ex)
-{
-    output.WriteLine(ex.Message);
+    if (product.ValueKind is XmlValueKind.Element && product.GetChild("unit-price").GetDecimal() < limit)
+    {
+        output.WriteLine($"  {product.GetAttribute("sku").GetString()} {product.GetChild("title").GetString()}");
+    }
 }
 ```
 
-The code produces the following output:
+For `artifacts/catalog/products.xml` and a limit of 50, the code produces the following output:
 
 ```text
-Customer: Ada Lovelace
-Order id: 1042
-Total: 129.90 GBP
-No Discount element
-Child element 'Discount' was not found.
-Attribute 'status' was not found.
+Northwind Electronics, under 50:
+  KB-101 Wireless keyboard
+  MS-220 Ergonomic mouse
+  CB-005 HDMI cable, 2 m
+  CB-012 USB-C cable, 1 m
+  LS-020 Laptop stand
 ```
+
+A missing name throws a message that names it, such as `Child element 'Discount' was not found.` or `Attribute 'status' was not found.`
 
 The members fall into these groups:
 
@@ -113,243 +86,94 @@ allocate only that result, except [XmlElement.GetRawXml](/api-reference/CloudNim
 
 ## Examples
 
-### Enumerate children and attributes
+### Find names in a namespace
 
-A document keeps the white space between elements and the comments, so a loop over the children skips what isn't an element.
+The one-argument lookups match a local name in any namespace. Pass a namespace URI to match one namespace, or an empty string for a name in no namespace. The `Try` methods return `false` for what's optional.
 
 ```csharp
-const string xml = """
-    <Order id="1042" status="open">
-      <Item sku="KB-1">Keyboard</Item>
-      <Item sku="MS-2">Mouse</Item>
-      <Note/>
-    </Order>
-    """;
+const string ui = "urn:example:ui";
 
-using XmlDocument document = XmlDocument.Parse(xml);
-XmlElement order = document.RootElement;
+using XmlDocument document = XmlDocument.Parse(File.ReadAllBytes(path));
+XmlElement settings = document.RootElement;
 
-output.WriteLine($"{order.AttributeCount} attributes");
-foreach (XmlElement attribute in order.EnumerateAttributes())
+output.WriteLine($"Theme: {settings.GetChild("Theme").GetString()}");
+
+if (settings.TryGetChild("Font", ui, out XmlElement font))
 {
-    output.WriteLine($"  {attribute.LocalName} = {attribute.GetString()}");
+    output.WriteLine($"Font: {font.GetString()}, {font.GetAttribute("size").GetInt32()} pt");
 }
 
-foreach (XmlElement child in order.EnumerateChildren())
+output.WriteLine(settings.TryGetAttribute("density", out XmlElement density)
+    ? $"Density: {density.GetString()}"
+    : "Density: normal");
+```
+
+| File in `artifacts/config` | Output |
+| --- | --- |
+| `editor-settings.xml` | `Theme: Dark`  
+`Font: Cascadia Code, 14 pt`  
+`Density: compact` |
+| `editor-settings-plain.xml` | `Theme: Dark`  
+`Density: normal` |
+
+`TryGetAttribute` has only the any-namespace form, so the sample finds `ui:density` by its local name.
+
+[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/27_QueryWithXmlElement.cs)
+
+### Read a value that might not convert
+
+`TryGetInt32` returns `false` instead of throwing when a value isn't an integer. The sample checks every quantity of a purchase order before the order is accepted.
+
+```csharp
+using XmlDocument document = XmlDocument.Parse(File.ReadAllBytes(path));
+int problems = 0;
+
+foreach (XmlElement line in document.RootElement.EnumerateChildren())
 {
-    if (child.ValueKind is not (XmlValueKind.Element or XmlValueKind.EmptyElement or XmlValueKind.Nil))
+    if (line.LocalName != "Line")
     {
         continue;
     }
 
-    if (child.TryGetAttribute("sku", out XmlElement sku))
+    XmlElement quantity = line.GetChild("Quantity");
+    if (!quantity.TryGetInt32(out int _))
     {
-        output.WriteLine($"{child.LocalName} {sku.GetString()}: {child.GetString()}");
-    }
-    else
-    {
-        output.WriteLine($"{child.LocalName} ({child.ValueKind})");
-    }
-}
-```
-
-The code produces the following output:
-
-```text
-2 attributes
-  id = 1042
-  status = open
-Item KB-1: Keyboard
-Item MS-2: Mouse
-Note (EmptyElement)
-```
-
-### Find names in a namespace
-
-The one-argument lookups match a local name in any namespace. Pass a namespace URI to match one namespace, or an empty string for a name in no namespace.
-
-```csharp
-const string xml = """
-    <feed xmlns="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">
-      <title>Release notes</title>
-      <dc:title>Notes de version</dc:title>
-      <link href="https://example.com/" dc:language="fr"/>
-    </feed>
-    """;
-
-const string atom = "http://www.w3.org/2005/Atom";
-const string dc = "http://purl.org/dc/elements/1.1/";
-
-using XmlDocument document = XmlDocument.Parse(xml);
-XmlElement feed = document.RootElement;
-
-output.WriteLine($"Atom title: {feed.GetChild("title", atom).GetString()}");
-output.WriteLine($"Dublin Core title: {feed.GetChild("title", dc).GetString()}");
-output.WriteLine($"First title in any namespace: {feed.GetChild("title").GetString()}");
-
-XmlElement dcTitle = feed.GetChild("title", dc);
-output.WriteLine($"Prefix '{dcTitle.Prefix}', local name '{dcTitle.LocalName}', namespace '{dcTitle.NamespaceUri}'");
-
-XmlElement link = feed.GetChild("link", atom);
-output.WriteLine($"href: {link.GetAttribute("href", "").GetString()}");
-output.WriteLine($"language: {link.GetAttribute("language", dc).GetString()}");
-
-output.WriteLine($"feed has {feed.AttributeCount} attributes:");
-foreach (XmlElement attribute in feed.EnumerateAttributes())
-{
-    string name = attribute.Prefix.Length == 0 ? attribute.LocalName : $"{attribute.Prefix}:{attribute.LocalName}";
-    output.WriteLine($"  {name} = {attribute.GetString()}");
-}
-```
-
-The code produces the following output:
-
-```text
-Atom title: Release notes
-Dublin Core title: Notes de version
-First title in any namespace: Release notes
-Prefix 'dc', local name 'title', namespace 'http://purl.org/dc/elements/1.1/'
-href: https://example.com/
-language: fr
-feed has 2 attributes:
-  xmlns = http://www.w3.org/2005/Atom
-  xmlns:dc = http://purl.org/dc/elements/1.1/
-```
-
-### Read typed values
-
-```csharp
-const string xml = """
-    <Shipment id="7c9e6679-7425-40de-944b-e07fc1f90ae7" express="1">
-      <Parcels> 3 </Parcels>
-      <WeightKg>12.5</WeightKg>
-      <Cost>49.90</Cost>
-      <TrackingNumber>940011189922</TrackingNumber>
-      <ShippedOn>2026-03-14T09:30:00Z</ShippedOn>
-      <Signature>SGVsbG8=</Signature>
-      <Carrier>Contoso Freight</Carrier>
-    </Shipment>
-    """;
-
-using XmlDocument document = XmlDocument.Parse(xml);
-XmlElement shipment = document.RootElement;
-
-Guid id = shipment.GetAttribute("id").GetGuid();
-bool express = shipment.GetAttribute("express").GetBoolean();
-int parcels = shipment.GetChild("Parcels").GetInt32();
-double weight = shipment.GetChild("WeightKg").GetDouble();
-decimal cost = shipment.GetChild("Cost").GetDecimal();
-long tracking = shipment.GetChild("TrackingNumber").GetInt64();
-DateTimeOffset shippedOn = shipment.GetChild("ShippedOn").GetDateTimeOffset();
-byte[] signature = shipment.GetChild("Signature").GetBytesFromBase64();
-
-output.WriteLine($"id: {id}");
-output.WriteLine($"express: {express}");
-output.WriteLine($"parcels: {parcels} (the string is '{shipment.GetChild("Parcels").GetString()}')");
-output.WriteLine($"weight: {weight.ToString(CultureInfo.InvariantCulture)}");
-output.WriteLine($"cost: {cost.ToString(CultureInfo.InvariantCulture)}");
-output.WriteLine($"tracking: {tracking}");
-output.WriteLine($"shipped on: {shippedOn.ToString("yyyy-MM-dd HH:mm zzz", CultureInfo.InvariantCulture)}");
-output.WriteLine($"signature: {signature.Length} bytes");
-
-try
-{
-    shipment.GetChild("Carrier").GetInt32();
-}
-catch (XmlException ex)
-{
-    output.WriteLine($"Carrier as an integer: {ex.Message}");
-}
-```
-
-The code produces the following output:
-
-```text
-id: 7c9e6679-7425-40de-944b-e07fc1f90ae7
-express: True
-parcels: 3 (the string is ' 3 ')
-weight: 12.5
-cost: 49.90
-tracking: 940011189922
-shipped on: 2026-03-14 09:30 +00:00
-signature: 5 bytes
-Carrier as an integer: The value is not a valid integer.
-```
-
-### Compare GetString, GetInnerText, and GetRawXml
-
-```csharp
-const string xml = """<Note priority="high">Ship **today**, <![CDATA[before 5 & not later]]>.<?audit checked?></Note>""";
-
-using XmlDocument document = XmlDocument.Parse(xml);
-XmlElement note = document.RootElement;
-
-output.WriteLine($"GetString:    {note.GetString()}");
-output.WriteLine($"GetInnerText: {note.GetInnerText()}");
-output.WriteLine($"GetRawXml:    {note.GetRawXml()}");
-
-foreach (XmlElement child in note.EnumerateChildren())
-{
-    if (child.ValueKind is XmlValueKind.ProcessingInstruction)
-    {
-        output.WriteLine($"On the processing instruction, GetString is '{child.GetString()}' and GetInnerText is '{child.GetInnerText()}'");
+        problems++;
+        output.WriteLine($"{line.GetChild("Sku").GetString()}: '{quantity.GetString()}' is not a quantity");
     }
 }
 
-output.WriteLine($"GetRawXml on an attribute is empty: {note.GetAttribute("priority").GetRawXml().Length == 0}");
+output.WriteLine(problems == 0 ? "Every quantity is a number" : $"{problems} line(s) to fix");
 ```
 
-The code produces the following output:
+| File in `artifacts/orders` | Output |
+| --- | --- |
+| `purchase-order.xml` | `Every quantity is a number` |
+| `purchase-order-bad-quantity.xml` | `DK-310: 'two' is not a quantity`  
+`1 line(s) to fix` |
 
-```text
-GetString:    Ship today, before 5 & not later.
-GetInnerText: Ship today, before 5 & not later.
-GetRawXml:    <Note priority="high">Ship **today**, <![CDATA[before 5 & not later]]>.<?audit checked?></Note>
-On the processing instruction, GetString is 'checked' and GetInnerText is ''
-GetRawXml on an attribute is empty: True
-```
+[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/27_QueryWithXmlElement.cs)
 
-### Read a nil element
+### Read text with and without its markup
+
+`GetInnerText` returns the text of an element and its descendants, and `GetRawXml` returns the element as markup.
 
 ```csharp
-const string xml = """
-    <Order xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
-      <ShippedOn xsi:nil="true"/>
-      <Total>129.90</Total>
-    </Order>
-    """;
+using XmlDocument document = XmlDocument.Parse(File.ReadAllBytes(path));
+XmlElement paragraph = document.RootElement;
 
-using XmlDocument document = XmlDocument.Parse(xml);
-XmlElement shippedOn = document.RootElement.GetChild("ShippedOn");
-
-output.WriteLine($"ValueKind: {shippedOn.ValueKind}");
-output.WriteLine($"IsNil: {shippedOn.IsNil}");
-output.WriteLine($"GetString returns null: {shippedOn.GetString() is null}");
-output.WriteLine($"GetInnerText returns an empty string: {shippedOn.GetInnerText().Length == 0}");
-
-try
-{
-    shippedOn.GetDateTimeOffset();
-}
-catch (XmlException ex)
-{
-    output.WriteLine(ex.Message);
-}
-
-XmlElement nil = shippedOn.GetAttribute(XmlAttributes.Nil, XmlNamespaces.Xsi);
-output.WriteLine($"{nil.Prefix}:{nil.LocalName} = {nil.GetBoolean()}");
+output.WriteLine($"Search text: {paragraph.GetInnerText()}");
+output.WriteLine($"Markup: {paragraph.GetRawXml()}");
 ```
 
-The code produces the following output:
+For `artifacts/help/save-your-work.xml`, the code produces the following output:
 
 ```text
-ValueKind: Nil
-IsNil: True
-GetString returns null: True
-GetInnerText returns an empty string: True
-The element is nil and has no value.
-xsi:nil = True
+Search text: Press Ctrl+S to save. Saved files go to Documents/Contoso.
+Markup: <Paragraph>Press <Key>Ctrl</Key>+<Key>S</Key> to save. Saved files go to <Path>Documents/Contoso</Path>.</Paragraph>
 ```
+
+`GetString` returns the same text as `GetInnerText`, except that it returns `null` for a nil element and the content of a comment or a processing instruction.
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/27_QueryWithXmlElement.cs)
 
@@ -367,103 +191,57 @@ xsi:nil = True
 
 ## Patterns
 
-### Switch on the kind of each child
+### Deserialize one element of a larger document
 
-Content you don't control can hold any kind of node. A `switch` on `ValueKind` handles each one.
+Step through the parts of a document that have no types of their own, and hand the element that does to `XmlSerializer.Deserialize`. The sample reads the payload of a SOAP response.
 
 ```csharp
-const string xml = """
-    <Order xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><!-- packed by hand --><Item>Keyboard</Item><Gift/><Coupon xsi:nil="true"/>Leave at the door<![CDATA[**fragile**]]><?print label?></Order>
-    """;
+using XmlDocument response = XmlDocument.Parse(File.ReadAllBytes(responsePath));
+XmlElement result = response.RootElement.GetChild("Body", KnownNamespaces.Soap11["soap"]).GetChild("GetOrderStatusResponse");
 
-using XmlDocument document = XmlDocument.Parse(xml);
-
-foreach (XmlElement child in document.RootElement.EnumerateChildren())
-{
-    string description = child.ValueKind switch
-    {
-        XmlValueKind.Element or XmlValueKind.EmptyElement or XmlValueKind.Nil => $"<{child.LocalName}>",
-        XmlValueKind.ProcessingInstruction => $"target '{child.LocalName}', data '{child.GetString()}'",
-        _ => $"'{child.GetString()}'",
-    };
-
-    output.WriteLine($"{child.ValueKind,-21} {child.TokenType,-21} {description}");
-}
+OrderStatus? status = XmlSerializer.Deserialize<OrderStatus>(result.GetChild("OrderStatus"));
+output.WriteLine(status is null
+    ? "The service has no such order"
+    : $"Order {status.OrderId} is {status.State}, tracking number {status.TrackingNumber}");
 ```
 
-The code produces the following output:
+| File in `artifacts/soap` | Output |
+| --- | --- |
+| `order-status-response.xml` | `Order 1042 is Shipped, tracking number CF-88412-7Q` |
+| `order-status-not-found.xml` | `The service has no such order` |
 
-```text
-Comment               Comment               ' packed by hand '
-Element               StartElement          <Item>
-EmptyElement          StartElement          <Gift>
-Nil                   StartElement          <Coupon>
-Text                  Text                  'Leave at the door'
-CData                 CData                 '**fragile**'
-ProcessingInstruction ProcessingInstruction target 'print', data 'label'
-```
+A payload marked `xsi:nil="true"` deserializes to `null`.
+
+[View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/28_WriteAndConvertXmlDocument.cs)
 
 ### Copy an element into the mutable tree
 
-`CloneNode` returns a copy that owns its data and outlives the document.
+`CloneNode` returns a copy that owns its data and outlives the document, so that you can change it.
 
 ```csharp
 XmlElementNode product;
+var dropIndentation = new XmlDocumentOptions { WhitespaceHandling = XmlWhitespaceHandling.Insignificant };
 
-using (XmlDocument document = XmlDocument.Parse("""<Catalog><Product sku="KB-1"><Name>Keyboard</Name></Product></Catalog>"""))
+using (XmlDocument catalog = XmlDocument.Parse(File.ReadAllBytes(path), dropIndentation))
 {
-    product = (XmlElementNode)document.RootElement.GetChild("Product").CloneNode();
+    product = (XmlElementNode)catalog.RootElement.GetChild("product").CloneNode();
 }
 
-product.SetAttribute("sku", "KB-2");
-product.AddElement("Price").InnerText = "49.90";
-
+product.SetAttribute("sale-price", "44.95");
 output.WriteLine(product.ToString());
 ```
 
-The code produces the following output:
+For `artifacts/catalog/products.xml`, the code produces the following output:
 
 ```xml
-<Product sku="KB-2"><Name>Keyboard</Name><Price>49.90</Price></Product>
-```
-
-### Write an element inside new markup
-
-`WriteTo` writes the node and everything in it. The writer adds a declaration for any namespace that an ancestor outside the copied part declared.
-
-```csharp
-const string xml = """<c:Catalog xmlns:c="urn:example:catalog"><c:Product sku="KB-1">Keyboard</c:Product><c:Product sku="MS-2">Mouse</c:Product></c:Catalog>""";
-
-using XmlDocument document = XmlDocument.Parse(xml);
-
-var buffer = new ArrayBufferWriter<byte>();
-var options = new XmlWriterOptions { Indented = true, NewLine = "\n", OmitXmlDeclaration = true };
-using (var writer = new Utf8XmlWriter(buffer, options))
-{
-    writer.WriteStartElement("Picked");
-    foreach (XmlElement product in document.RootElement.EnumerateChildren())
-    {
-        if (product.GetAttribute("sku").GetString() == "MS-2")
-        {
-            product.WriteTo(writer);
-        }
-    }
-
-    writer.WriteEndElement();
-}
-
-output.WriteLine(Encoding.UTF8.GetString(buffer.WrittenSpan));
-```
-
-The code produces the following output:
-
-```xml
-<Picked>
-  <c:Product xmlns:c="urn:example:catalog" sku="MS-2">Mouse</c:Product>
-</Picked>
+<product sku="KB-101" sale-price="44.95"><title>Wireless keyboard</title><unit-price>49.95</unit-price></product>
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/28_WriteAndConvertXmlDocument.cs)
+
+### Write one element to a file of its own
+
+`WriteTo` writes the node and everything in it. The writer declares any namespace that an ancestor outside the copied part declared, as `xmlns="urn:contoso:orders:v1"` on `OrderStatus` shows in [Write one element](/guides/use-xmldocument#write-one-element).
 
 ## Considerations
 

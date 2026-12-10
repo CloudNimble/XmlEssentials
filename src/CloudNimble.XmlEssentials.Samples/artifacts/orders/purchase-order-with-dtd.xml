@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE PurchaseOrder [
+  <!ENTITY customer "Contoso Pharmacy">
+]>
+<PurchaseOrder>
+  <Id>1045</Id>
+  <Customer>&customer;</Customer>
+  <Placed>2026-03-16</Placed>
+  <ShipTo>
+    <Street>4100 Harbor Way</Street>
+    <City>Seattle</City>
+    <Region>WA</Region>
+    <PostalCode>98134</PostalCode>
+  </ShipTo>
+  <Line>
+    <Sku>HS-115</Sku>
+    <Description>Noise-cancelling headset</Description>
+    <Quantity>1</Quantity>
+    <UnitPrice>79.00</UnitPrice>
+  </Line>
+</PurchaseOrder>

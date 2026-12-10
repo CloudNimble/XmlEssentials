@@ -1,77 +1,67 @@
-### Parse a document and read from the tree
+### Build a file from nothing
+
+The sample builds the `sitemap.xml` of a web site, with a link to the French version of the pages that have one.
 
 ```csharp
-const string xml = """
-    <Order id="1042" status="open">
-      <Customer>Ada Lovelace</Customer>
-      <Item sku="KB-1">Keyboard</Item>
-      <Item sku="MS-2">Mouse</Item>
-    </Order>
-    """;
+const string sitemap = "http://www.sitemaps.org/schemas/sitemap/0.9";
+string xhtml = KnownNamespaces.Sitemap["xhtml"];
+(string Url, DateOnly Modified, string? French)[] pages =
+[
+    ("https://inventory.contoso.example/", new DateOnly(2026, 3, 16), "https://inventory.contoso.example/fr/"),
+    ("https://inventory.contoso.example/pricing", new DateOnly(2026, 2, 2), "https://inventory.contoso.example/fr/tarifs"),
+    ("https://inventory.contoso.example/releases", new DateOnly(2026, 3, 16), null),
+];
 
-var order = (XmlElementNode)XmlNode.Parse(xml);
+var urlset = new XmlElementNode("urlset", sitemap);
+urlset.Attributes.Add(new XmlAttributeNode("xhtml", xhtml, XmlNamespaces.Xmlns, "xmlns"));
 
-output.WriteLine($"Customer: {order["Customer"]!.InnerText}");
-output.WriteLine($"Status: {order.Attributes["status"]!.Value}");
-output.WriteLine($"Discount element found: {order["Discount"] is not null}");
-output.WriteLine($"{order.Children.Count} child nodes, {order.OfType<XmlElementNode>().Count()} of them elements, {order.Attributes.Count} attributes");
-
-foreach (XmlNode child in order.Children)
+foreach ((string url, DateOnly modified, string? french) in pages)
 {
-    if (child is XmlElementNode { LocalName: "Item" } item)
+    XmlElementNode page = urlset.AddElement("url", sitemap);
+    page.AddElement("loc", sitemap).InnerText = url;
+    page.AddElement("lastmod", sitemap).InnerText = modified.ToString("yyyy-MM-dd");
+
+    if (french is not null)
     {
-        output.WriteLine($"{item.Attributes["sku"]!.Value}: {item.InnerText}");
+        var alternate = new XmlElementNode("link", xhtml, "xhtml");
+        alternate.SetAttribute("rel", "alternate");
+        alternate.SetAttribute("hreflang", "fr");
+        alternate.SetAttribute("href", french);
+        page.Add(alternate);
     }
 }
 
-XmlNode first = order.Children[0];
-output.WriteLine($"The first child is a {first.ValueKind} node, and its parent is <{((XmlElementNode)first.Parent!).LocalName}>");
+using FileStream file = File.Create(path);
+using var writer = new Utf8XmlWriter(file, new XmlWriterOptions { Indented = true, NewLine = "\n" });
+urlset.WriteTo(writer);
 ```
 
-The code produces the following output:
+The file contains:
 
-```text
-Customer: Ada Lovelace
-Status: open
-Discount element found: False
-7 child nodes, 3 of them elements, 2 attributes
-KB-1: Keyboard
-MS-2: Mouse
-The first child is a Text node, and its parent is <Order>
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://inventory.contoso.example/</loc>
+    <lastmod>2026-03-16</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://inventory.contoso.example/fr/"/>
+  </url>
+  <url>
+    <loc>https://inventory.contoso.example/pricing</loc>
+    <lastmod>2026-02-02</lastmod>
+    <xhtml:link rel="alternate" hreflang="fr" href="https://inventory.contoso.example/fr/tarifs"/>
+  </url>
+  <url>
+    <loc>https://inventory.contoso.example/releases</loc>
+    <lastmod>2026-03-16</lastmod>
+  </url>
+</urlset>
 ```
 
-Four of the seven child nodes are the white space between the elements, which the tree keeps.
+The sitemap namespace is declared once, as the default namespace of `urlset`, and the `xhtml` prefix once, by the declaration attribute added to `urlset`.
 
-### Add each kind of node
+### Change a file and save it
 
-```csharp
-var note = new XmlElementNode("Note");
-note.Add(new XmlCommentNode(" reviewed "));
-note.Add(new XmlTextNode("Use <b> & </b> for bold. "));
-note.Add(new XmlCDataNode("<b>Raw</b> & unescaped"));
-note.Add(new XmlProcessingInstructionNode("print", "copies=\"2\""));
-note.AddElement("Signature");
-
-output.WriteLine(note.ToString());
-
-foreach (XmlNode child in note.Children)
-{
-    output.WriteLine($"{child.GetType().Name}: {child.ValueKind}");
-}
-
-output.WriteLine($"InnerText: {note.InnerText}");
-```
-
-The code produces the following output:
-
-```text
-<Note><!-- reviewed -->Use &lt;b> &amp; &lt;/b> for bold. <![CDATA[<b>Raw</b> & unescaped]]><?print copies="2"?><Signature/></Note>
-XmlCommentNode: Comment
-XmlTextNode: Text
-XmlCDataNode: CData
-XmlProcessingInstructionNode: ProcessingInstruction
-XmlElementNode: Element
-InnerText: Use <b> & </b> for bold. <b>Raw</b> & unescaped
-```
+[How to build and change XML with XmlNode](/guides/use-xmlnode#change-a-file-and-save-it) sets the version of a package in `artifacts/build/Contoso.Inventory.Api.csproj`, adding the reference when the project has none, and [Remove, replace, and move nodes](/guides/use-xmlnode#remove-replace-and-move-nodes) removes one. Both write the file back with its comment, blank lines, and indentation as they were.
 
 [View sample 29](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/29_BuildWithXmlNode.cs) and [sample 30](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/30_ChangeWithXmlNode.cs) on GitHub.

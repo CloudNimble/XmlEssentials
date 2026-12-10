@@ -31,19 +31,18 @@ An `XmlMixedElement` is a child element inside mixed content. Its `Element` prop
 When you read, get the name, attributes, and content from the node. When you write, build a node and wrap it:
 
 ```csharp
-var note = new XmlElementNode("Note");
-note.Add(new XmlTextNode("Changes are saved to disk."));
-paragraph.Content.Add(new XmlMixedText(" "));
-paragraph.Content.Add(new XmlMixedElement(note));
+var note = new XmlElementNode("Note") { InnerText = "Unsaved changes are kept for 24 hours." };
+topic.Content.Add(new XmlMixedText(" "));
+topic.Content.Add(new XmlMixedElement(note));
 
 var options = new XmlSerializerOptions { OmitXmlDeclaration = true };
-output.WriteLine(XmlSerializer.Serialize(paragraph, options));
+output.WriteLine(XmlSerializer.Serialize(topic, options));
 ```
 
-Added to the paragraph `Press <Key>Ctrl</Key> and <Key>S</Key> to save.`, the code produces the following output:
+Added to the help topic in *artifacts/help/save-your-work.xml*, the code produces the following output:
 
 ```xml
-<Paragraph>Press <Key>Ctrl</Key> and <Key>S</Key> to save. <Note>Changes are saved to disk.</Note></Paragraph>
+<Paragraph>Press <Key>Ctrl</Key>+<Key>S</Key> to save. Saved files go to <Path>Documents/Contoso</Path>. <Note>Unsaved changes are kept for 24 hours.</Note></Paragraph>
 ```
 
 [View the complete sample on GitHub](https://github.com/CloudNimble/XmlEssentials/blob/main/src/CloudNimble.XmlEssentials.Samples/18_MixedContent.cs)

@@ -6,7 +6,10 @@ namespace CloudNimble.XmlEssentials.Samples.Models.Migration
     /// <summary>
     /// One line of a <see cref="PurchaseOrder"/>: an attribute and the element's text.
     /// </summary>
-    public sealed class OrderLine
+    /// <remarks>
+    /// The type is a record, so printing it shows every value it holds.
+    /// </remarks>
+    public sealed record OrderLine
     {
 
         #region Public Properties

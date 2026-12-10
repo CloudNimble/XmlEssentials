@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Text;
 using CloudNimble.Text.Xml;
 using CloudNimble.Text.Xml.Serialization;
+using CloudNimble.XmlEssentials.Tests.Converters;
 using CloudNimble.XmlEssentials.Tests.POCOs;
 using CloudNimble.XmlEssentials.Tests.POCOs.Wrappers;
 using FluentAssertions;
