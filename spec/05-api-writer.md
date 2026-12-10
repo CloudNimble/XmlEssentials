@@ -191,7 +191,9 @@ Namespace declarations: if the caller writes an element in a URI that is not in 
 
 `Dispose` flushes. If `SkipValidation` is false and elements are unclosed, `Dispose` throws `XmlException`.
 
-`WriteNilValue` after attributes: legal. After content: `XmlException`. Other attributes plus `xsi:nil` on deserialize: attributes are applied; the nillable **element value** is null.
+`WriteNilValue` after attributes: legal. After content, or while an attribute is open: `XmlException` ("Attributes must be written on an open start tag."), the same check every attribute and namespace declaration makes. Other attributes plus `xsi:nil` on deserialize: attributes are applied; the nillable **element value** is null.
+
+While an attribute is open, `WriteCData`, `WriteComment` and `WriteProcessingInstruction` throw `XmlException` ("CDATA is not allowed in an attribute value.", "A comment is not allowed in an attribute value.", "A processing instruction is not allowed in an attribute value.") before they write anything; the caller can still end the attribute. `WriteStartElement`, `WriteEndElement` and `WriteFullEndElement` end an open attribute first.
 
 ## Segmented values
 

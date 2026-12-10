@@ -863,7 +863,7 @@ namespace CloudNimble.Text.Xml
         /// <paramref name="text"/> is <see langword="null"/>.
         /// </exception>
         /// <exception cref="XmlException">
-        /// The writer is not inside an element.
+        /// The writer is not inside an element, or an attribute is open.
         /// -or-
         /// <paramref name="text"/> contains <c>]]&gt;</c>.
         /// -or-
@@ -883,7 +883,7 @@ namespace CloudNimble.Text.Xml
         /// </summary>
         /// <param name="text">The text of the CDATA section. It is written as it is, without escaping.</param>
         /// <exception cref="XmlException">
-        /// The writer is not inside an element.
+        /// The writer is not inside an element, or an attribute is open.
         /// -or-
         /// <paramref name="text"/> contains <c>]]&gt;</c>.
         /// -or-
@@ -902,7 +902,7 @@ namespace CloudNimble.Text.Xml
         /// </summary>
         /// <param name="utf8Value">The UTF-8 encoded text of the CDATA section. It is written as it is, without escaping.</param>
         /// <exception cref="XmlException">
-        /// The writer is not inside an element.
+        /// The writer is not inside an element, or an attribute is open.
         /// -or-
         /// <paramref name="utf8Value"/> contains <c>]]&gt;</c>.
         /// -or-
@@ -917,6 +917,11 @@ namespace CloudNimble.Text.Xml
             if (_depth == 0)
             {
                 throw XmlException.Create("CDATA is not allowed at the document level.");
+            }
+
+            if (_inAttribute)
+            {
+                throw XmlException.Create("CDATA is not allowed in an attribute value.");
             }
 
             if (utf8Value.IndexOf("]]>"u8) >= 0)
@@ -941,6 +946,8 @@ namespace CloudNimble.Text.Xml
         /// <paramref name="value"/> is <see langword="null"/>.
         /// </exception>
         /// <exception cref="XmlException">
+        /// An attribute is open.
+        /// -or-
         /// <paramref name="value"/> contains <c>--</c> or ends with <c>-</c>.
         /// -or-
         /// <paramref name="value"/> contains a character that XML does not allow.
@@ -962,6 +969,8 @@ namespace CloudNimble.Text.Xml
         /// </summary>
         /// <param name="value">The text of the comment. It is written as it is, without escaping.</param>
         /// <exception cref="XmlException">
+        /// An attribute is open.
+        /// -or-
         /// <paramref name="value"/> contains <c>--</c> or ends with <c>-</c>.
         /// -or-
         /// <paramref name="value"/> contains a character that XML does not allow.
@@ -982,6 +991,8 @@ namespace CloudNimble.Text.Xml
         /// </summary>
         /// <param name="utf8Value">The UTF-8 encoded text of the comment. It is written as it is, without escaping.</param>
         /// <exception cref="XmlException">
+        /// An attribute is open.
+        /// -or-
         /// <paramref name="utf8Value"/> contains <c>--</c> or ends with <c>-</c>.
         /// -or-
         /// <paramref name="utf8Value"/> is not valid UTF-8, or contains a character that XML does not allow.
@@ -995,6 +1006,11 @@ namespace CloudNimble.Text.Xml
         public void WriteComment(ReadOnlySpan<byte> utf8Value)
         {
             ThrowIfDisposed();
+            if (_inAttribute)
+            {
+                throw XmlException.Create("A comment is not allowed in an attribute value.");
+            }
+
             if (utf8Value.IndexOf("--"u8) >= 0 || (utf8Value.Length > 0 && utf8Value[^1] is (byte)'-'))
             {
                 throw XmlException.Create("Comments must not contain '--' or end with '-'.");
@@ -3061,7 +3077,7 @@ namespace CloudNimble.Text.Xml
         /// Writes the attribute <c>xsi:nil="true"</c> on the start tag of the current element.
         /// </summary>
         /// <exception cref="XmlException">
-        /// No start tag is open.
+        /// No start tag is open, or an attribute is open.
         /// -or-
         /// The element already has an <c>xsi:nil</c> attribute, or already has <see cref="XmlWriterOptions.MaxAttributeCount"/> attributes.
         /// </exception>
@@ -3074,12 +3090,7 @@ namespace CloudNimble.Text.Xml
         /// </remarks>
         public void WriteNilValue()
         {
-            ThrowIfDisposed();
-            if (!_tagOpen)
-            {
-                throw XmlException.Create("xsi:nil must be written on a start tag.");
-            }
-
+            RequireOpenTag();
             EnsureXsi();
             TrackAttribute("nil"u8, XmlWriterName.From(XsiNamespace, XmlUtf8.Xsi.Length));
             WriteAttributeSeparator();
@@ -3244,6 +3255,8 @@ namespace CloudNimble.Text.Xml
         /// <paramref name="target"/> is <see langword="null"/>.
         /// </exception>
         /// <exception cref="XmlException">
+        /// An attribute is open.
+        /// -or-
         /// <paramref name="target"/> is not a valid XML name without a colon, is longer than <see cref="XmlWriterOptions.MaxNameByteCount"/>, or is <c>xml</c> in any letter case.
         /// -or-
         /// <paramref name="data"/> contains <c>?&gt;</c>.
@@ -7157,6 +7170,11 @@ namespace CloudNimble.Text.Xml
         internal void WriteProcessingInstructionUtf8(ReadOnlySpan<byte> utf8Target, ReadOnlySpan<byte> utf8Data)
         {
             ThrowIfDisposed();
+            if (_inAttribute)
+            {
+                throw XmlException.Create("A processing instruction is not allowed in an attribute value.");
+            }
+
             ValidateNcName(utf8Target);
             if (!_options.SkipValidation && utf8Target.Length == 3 && (utf8Target[0] | 0x20) is (byte)'x' && (utf8Target[1] | 0x20) is (byte)'m' && (utf8Target[2] | 0x20) is (byte)'l')
             {

@@ -1063,7 +1063,7 @@ public void WriteCData(string text)
 | Exception | Description |
 |-----------|-------------|
 | `ArgumentNullException` | *text* is [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null). |
-| `XmlException` | The writer is not inside an element.
+| `XmlException` | The writer is not inside an element, or an attribute is open.
 -or-
 *text* contains `]]>`.
 -or-
@@ -1090,7 +1090,7 @@ public void WriteCData(System.ReadOnlySpan<char> text)
 
 | Exception | Description |
 |-----------|-------------|
-| `XmlException` | The writer is not inside an element.
+| `XmlException` | The writer is not inside an element, or an attribute is open.
 -or-
 *text* contains `]]>`.
 -or-
@@ -1117,7 +1117,7 @@ public void WriteCData(System.ReadOnlySpan<byte> utf8Value)
 
 | Exception | Description |
 |-----------|-------------|
-| `XmlException` | The writer is not inside an element.
+| `XmlException` | The writer is not inside an element, or an attribute is open.
 -or-
 *utf8Value* contains `]]>`.
 -or-
@@ -1145,7 +1145,9 @@ public void WriteComment(string value)
 | Exception | Description |
 |-----------|-------------|
 | `ArgumentNullException` | *value* is [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null). |
-| `XmlException` | *value* contains `--` or ends with `-`.
+| `XmlException` | An attribute is open.
+-or-
+*value* contains `--` or ends with `-`.
 -or-
 *value* contains a character that XML does not allow. |
 | `ObjectDisposedException` | This instance has been disposed. |
@@ -1174,7 +1176,9 @@ public void WriteComment(System.ReadOnlySpan<char> value)
 
 | Exception | Description |
 |-----------|-------------|
-| `XmlException` | *value* contains `--` or ends with `-`.
+| `XmlException` | An attribute is open.
+-or-
+*value* contains `--` or ends with `-`.
 -or-
 *value* contains a character that XML does not allow. |
 | `ObjectDisposedException` | This instance has been disposed. |
@@ -1203,7 +1207,9 @@ public void WriteComment(System.ReadOnlySpan<byte> utf8Value)
 
 | Exception | Description |
 |-----------|-------------|
-| `XmlException` | *utf8Value* contains `--` or ends with `-`.
+| `XmlException` | An attribute is open.
+-or-
+*utf8Value* contains `--` or ends with `-`.
 -or-
 *utf8Value* is not valid UTF-8, or contains a character that XML does not allow. |
 | `ObjectDisposedException` | This instance has been disposed. |
@@ -3679,7 +3685,7 @@ public void WriteNilValue()
 
 | Exception | Description |
 |-----------|-------------|
-| `XmlException` | No start tag is open.
+| `XmlException` | No start tag is open, or an attribute is open.
 -or-
 The element already has an `xsi:nil` attribute, or already has [XmlWriterOptions.MaxAttributeCount](/api-reference/CloudNimble/Text/Xml/XmlWriterOptions#maxattributecount) attributes. |
 | `ObjectDisposedException` | This instance has been disposed. |
@@ -3880,7 +3886,9 @@ public void WriteProcessingInstruction(string target, string data)
 | Exception | Description |
 |-----------|-------------|
 | `ArgumentNullException` | *target* is [`null`](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null). |
-| `XmlException` | *target* is not a valid XML name without a colon, is longer than [XmlWriterOptions.MaxNameByteCount](/api-reference/CloudNimble/Text/Xml/XmlWriterOptions#maxnamebytecount), or is `xml` in any letter case.
+| `XmlException` | An attribute is open.
+-or-
+*target* is not a valid XML name without a colon, is longer than [XmlWriterOptions.MaxNameByteCount](/api-reference/CloudNimble/Text/Xml/XmlWriterOptions#maxnamebytecount), or is `xml` in any letter case.
 -or-
 *data* contains `?>`.
 -or-
