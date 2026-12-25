@@ -2063,6 +2063,10 @@ namespace CloudNimble.Text.Xml
             _nameStart = nameStart;
             _nameLength = nameLength;
             _prefixLength = prefixLength;
+
+            // White space must come before every attribute (XML 1.0 [40], [44]). The element name cannot run into
+            // the first one, so only an attribute that follows another needs the check.
+            var separated = true;
             while (!plain)
             {
                 if (_pos >= _span.Length)
@@ -2087,6 +2091,7 @@ namespace CloudNimble.Text.Xml
                     }
 
                     b = _span[_pos];
+                    separated = true;
                 }
 
                 if (b is (byte)'>')
@@ -2112,10 +2117,17 @@ namespace CloudNimble.Text.Xml
                     break;
                 }
 
+                if (!separated)
+                {
+                    throw Error("Whitespace must separate attributes.");
+                }
+
                 if (!ReadAttribute())
                 {
                     return false;
                 }
+
+                separated = false;
             }
 
             if (_seenRoot && _depth == 0 && !_options.AllowMultipleRoots)

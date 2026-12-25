@@ -303,6 +303,24 @@ namespace CloudNimble.XmlEssentials.Tests
         }
 
         [TestMethod]
+        [DataRow("<a b=\"1\"c=\"2\"/>", 9, DisplayName = "double quotes, empty element")]
+        [DataRow("<a b='1'c='2'></a>", 9, DisplayName = "single quotes, start and end tags")]
+        [DataRow("<a b=\"1\" c='2'd=\"3\"/>", 15, DisplayName = "the third attribute, after a separated second")]
+        [DataRow("<a xmlns:p=\"urn:p\"p:c=\"2\"/>", 19, DisplayName = "a prefixed attribute after a namespace declaration")]
+        [DataRow("<r><a b=\"1\"c=\"2\"/></r>", 12, DisplayName = "a child element")]
+        [DataRow("<?xml version=\"1.1\"?><a b=\"1\"c=\"2\"/>", 30, DisplayName = "XML 1.1, double quotes")]
+        [DataRow("<?xml version=\"1.1\"?><a b='1'c='2'></a>", 30, DisplayName = "XML 1.1, single quotes")]
+        public void Read_AttributeWithNoWhiteSpaceAfterThePreviousOne_Throws(string xml, int linePosition)
+        {
+            var act = () => XmlReaderHarness.Drain(xml);
+
+            var error = act.Should().ThrowExactly<XmlException>().Which;
+            error.Message.Should().Be("Whitespace must separate attributes.");
+            error.LineNumber.Should().Be(1);
+            error.LinePosition.Should().Be(linePosition);
+        }
+
+        [TestMethod]
         [DataRow("<e>&#x4A;&#x4a;&#74;</e>", "JJJ", DisplayName = "hexadecimal digits in either case, and decimal")]
         [DataRow("<e>&#xABCD;&#xabcd;&#xAbCd;</e>", "ꯍꯍꯍ", DisplayName = "every hexadecimal letter case")]
         [DataRow("<e>&#x10FFFF;&#x9;</e>", "\U0010FFFF\t", DisplayName = "the largest character and a tab")]
