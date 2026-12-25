@@ -37,6 +37,8 @@ namespace CloudNimble.XmlEssentials.Tests
         [DataRow("<a><b><c><d><e><f><g><h><i><j><k><l><m><n><o><p><q><r><s><t><z:u xmlns:z=\"urn:z\"><v/></z:u><w>1</w></t></s></r></q></p></o></n></m></l></k></j></i></h></g></f></e></d></c></b></a>", DisplayName = "first namespace at depth twenty-one")]
         [DataRow("<a:e xmlns:a=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:b=\"http://www.w3.org/2001/XMLSchema-instance\"><a:f>1</a:f><b:g/></a:e>", DisplayName = "two prefixes on a well-known namespace")]
         [DataRow("<r a=\"é☃\" b='x\"y'>aé☃𝄞z é<c d=\"1\" e='2'/>ü</r>", DisplayName = "multi-byte text and attribute values")]
+        [DataRow("<r a=\"1\" b='2'\tc=\"3\"\nd='4'\r\ne=\"5\"  f='6'><c g='7' h=\"8\"/></r>", DisplayName = "each kind of white space between attributes")]
+        [DataRow("<?xml version=\"1.1\"?><r a=\"1\" b='2'\tc=\"3\"\nd='4'\r\ne=\"5\"  f='6'><c g='7' h=\"8\"/></r>", DisplayName = "XML 1.1 each kind of white space between attributes")]
         [DataRow("<?xml version=\"1.1\"?><e a=\"é☃ü\" b='ü'>é☃ü<c d=\"é\"/>ü</e>", DisplayName = "XML 1.1 multi-byte text and attribute values")]
         [DataRow("<p:r xmlns:p=\"urn:1\" xmlns:q=\"urn:q\"><p:a p:x=\"1\" q:x=\"2\"><p:b xmlns:p=\"urn:2\" p:x=\"3\"/><p:c p:x=\"4\"/></p:a><xml:d xml:lang=\"en\"/></p:r>", DisplayName = "repeated and shadowed prefixes")]
         [DataRow("<a><b><c><d><e><f><g><h><z:i xmlns:z=\"urn:z\"><z:j><z:k><z:l><z:m><z:n><z:o><z:p><z:q><z:r><z:s z:t=\"1\">x</z:s></z:r></z:q></z:p></z:o></z:n></z:m></z:l></z:k></z:j></z:i></h></g></f></e></d></c></b></a>", DisplayName = "namespace from depth nine through depth nineteen")]
@@ -55,6 +57,24 @@ namespace CloudNimble.XmlEssentials.Tests
                 }
 
                 actual.Count.Should().Be(expected.Count, "the token count must not depend on a split at byte {0}", split);
+            }
+        }
+
+        [TestMethod]
+        [DataRow("<a b=\"1\"c=\"2\"/>", 9, DisplayName = "double quotes")]
+        [DataRow("<a b='1'c='2'></a>", 9, DisplayName = "single quotes")]
+        [DataRow("<?xml version=\"1.1\"?><a b=\"1\"c=\"2\"/>", 30, DisplayName = "XML 1.1")]
+        public void Split_AtEveryByte_RejectsAnAttributeWithNoWhiteSpaceAfterThePreviousOne(string xml, int linePosition)
+        {
+            var bytes = Encoding.UTF8.GetBytes(xml);
+            var options = new XmlReaderOptions();
+            for (var split = 1; split < bytes.Length; split++)
+            {
+                var act = () => XmlReaderHarness.TokensSplitAt(bytes, split, options);
+
+                var error = act.Should().ThrowExactly<XmlException>("a split at byte {0} must not hide the missing white space", split).Which;
+                error.Message.Should().Be("Whitespace must separate attributes.", "a split at byte {0} must not change the error", split);
+                error.LinePosition.Should().Be(linePosition, "a split at byte {0} must not move the error", split);
             }
         }
 
